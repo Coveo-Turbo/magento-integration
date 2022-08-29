@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Defines class dependencies
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="../../../../../lib/internal/Magento/Framework/ObjectManager/etc/config.xsd">
+    <type name="Coveo\CoveoConnector\Logger\Handler">
+        <arguments>
+            <argument name="filesystem" xsi:type="object">Magento\Framework\Filesystem\Driver\File</argument>
+        </arguments>
+    </type>
+    <type name="Coveo\CoveoConnector\Logger\Logger">
+        <arguments>
+            <argument name="name" xsi:type="string">CoveoConnectorLog</argument>
+            <argument name="handlers" xsi:type="array">
+                <item name="system" xsi:type="object">Coveo\CoveoConnector\Logger\Handler</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

@@ -1,0 +1,737 @@
+<?php
+/**
+ * Coveo Connector Helper.
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
+ */
+
+namespace Coveo\CoveoConnector\Helper;
+
+use Magento\Framework\App\Helper\AbstractHelper;
+use Magento\Framework\App\Helper\Context;
+use Magento\Framework\Stdlib\DateTime\DateTime;
+use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Encryption\EncryptorInterface;
+use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
+use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCollectionFactory;
+use Magento\Catalog\Model\CategoryRepository;
+use Magento\CatalogInventory\Api\StockRegistryInterface;
+use Magento\Store\Model\StoreManagerInterface;
+use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\App\Emulation;
+use Magento\Catalog\Helper\Image;
+use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\UrlInterface;
+use Magento\Framework\UrlFactory;
+use Magento\ConfigurableProduct\Model\ResourceModel\Product\Type\Configurable;
+use Magento\Bundle\Model\Product\Type as TypeBundle;
+use Magento\GroupedProduct\Model\Product\Type\Grouped;
+use Magento\GroupedProduct\Model\ResourceModel\Product\Link;
+use Magento\Framework\Pricing\Helper\Data as PriceHelper;
+use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
+
+/**
+ * class Data
+ * @package Coveo\CoveoConnector\Helper
+ */
+class Data extends AbstractHelper
+{
+    const XML_PATH_ENABLE = 'coveoconnector/general/enable';
+    const XML_PATH_PLATFORM_URL = 'coveoconnector/general/platform_url';
+    const XML_PATH_CATEGORY_API_KEY = 'coveoconnector/general/push_api_url';
+    const XML_PATH_API_KEY = 'coveoconnector/general/api_key';
+    const XML_PATH_ORGANIZATION_ID = 'coveoconnector/general/organization_id';
+    const XML_PATH_SOURCE_ID = 'coveoconnector/general/source_id';
+    const XML_PATH_PRODUCT_ATTRIBUTE_CODE = 'coveoconnector/field_configuration_tab/fields_to_map';
+    const XML_PATH_DEBUG_MODE = 'coveoconnector/debug_tab/debug_mode';
+    const XML_PATH_DATA_INDEX = 'coveoconnector/data_index_tab/enable_product_data_index';
+    const ENTITY_ID = 'entity_id';
+    const PRODUCT_SKU = 'product_sku';
+    const RECORD_ID = 'record_id';
+    const DOCUMENTID = 'documentId';
+    const PARMANENTID = 'permanentid';
+    const EC_IN_STOCK = 'ec_in_stock';
+    const EC_NAME = 'ec_name';
+    const EC_SKUS = 'ec_skus';
+    const EC_DESCRIPTION = 'ec_description';
+    const EC_SHORTDESC = 'ec_shortdesc';
+    const EC_PRICE = 'ec_price';
+    const EC_CATEGORY = 'ec_category';
+    const EC_IMAGES = 'ec_images';
+    const EC_THUMBNAILS = 'ec_thumbnails';
+    const EC_PARENT_ID = 'ec_parent_id';
+    const STORE_ID = 'store_id';
+    const OBJECTTYPE = 'objecttype';
+    const PRODUCT = 'Product';
+    const VARIANT = 'Variant';
+    const VISIBILITY = 'visibility';
+    const NAME = 'name';
+    const SKU = 'sku';
+    const DESCRIPTION = 'description';
+    const SHORT_DESCRIPTION = 'short_description';
+    const PRICE = 'price';
+    const CATEGORY_IDS = 'category_ids';
+    const IMAGE = 'image';
+    const PRODUCT_BASE_IMAGE = 'product_base_image';
+    const THUMBNAIL = 'thumbnail';
+    const PRODUCT_THUMBNAIL_IMAGE = 'product_thumbnail_image';
+    const SMALL_IMAGE = 'small_image';
+    const PRODUCT_SMALL_IMAGE = 'product_small_image';
+    const STATUS = 'status';
+    const MANUFACTURE = 'manufacture';
+    const META_TITLE = 'meta_title';
+    const META_KEYWORD = 'meta_keyword';
+    const META_DESCRIPTION = 'meta_description';
+    const CONFIGURABLE = 'configurable';
+    const BUNDLE = 'bundle';
+    const PENDING = 'Pending';
+    const SYNC_STATUS = 'sync_status';
+    const TIMESTAMP = 'timestamp';
+    const JSON_STRING = 'json_string';
+    const ADDORUPDATE = 'AddOrUpdate';
+    const URL_KEY = 'url_key';
+    const COVEO_RECORD_TABLE = 'coveo_record_sync_';
+    const COVEO_RECORD_SHARED_CATALOG_TABLE = 'coveo_record_sync_sharedcatalog_';
+    const SHARED_CATALOG_TABLE = 'shared_catalog';
+    const SHARED_CATALOG_PRODUCT_ITEM_TABLE = 'shared_catalog_product_item';
+    const CUSTOMER_GROUP_ID = 'customer_group_id';
+    const UNSET_CHILD_ARRAY = 'unsetChildArray';
+    const PARENT_PRODUCT_ARRAY = 'parentProductArray';
+    const CHILD_PRODUCT_ARRAY = 'childProductArray';
+    const COVEO_API_KEY = 'coveo_api_key';
+    const COVEO_SOURCE_ID = 'coveo_source_id';
+    const SHAREDCATALOGDATA = 'sharedCatalogProductData';
+    const CREDENTIAL = 'credential';
+    const PARENT_ID = 'parent_id';
+    const ACTION = 'action';
+    const COMPLETED = 'Completed';
+    const CORE_CONFIG_DATA = 'core_config_data';
+    const SCOPE_ID = 'scope_id';
+    const PATH = 'path';
+    const CAT = 'cat_';
+    const CAT_CATEGORY_LEVEL_1_NAME = 'cat_category_level_1_name';
+    const CAT_CATEGORY_LEVEL_2_NAME = 'cat_category_level_2_name';
+    const CAT_CATEGORY_LEVEL_3_NAME = 'cat_category_level_3_name';
+    const CAT_CATEGORY_LEVEL_1_URL = 'cat_category_level_1_url';
+    const CAT_CATEGORY_LEVEL_2_URL = 'cat_category_level_2_url';
+    const CAT_CATEGORY_LEVEL_3_URL = 'cat_category_level_3_url';
+    const OPERATOR = 'operator';
+    const FIELD = 'field';
+    const VALUE = 'value';
+    const FIELD_VALUE_REPLACE = 'fieldValueReplace';
+    const PARTIAL_UPDATE = 'partialUpdate';
+    const NEW_RECORD = 'new_record';
+    const CAT_SC_CUSTOM_PRICE = 'cat_sc_custom_price';
+    const IS_CHANGED = 'is_changed';
+
+    /**
+     * @var DateTime
+     */
+    protected $dateTime;
+
+    /**
+     * @var ScopeConfigInterface
+     */
+    protected $scopeConfig;
+
+    /**
+     * @var EncryptorInterface
+     */
+    protected $encryptor;
+
+    /**
+     * @var CollectionFactory
+     */
+    protected $productCollectionFactory;
+
+    /**
+     * @var CategoryCollectionFactory
+     */
+    protected $categoryCollectionFactory;
+
+    /**
+     * @var CategoryRepository
+     */
+    protected $categoryRepository;
+
+    /**
+     * @var StockRegistryInterface|null
+     */
+    protected $stockRegistry;
+
+    /**
+     * @var StoreManagerInterface
+     */
+    protected $storeManager;
+
+    /**
+     * @var Emulation
+     */
+    protected $appEmulation;
+
+    /**
+     * @var Image
+     */
+    protected $imageHelper;
+
+    /**
+     * @var ResourceConnection
+     */
+    private $resourceConnection;
+
+    /**
+     * @var UrlInterface
+     */
+    protected $frontUrlModel;
+
+    /**
+     * @var UrlFactory
+     */
+    protected $urlFactory;
+
+    /**
+     * @var Configurable
+     */
+    protected $configurable;
+
+    /**
+     * @var TypeBundle
+     */
+    protected $typeBundle;
+
+    /**
+     * @var Grouped
+     */
+    protected $grouped;
+
+    /**
+     * @var CoveoLogger
+     */
+    protected $coveoLogger;
+
+    /**
+     * @param Context $context
+     * @param DateTime $dateTime
+     * @param ScopeConfigInterface $scopeConfig
+     * @param EncryptorInterface $encryptor
+     * @param CollectionFactory $productCollectionFactory
+     * @param CategoryCollectionFactory $categoryCollectionFactory
+     * @param CategoryRepository $categoryRepository
+     * @param StockRegistryInterface $stockRegistry
+     * @param StoreManagerInterface $storeManager
+     * @param Emulation $appEmulation
+     * @param Image $imageHelper
+     * @param ResourceConnection $resourceConnection
+     * @param UrlInterface $frontUrlModel
+     * @param UrlFactory $urlFactory
+     * @param Configurable $configurable
+     * @param TypeBundle $typeBundle
+     * @param Grouped $grouped
+     * @param PriceHelper $priceHelper
+     * @param CoveoLogger $coveoLogger
+     */
+    public function __construct(
+        Context $context,
+        DateTime $dateTime,
+        ScopeConfigInterface $scopeConfig,
+        EncryptorInterface $encryptor,
+        CollectionFactory $productCollectionFactory,
+        CategoryCollectionFactory $categoryCollectionFactory,
+        CategoryRepository $categoryRepository,
+        StockRegistryInterface $stockRegistry,
+        StoreManagerInterface $storeManager,
+        Emulation $appEmulation,
+        Image $imageHelper,
+        ResourceConnection $resourceConnection,
+        UrlInterface $frontUrlModel,
+        UrlFactory $urlFactory,
+        Configurable $configurable,
+        TypeBundle $typeBundle,
+        Grouped $grouped,
+        PriceHelper $priceHelper,
+        CoveoLogger $coveoLogger
+    )
+    {
+        parent::__construct($context);
+        $this->dateTime = $dateTime;
+        $this->scopeConfig = $scopeConfig;
+        $this->encryptor = $encryptor;
+        $this->productCollectionFactory = $productCollectionFactory;
+        $this->categoryCollectionFactory = $categoryCollectionFactory;
+        $this->categoryRepository = $categoryRepository;
+        $this->stockRegistry = $stockRegistry;
+        $this->storeManager = $storeManager;
+        $this->appEmulation = $appEmulation;
+        $this->imageHelper = $imageHelper;
+        $this->resourceConnection = $resourceConnection;
+        $this->frontUrlModel = $frontUrlModel;
+        $this->urlFactory = $urlFactory;
+        $this->configurable = $configurable;
+        $this->typeBundle = $typeBundle;
+        $this->grouped = $grouped;
+        $this->priceHelper = $priceHelper;
+        $this->coveoLogger = $coveoLogger;
+    }
+
+    /**
+     * Check if module is active.
+     * @return bool
+     **/
+    public function isActive()
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_ENABLE,
+            ScopeInterface::SCOPE_STORE
+        );
+    }
+
+    /**
+     * Get platform url.
+     * @return string
+     */
+    public function getPlatformUrl($storeId = null)
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_PLATFORM_URL,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Get Category api url.
+     * @return string
+     */
+    public function getCategoryApiUrl($storeId = null)
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_CATEGORY_API_KEY,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Get organization id.
+     * @return string
+     */
+    public function getOrganizationId($storeId = null)
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_ORGANIZATION_ID,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Get Source id.
+     * @return string
+     */
+    public function getSourceId($storeId = null)
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_SOURCE_ID,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Get api key.
+     * @return string
+     */
+    public function getApiKey($storeId = null)
+    {
+        $apiKey = $this->scopeConfig->getValue(
+            self::XML_PATH_API_KEY,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+        return $this->encryptor->decrypt($apiKey);
+    }
+
+    /**
+     * Get api key.
+     * @return string
+     */
+    public function getProductAttributes($storeId = null)
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_PRODUCT_ATTRIBUTE_CODE,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Data Index.
+     * @return bool
+     */
+    public function getDataIndex($storeId = null)
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_DATA_INDEX,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Set Debug mode for log
+     * @return bool
+     */
+    public function getDebugMode()
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_DEBUG_MODE,
+            ScopeInterface::SCOPE_STORE
+        );
+    }
+
+    /**
+     * Get Product collection
+     *
+     * @return array
+     */
+    public function getProducts($storeId = null)
+    {
+        try {
+            $collection = $this->productCollectionFactory->create();
+            $collection->addAttributeToSelect('*');
+            if ($storeId) {
+                $collection->addStoreFilter($storeId);
+            }
+            return $collection;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+        }
+    }
+
+    /**
+     * Get Product collection by sku
+     *
+     * @return array
+     */
+    public function getProductsBySku($productSku, $storeId = null)
+    {
+        try {
+            $collection = $this->productCollectionFactory->create();
+            $collection->addAttributeToSelect('*');
+            $collection->addFieldToFilter(self::SKU, $productSku);
+            if ($storeId) {
+                $collection->addStoreFilter($storeId);
+            }
+            return $collection;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+        }
+    }
+
+    /**
+     * get stock status
+     *
+     * @param int $productId
+     * @return bool
+     */
+    public function getStockStatus($productId)
+    {
+        try {
+            $stockItem = $this->stockRegistry->getStockItem($productId);
+            $isInStock = $stockItem ? $stockItem->getIsInStock() : false;
+            return $isInStock;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+        }
+    }
+
+    /**
+     * Get category name
+     *
+     * @param array $product
+     * @return array
+     */
+    public function getCategoryName($product)
+    {
+        try {
+            $categoryIds = $product->getCategoryIds();
+            $categoryLevel1Name = array();
+            $categoryLevel2Name = array();
+            $categoryLevel3Name = array();
+            $categoryLevel1Url = array();
+            $categoryLevel2Url = array();
+            $categoryLevel3Url = array();
+            $categoryLevel[self::CAT_CATEGORY_LEVEL_1_NAME] = array();
+            $categoryLevel[self::CAT_CATEGORY_LEVEL_2_NAME] = array();
+            $categoryLevel[self::CAT_CATEGORY_LEVEL_3_NAME] = array();
+            $categoryLevel[self::CAT_CATEGORY_LEVEL_1_URL] = array();
+            $categoryLevel[self::CAT_CATEGORY_LEVEL_2_URL] = array();
+            $categoryLevel[self::CAT_CATEGORY_LEVEL_3_URL] = array();
+            if (count($categoryIds) > 0) {
+                $collection = $this->categoryCollectionFactory->create();
+                $collection->addAttributeToSelect('*');
+                $collection->addUrlRewriteToResult();
+                $collection->addIsActiveFilter();
+                $categories = $collection->addAttributeToFilter(self::ENTITY_ID, $categoryIds);
+                $categoryArray = array();
+                $categoryUrlArray = array();
+                if ($categories->count() > 0) {
+                    $this->appEmulation->startEnvironmentEmulation(null, \Magento\Framework\App\Area::AREA_FRONTEND, true);
+                    foreach ($categories as $category) {
+                        if ($category->getEntityId() == 0 || $category->getEntityId() == 1 || $category->getEntityId() == 2) continue;
+                        $parentCategories = $category->getParentIds();
+                        $urlCreator = $this->urlFactory->create();
+                        $url = $urlCreator->getDirectUrl($category->getRequestPath());
+                        $categoryName = '';
+                        $categoryUrl = '';
+                        if (count($parentCategories) > 0) {
+                            foreach ($parentCategories as $categories) {
+                                if ($categories == 0 || $categories == 1 || $categories == 2) continue;
+                                $categoryData = $this->categoryRepository->get($categories);
+                                if ($categoryName) {
+                                    $categoryName = $categoryName . '|' . $categoryData->getName();
+                                    $categoryUrl = $categoryUrl . '|' .  $categoryData->getUrl();
+                                } else {
+                                    $categoryName = $categoryData->getName();
+                                    $categoryUrl = $categoryData->getUrl();
+                                }
+                            }
+                        }
+                        if ($categoryName) {
+                            $categoryList = $categoryName . '|' . $category->getName();
+                            $categoryUrlList = $categoryUrl . '|' . $category->getUrl();
+                        } else {
+                            $categoryList = $category->getName();
+                            $categoryUrlList = $category->getUrl();
+                        }
+                        $categoryArray[] = $categoryList;
+                        $categoryUrlArray[] = $categoryUrlList;
+                    }
+                    foreach ($categoryArray as $key => $categoryName){
+                        if (strpos($categoryName, '|') !== false) {
+                            $countSting =  substr_count($categoryName, '|');
+                            $catName = explode("|", $categoryName);
+                            $catUrl = explode("|", $categoryUrlArray[$key]);
+                            if ($countSting == 1) {
+                                $categoryLevel1Name[] = $catName[0];
+                                $categoryLevel2Name[] = $catName[0].'|'.$catName[1];
+                                $categoryLevel1Url[] = $catUrl[0];
+                                $categoryLevel2Url[] = $catUrl[0].'|'.$catUrl[1];
+                            }
+                            if ($countSting == 2) {
+                                $categoryLevel1Name[] = $catName[0];
+                                $categoryLevel2Name[] = $catName[0].'|'.$catName[1];
+                                $categoryLevel3Name[] = $catName[0].'|'.$catName[1].'|'.$catName[2];
+                                $categoryLevel1Url[] = $catUrl[0];
+                                $categoryLevel2Url[] = $catUrl[0].'|'.$catUrl[1];
+                                $categoryLevel3Url[] = $catUrl[0].'|'.$catUrl[1].'|'.$catUrl[2];
+                            }
+                        } else {
+                            $categoryLevel1Name[] = $categoryName;
+                            $categoryLevel1Url[] = $categoryUrlArray[$key];
+                        }
+                    }
+                    $categoryLevel[self::CAT_CATEGORY_LEVEL_1_NAME] = array_unique($categoryLevel1Name);
+                    $categoryLevel[self::CAT_CATEGORY_LEVEL_2_NAME] = array_unique($categoryLevel2Name);
+                    $categoryLevel[self::CAT_CATEGORY_LEVEL_3_NAME] = array_unique($categoryLevel3Name);
+                    $categoryLevel[self::CAT_CATEGORY_LEVEL_1_URL] = array_unique($categoryLevel1Url);
+                    $categoryLevel[self::CAT_CATEGORY_LEVEL_2_URL] = array_unique($categoryLevel2Url);
+                    $categoryLevel[self::CAT_CATEGORY_LEVEL_3_URL] = array_unique($categoryLevel3Url);
+                    $this->appEmulation->stopEnvironmentEmulation();
+                }
+            }
+            return $categoryLevel;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+        }
+    }
+
+    /**
+     * Get Image URL
+     *
+     * @param array $product
+     * @param string $imageType
+     * @return string
+     */
+    public function getProductImageUrl($product, $imageType)
+    {
+        try {
+            $storeId = $this->storeManager->getStore()->getId();
+            $this->appEmulation->startEnvironmentEmulation($storeId, \Magento\Framework\App\Area::AREA_FRONTEND, true);
+            $image_url = $this->imageHelper->init($product, $imageType)->getUrl();
+            $this->appEmulation->stopEnvironmentEmulation();
+            return $image_url;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+        }
+    }
+
+    /**
+     * Get Product URL
+     *
+     * @param array $product
+     * @return string
+     */
+    public function getProductUrl($product)
+    {
+        try {
+            $routeParams = [ '_nosid' => true];
+            $routeParams['id'] = $product->getId();
+            $routeParams['s'] = $product->getUrlKey();
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+        }
+        return $this->frontUrlModel->getUrl('catalog/product/view', $routeParams);
+    }
+
+    /**
+     * Get Product Data
+     *
+     * @return array
+     */
+    public function getParentProducts($product)
+    {
+        try {
+            $productUrl = $this->getProductUrl($product);
+            $cateoryLevelArray = $this->getCategoryName($product);
+            $cateoryLevel1 = implode(";", $cateoryLevelArray[self::CAT_CATEGORY_LEVEL_1_NAME]);
+            $cateoryLevel2 = implode(";", $cateoryLevelArray[self::CAT_CATEGORY_LEVEL_2_NAME]);
+            $cateoryLevel3 = implode(";", $cateoryLevelArray[self::CAT_CATEGORY_LEVEL_3_NAME]);
+            $productDataArray[self::DOCUMENTID] = $productUrl;
+            $productDataArray[self::PARMANENTID] = $product->getEntityId();
+            $productDataArray[self::EC_PARENT_ID] = $product->getEntityId();
+            $productDataArray[self::EC_IN_STOCK] = $this->getStockStatus($product->getEntityId());
+            $productDataArray[self::STORE_ID] = $product->getStoreId();
+            $productDataArray[self::OBJECTTYPE] = self::PRODUCT;
+
+            if ($this->getProductAttributes()) {
+                $productAttributesArray = explode(',', $this->getProductAttributes());
+                foreach ($productAttributesArray as $productAttribute) {
+                    if ($productAttribute == self::NAME) {
+                        $productDataArray[self::EC_NAME] = $product->getName();
+                    } elseif ($productAttribute == self::SKU) {
+                        $productDataArray[self::EC_SKUS] = $product->getSku();
+                    } elseif ($productAttribute == self::DESCRIPTION) {
+                        $productDataArray[self::EC_DESCRIPTION] = $product->getDescription();
+                    } elseif ($productAttribute == self::SHORT_DESCRIPTION) {
+                        $productDataArray[self::EC_SHORTDESC] = $product->getShortDescription();
+                    } elseif ($productAttribute == self::PRICE) {
+                        if ($product->getPrice()) {
+                            $productPrice = $this->priceHelper->currency(number_format($product->getPrice(),2),false,false);
+                        }else {
+                            $productPrice = 0;
+                        }
+                        $productDataArray[self::EC_PRICE] = $productPrice;
+                    } elseif ($productAttribute == self::CATEGORY_IDS) {
+                        $productDataArray[self::EC_CATEGORY] = $cateoryLevel1.'; '.$cateoryLevel2.'; '.$cateoryLevel3;
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_1_NAME] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_1_NAME], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_2_NAME] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_2_NAME], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_3_NAME] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_3_NAME], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_1_URL] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_1_URL], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_2_URL] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_2_URL], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_3_URL] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_3_URL], JSON_UNESCAPED_SLASHES);
+                    } elseif ($productAttribute == self::IMAGE) {
+                        $productDataArray[self::EC_IMAGES] = $this->getProductImageUrl($product, self::PRODUCT_BASE_IMAGE);
+                    } elseif ($productAttribute == self::THUMBNAIL) {
+                        $productDataArray[self::EC_THUMBNAILS] = $this->getProductImageUrl($product, self::PRODUCT_THUMBNAIL_IMAGE);
+                    } elseif (self::CAT.$productAttribute == self::CAT.self::SMALL_IMAGE) {
+                        $productDataArray[self::CAT.self::SMALL_IMAGE] = $this->getProductImageUrl($product, self::PRODUCT_SMALL_IMAGE);
+                    } elseif (self::CAT.$productAttribute == self::CAT.self::URL_KEY) {
+                        $productDataArray[self::CAT.$productAttribute] = $productUrl;
+                    } elseif (self::CAT.$productAttribute == self::CAT.self::VISIBILITY) {
+                        if (null !== $product->getAttributeText(self::VISIBILITY)) {
+                            $productDataArray[self::CAT.$productAttribute] = $product->getAttributeText(self::VISIBILITY)->getText();
+                        }
+                    } elseif (self::CAT.$productAttribute == self::CAT.self::STATUS) {
+                        $productDataArray[self::CAT.$productAttribute] = $product->getStatus();
+                    } elseif (self::CAT.$productAttribute == self::CAT.self::MANUFACTURE) {
+                        if (null !== $product->getCustomAttribute(self::MANUFACTURE)) {
+                            $productDataArray[self::CAT.$productAttribute] = $product->getCustomAttribute(self::MANUFACTURE)->getValue();
+                        }
+                    } elseif (self::CAT.$productAttribute == self::CAT.self::META_TITLE) {
+                        $productDataArray[self::CAT.$productAttribute] = $product->getMetaTitle();
+                    } elseif (self::CAT.$productAttribute == self::CAT.self::META_KEYWORD) {
+                        $productDataArray[self::CAT.$productAttribute] = $product->getMetaKeyword();
+                    } elseif (self::CAT.$productAttribute == self::CAT.self::META_DESCRIPTION) {
+                        $productDataArray[self::CAT.$productAttribute] = $product->getMetaDescription();
+                    } else {
+                        $productDataArray[self::CAT.$productAttribute] = $product->getAttributeText($productAttribute);
+                    }
+                }
+            }
+            return $productDataArray;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+        }
+    }
+
+    /**
+     * Get Store Config value
+     * @param int $storeId
+     * @param string $configPath
+     * @return array
+     */
+    public function getStoreConfig($storeId, $configPath)
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $select = $connection->select()
+            ->from([Data::CORE_CONFIG_DATA])
+            ->where(Data::SCOPE_ID . ' = ?', $storeId)
+            ->where(Data::PATH . ' = ?', $configPath);
+        $storeConfig = $connection->fetchRow($select);
+        return $storeConfig;
+    }
+
+    /**
+     * Get Configurable Parent Id By Child
+     *
+     * @param int $productId
+     * @return array|null
+     */
+    public function getConfigurableParentIds($productId)
+    {
+        try {
+            $productIDS = $this->configurable->getParentIdsByChild($productId);
+            return $productIDS;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+        }
+    }
+
+    /**
+     * Get Bundle Parent Ids By Child
+     *
+     * @param int $productId
+     * @return array|null
+     */
+    public function getBundleParentIds($productId)
+    {
+        try {
+            $productIDS = $this->typeBundle->getParentIdsByChild($productId);
+            return $productIDS;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+        }
+    }
+
+    /**
+     * Get Grouped Parent Ids By Child
+     *
+     * @param int $productId
+     * @return array|null
+     */
+    public function getGroupedParentIds($productId)
+    {
+        try {
+            $productIDS = $this->grouped->getParentIdsByChild($productId, Link::LINK_TYPE_GROUPED);
+            return $productIDS;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+        }
+    }
+}

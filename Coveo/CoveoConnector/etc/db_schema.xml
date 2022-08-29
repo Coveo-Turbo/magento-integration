@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/**
+ * DB schema to maintain Custom Record Sync details
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
+ */
+-->
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <!-- Add new field in Shared Catalog Table -->
+    <table name="shared_catalog" resource="default" engine="innodb" comment="Shared Catalog Table">
+        <column xsi:type="varchar" name="coveo_api_key" nullable="true" length="100" comment="Coveo API Key"/>
+        <column xsi:type="varchar" name="coveo_source_id" nullable="true" length="100" comment="Coveo Source Id"/>
+    </table>
+</schema>

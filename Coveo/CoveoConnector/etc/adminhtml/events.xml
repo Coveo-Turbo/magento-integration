@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!--
+
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="catalog_product_save_after">
+        <observer name="product_save_after"
+                  instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductSaveAfterObserver"/>
+    </event>
+    <event name="catalog_product_save_before">
+        <observer name="product_save_before"
+                  instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductSaveBeforeObserver"/>
+    </event>
+    <event name="catalog_product_delete_after">
+        <observer name="product_delete_after" instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductDeleteAfterObserver" />
+    </event>
+    <event name="admin_system_config_changed_section_coveoconnector">
+        <observer name="coveo_coveoconnector_admin_system_config_changed_section_coveoconnector"
+                  instance="Coveo\CoveoConnector\Observer\Backend\ConfigChange"/>
+    </event>
+</config>

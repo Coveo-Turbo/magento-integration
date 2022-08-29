@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Defines class dependencies
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="../../../../../lib/internal/Magento/Framework/ObjectManager/etc/config.xsd">
+    <type name="Magento\SharedCatalog\Model\Repository">
+        <plugin name="coveo_connector_sharedcatalog_saveplugin"
+                type="Coveo\CoveoConnector\Plugin\Adminhtml\SharedCatalog\SavePlugin" sortOrder="10" disabled="false"/>
+    </type>
+    <type name="Magento\SharedCatalog\Controller\Adminhtml\SharedCatalog\Configure\Save">
+        <plugin name="coveo_connector_sharedcatalog_configure_saveplugin" type="Coveo\CoveoConnector\Plugin\Adminhtml\SharedCatalog\Configure\SavePlugin" sortOrder="10" disabled="false"  />
+    </type>
+    <type name="Coveo\CoveoConnector\Helper\Data">
+        <arguments>
+            <argument name="frontUrlModel" xsi:type="object" shared="false">Magento\Framework\Url</argument>
+        </arguments>
+    </type>
+</config>
