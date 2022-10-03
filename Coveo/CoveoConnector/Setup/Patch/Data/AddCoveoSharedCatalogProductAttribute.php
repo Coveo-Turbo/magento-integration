@@ -1,4 +1,14 @@
 <?php
+/**
+ * Coveo Connector Patch for create product attribute
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * SSee COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
+ */
 
 namespace Coveo\CoveoConnector\Setup\Patch\Data;
 
@@ -57,7 +67,7 @@ class AddCoveoSharedCatalogProductAttribute implements DataPatchInterface, Patch
                 'sort_order' => '30',
                 'global' => ScopedAttributeInterface::SCOPE_GLOBAL,
                 'default' => null,
-                'visible' => true,
+                'visible' => false,
                 'user_defined' => true,
                 'searchable' => false,
                 'filterable' => false,

@@ -1,4 +1,14 @@
 <?php
+/**
+ * Coveo Connector Plugin for save shared catalog configuration.
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
+ */
 
 namespace Coveo\CoveoConnector\Plugin\Adminhtml\SharedCatalog\Configure;
 
@@ -65,48 +75,53 @@ class SavePlugin
     {
         $isEnabled = $this->dataHelper->isActive();
         if ($isEnabled) {
-            $currentStorage = $this->wizardStorageFactory->create([
-                'key' => $subject->getRequest()->getParam('configure_key')
-            ]);
-            $unassignProductSkus = $currentStorage->getUnassignedProductSkus();
-            $prices = $currentStorage->getTierPrices(null, true);
-            $prices = array_diff_key($prices, array_flip($unassignProductSkus));
-            $priceSkuArray = array();
-            foreach ($prices as $key => $getPrices) {
-                foreach ($getPrices as $price) {
-                    if (array_key_exists(Data::IS_CHANGED, $price)) {
-                        $priceSkuArray[$key][] = $price;
+            try {
+                $currentStorage = $this->wizardStorageFactory->create([
+                    'key' => $subject->getRequest()->getParam('configure_key')
+                ]);
+                $unassignProductSkus = $currentStorage->getUnassignedProductSkus();
+                $prices = $currentStorage->getTierPrices(null, true);
+                $prices = array_diff_key($prices, array_flip($unassignProductSkus));
+                $priceSkuArray = array();
+                foreach ($prices as $key => $getPrices) {
+                    foreach ($getPrices as $price) {
+                        if (array_key_exists(Data::IS_CHANGED, $price)) {
+                            $priceSkuArray[$key][] = $price;
+                        }
                     }
                 }
-            }
-            $sharedCatalogId = $subject->getRequest()->getParam('shared_catalog_id');
-            $sharedCatalogData = $this->productSync->getSharedCatalog($sharedCatalogId);
-            if (!empty($sharedCatalogData[Data::CREDENTIAL])) {
-                $apiKey = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_API_KEY];
-                $sourceId = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_SOURCE_ID];
-                $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-                if ($apiKey != '' && $sourceId != '') {
-                    foreach ($priceSkuArray as $key => $priceSku) {
-                        $productCollection = $this->dataHelper->getProductsBySku($key);
-                        $productCollectionArray = $this->productSync->getParentChildData($productCollection);
-                        foreach ($productCollection as $product) {
-                            foreach ($priceSku as $priceKey => $price){
-                                if (array_key_exists(Data::PRICE, $price)) {
-                                    $ProductPrice = $this->priceHelper->currency(number_format($price[Data::PRICE],2, '.', ''),false,false);
-                                    $priceSku[$priceKey][Data::PRICE] = $ProductPrice;
+                $sharedCatalogId = $subject->getRequest()->getParam('shared_catalog_id');
+                $sharedCatalogData = $this->productSync->getSharedCatalog($sharedCatalogId);
+                if (!empty($sharedCatalogData[Data::CREDENTIAL])) {
+                    $apiKey = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_API_KEY];
+                    $sourceId = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_SOURCE_ID];
+                    $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
+                    if (!empty($apiKey) && !empty($sourceId)) {
+                        foreach ($priceSkuArray as $key => $priceSku) {
+                            $productCollection = $this->dataHelper->getProductsBySku($key);
+                            $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                            foreach ($productCollection as $product) {
+                                foreach ($priceSku as $priceKey => $price){
+                                    if (array_key_exists(Data::PRICE, $price)) {
+                                        $ProductPrice = $this->priceHelper->currency(number_format($price[Data::PRICE],2, '.', ''),false,false);
+                                        $priceSku[$priceKey][Data::PRICE] = $ProductPrice;
+                                    }
+                                    unset($priceSku[$priceKey][Data::IS_CHANGED]);
                                 }
-                                unset($priceSku[$priceKey][Data::IS_CHANGED]);
+                                $sharedCatalogPrice = json_encode($priceSku);
+                                $this->productSync->manageProductCollection($productCollectionArray, $product->getEntityId(), $key, $tableName, $sharedCatalogPrice);
                             }
-                            $sharedCatalogPrice = json_encode($priceSku);
-                            $this->productSync->manageProductCollection($productCollectionArray, $product->getEntityId(), $key, $tableName, $sharedCatalogPrice);
                         }
-                    }
-                    if (!empty($unassignProductSkus)) {
-                        foreach ($unassignProductSkus as $productSku) {
-                            $this->productSync->setDisableProduct($tableName, $productSku);
+                        if (!empty($unassignProductSkus)) {
+                            foreach ($unassignProductSkus as $productSku) {
+                                $this->productSync->setDisableProduct($tableName, $productSku);
+                            }
                         }
                     }
                 }
+            } catch (\Exception $e) {
+                $this->coveoLogger->error($e->getMessage());
+                $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
             }
         }
         return $result;
@@ -114,29 +129,37 @@ class SavePlugin
 
     public function beforeExecute(\Magento\SharedCatalog\Controller\Adminhtml\SharedCatalog\Configure\Save $subject)
     {
-        $currentStorage = $this->wizardStorageFactory->create([
-            'key' => $subject->getRequest()->getParam('configure_key')
-        ]);
-        $sharedCatalogId = $subject->getRequest()->getParam('shared_catalog_id');
-        $assignProductSkus = $currentStorage->getAssignedProductSkus();
-        $getArrayDifference = $assignProductSkus;
-        if (!empty($assignProductSkus)) {
-            $sharedCatalogData = $this->productSync->getSharedCatalogSkus($sharedCatalogId);
-            $getArrayDifference = array_diff_key($assignProductSkus, $sharedCatalogData);
-        }
-        $sharedCatalogData = $this->productSync->getSharedCatalog($sharedCatalogId);
-        if (!empty($sharedCatalogData[Data::CREDENTIAL])) {
-            $apiKey = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_API_KEY];
-            $sourceId = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_SOURCE_ID];
-            $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-            if ($apiKey != '' && $sourceId != '') {
-                foreach ($getArrayDifference as $sku) {
-                    $productCollection = $this->dataHelper->getProductsBySku($sku);
-                    $productCollectionArray = $this->productSync->getParentChildData($productCollection);
-                    foreach ($productCollection as $product) {
-                        $this->productSync->manageProductCollection($productCollectionArray, $product->getEntityId(), $sku, $tableName);
+        $isEnabled = $this->dataHelper->isActive();
+        if ($isEnabled) {
+            try {
+                $currentStorage = $this->wizardStorageFactory->create([
+                    'key' => $subject->getRequest()->getParam('configure_key')
+                ]);
+                $sharedCatalogId = $subject->getRequest()->getParam('shared_catalog_id');
+                $assignProductSkus = $currentStorage->getAssignedProductSkus();
+                $getArrayDifference = $assignProductSkus;
+                if (!empty($assignProductSkus)) {
+                    $sharedCatalogData = $this->productSync->getSharedCatalogSkus($sharedCatalogId);
+                    $getArrayDifference = array_diff_key($assignProductSkus, $sharedCatalogData);
+                }
+                $sharedCatalogData = $this->productSync->getSharedCatalog($sharedCatalogId);
+                if (!empty($sharedCatalogData[Data::CREDENTIAL])) {
+                    $apiKey = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_API_KEY];
+                    $sourceId = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_SOURCE_ID];
+                    $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
+                    if (!empty($apiKey) && !empty($sourceId)) {
+                        foreach ($getArrayDifference as $sku) {
+                            $productCollection = $this->dataHelper->getProductsBySku($sku);
+                            $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                            foreach ($productCollection as $product) {
+                                $this->productSync->manageProductCollection($productCollectionArray, $product->getEntityId(), $sku, $tableName);
+                            }
+                        }
                     }
                 }
+            } catch (\Exception $e) {
+                $this->coveoLogger->error($e->getMessage());
+                $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
             }
         }
     }

@@ -98,9 +98,9 @@ class ConfigChange implements ObserverInterface
                     $apiKeyArray = $this->dataHelper->getStoreConfig($store->getId(), Data::XML_PATH_API_KEY);
                     $sourceIdArray = $this->dataHelper->getStoreConfig($store->getId(), Data::XML_PATH_SOURCE_ID);
                     if (!empty($apiKeyArray)) {
-                        $apiKye = $apiKeyArray['value'];
+                        $apiKey = $apiKeyArray['value'];
                     } else {
-                        $apiKye = '';
+                        $apiKey = '';
                     }
                     if (!empty($sourceIdArray)) {
                         $sourceId = $sourceIdArray['value'];
@@ -108,7 +108,8 @@ class ConfigChange implements ObserverInterface
                         $sourceId = '';
                     }
                     $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                    if ($apiKye != '' && $sourceId != '') {
+
+                    if (!empty($apiKey) && !empty($sourceId)) {
                         $this->createDropTable->getCreateTable($tableName);
                     } else {
                         $this->createDropTable->getDropTable($tableName);
@@ -116,6 +117,7 @@ class ConfigChange implements ObserverInterface
                 }
             } catch (\Exception $e) {
                 $this->coveoLogger->error($e->getMessage());
+                $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
             }
         }
         return $this;

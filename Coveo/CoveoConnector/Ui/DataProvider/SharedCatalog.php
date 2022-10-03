@@ -1,7 +1,13 @@
 <?php
 /**
- * Copyright © Magento, Inc. All rights reserved.
- * See COPYING.txt for license details.
+ * Coveo Connector data provider add new field for shared catalog
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * SSee COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
  */
 
 namespace Coveo\CoveoConnector\Ui\DataProvider;

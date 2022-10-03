@@ -16,6 +16,7 @@ use Magento\Framework\Model\AbstractModel;
 use Magento\Framework\Setup\SchemaSetupInterface;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Ddl\Table;
+use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
@@ -30,20 +31,28 @@ class CreateDropTable extends AbstractModel
     protected $setup;
 
     /**
+     * @var Data
+     */
+    protected $dataHelper;
+
+    /**
      * @var CoveoLogger
      */
     protected $coveoLogger;
 
     /**
      * @param SchemaSetupInterface $setup
+     * @param Data $dataHelper
      * @param CoveoLogger $coveoLogger
      */
     public function __construct(
         SchemaSetupInterface $setup,
+        Data $dataHelper,
         CoveoLogger $coveoLogger
     )
     {
         $this->setup = $setup;
+        $this->dataHelper = $dataHelper;
         $this->coveoLogger = $coveoLogger;
     }
 
@@ -65,43 +74,43 @@ class CreateDropTable extends AbstractModel
                 $table = $installer->getConnection()->newTable(
                     $storeTable
                 )->addColumn(
-                    'record_id',
+                    Data::RECORD_ID,
                     Table::TYPE_INTEGER,
                     null,
                     ['identity' => true, 'nullable' => false, 'primary' => true],
                     'Coveo Record Sync Id'
                 )->addColumn(
-                    'product_sku',
+                    Data::PRODUCT_SKU,
                     Table::TYPE_TEXT,
                     100,
                     ['nullable' => true, 'default' => null],
                     'Product SKU'
                 )->addColumn(
-                    'parent_id',
+                    Data::PARENT_ID,
                     Table::TYPE_INTEGER,
                     null,
                     ['nullable' => true, 'default' => null],
                     'Parent Id'
                 )->addColumn(
-                    'sync_status',
+                    Data::SYNC_STATUS,
                     Table::TYPE_TEXT,
                     10,
                     ['nullable' => true, 'default' => null],
                     'Sync Status'
                 )->addColumn(
-                    'json_string',
+                    Data::JSON_STRING,
                     Table::TYPE_TEXT,
                     '2M',
                     ['nullable' => true, 'default' => null],
                     'Product JSON String'
                 )->addColumn(
-                    'action',
+                    Data::ACTION,
                     Table::TYPE_TEXT,
                     2,
                     ['nullable' => true, 'default' => null],
                     'Sync Action'
                 )->addColumn(
-                    'timestamp',
+                    Data::TIMESTAMP,
                     Table::TYPE_TIMESTAMP,
                     null,
                     ['nullable' => false, 'default' => Table::TIMESTAMP_INIT],
@@ -109,16 +118,16 @@ class CreateDropTable extends AbstractModel
                 )->addIndex(
                     $installer->getIdxName(
                         $storeTable,
-                        ['record_id']
+                        [Data::RECORD_ID]
                     ),
-                    ['record_id']
+                    [Data::RECORD_ID]
                 )->addIndex(
                     $installer->getIdxName(
                         'product_sku_parent_id',
-                        ['product_sku','parent_id'],
+                        [Data::PRODUCT_SKU,Data::PARENT_ID],
                         AdapterInterface::INDEX_TYPE_UNIQUE
                     ),
-                    ['product_sku','parent_id'],
+                    [Data::PRODUCT_SKU,Data::PARENT_ID],
                     ['type' => AdapterInterface::INDEX_TYPE_UNIQUE]
                 );
                 $installer->getConnection()->createTable($table);
@@ -126,6 +135,7 @@ class CreateDropTable extends AbstractModel
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
         }
         return true;
     }
@@ -134,7 +144,7 @@ class CreateDropTable extends AbstractModel
      * Drop Table
      *
      * @param string $tableName ]
-     * @return boolean
+     * @return void
      */
     public function getDropTable($tableName)
     {
@@ -147,6 +157,7 @@ class CreateDropTable extends AbstractModel
             $installer->endSetup();
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
         }
     }
 }

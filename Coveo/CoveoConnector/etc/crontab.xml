@@ -14,11 +14,17 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Cron:etc/crontab.xsd">
     <group id="default">
-        <job instance="Coveo\CoveoConnector\Cron\ProductDataSync" method="execute" name="product_data_sync">
-            <schedule>* * * * *</schedule>
+        <job instance="Coveo\CoveoConnector\Cron\StoreLevelFullSync" method="execute" name="full_sync_store_cron_job">
+            <config_path>crontab/default/jobs/full_sync_store_cron_job/schedule/cron_expr</config_path>
         </job>
-        <job instance="Coveo\CoveoConnector\Cron\ProductDisableSync" method="execute" name="product_disable_sync">
-            <schedule>* * * * *</schedule>
+       <job instance="Coveo\CoveoConnector\Cron\SharedcatalogLevelFullSync" method="execute" name="full_sync_sharedcatalog_cron_job">
+            <config_path>crontab/default/jobs/full_sync_sharedcatalog_cron_job/schedule/cron_expr</config_path>
+        </job>
+        <job instance="Coveo\CoveoConnector\Cron\StoreLevelDeltaSync" method="execute" name="delta_sync_store_cron_job">
+            <config_path>crontab/default/jobs/delta_sync_store_cron_job/schedule/cron_expr</config_path>
+        </job>
+        <job instance="Coveo\CoveoConnector\Cron\SharedcatalogLevelDeltaSync" method="execute" name="delta_sync_sharedcatalog_cron_job">
+            <config_path>crontab/default/jobs/delta_sync_sharedcatalog_cron_job/schedule/cron_expr</config_path>
         </job>
     </group>
 </config>

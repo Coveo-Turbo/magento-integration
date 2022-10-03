@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
 /**
- * DB schema to maintain Custom Record Sync details
+ * DB schema to create fields in table
  *
  * @category: Magento
  * @package: Coveo/CoveoConnector

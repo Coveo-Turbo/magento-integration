@@ -33,6 +33,8 @@ use Magento\Bundle\Model\Product\Type as TypeBundle;
 use Magento\GroupedProduct\Model\Product\Type\Grouped;
 use Magento\GroupedProduct\Model\ResourceModel\Product\Link;
 use Magento\Framework\Pricing\Helper\Data as PriceHelper;
+use Magento\Framework\Mail\Template\TransportBuilder;
+use Magento\Framework\Translate\Inline\StateInterface;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
@@ -50,6 +52,15 @@ class Data extends AbstractHelper
     const XML_PATH_PRODUCT_ATTRIBUTE_CODE = 'coveoconnector/field_configuration_tab/fields_to_map';
     const XML_PATH_DEBUG_MODE = 'coveoconnector/debug_tab/debug_mode';
     const XML_PATH_DATA_INDEX = 'coveoconnector/data_index_tab/enable_product_data_index';
+    const XML_PATH_FULL_SYNC_STORE_LEVEL_BATCH = 'coveoconnector/data_index_tab/full_sync_store_level_batch';
+    const XML_PATH_FULL_SYNC_SHAREDCATALOG_LEVEL_BATCH = 'coveoconnector/data_index_tab/full_sync_sharedcatalog_level_batch';
+    const XML_PATH_DELTA_SYNC_STORE_LEVEL_BATCH = 'coveoconnector/data_index_tab/delta_sync_store_level_batch';
+    const XML_PATH_DELTA_SYNC_SHAREDCATALOG_LEVEL_BATCH = 'coveoconnector/data_index_tab/delta_sync_sharedcatalog_level_batch';
+    const XML_PATH_ENABLE_EMAIL_DELTA = 'coveoconnector/debug_tab/enable_email_delta';
+    const XML_PATH_EMAIL_TEMPLATE = 'coveoconnector/debug_tab/email_template';
+    const XML_PATH_EMAIL_SENDER_NAME = 'coveoconnector/debug_tab/sender_name';
+    const XML_PATH_EMAIL_SENDER_EMAIL = 'coveoconnector/debug_tab/sender_email';
+    const XML_PATH_EMAIL_RECEIVER_EMAIL = 'coveoconnector/debug_tab/receiver_email';
     const ENTITY_ID = 'entity_id';
     const PRODUCT_SKU = 'product_sku';
     const RECORD_ID = 'record_id';
@@ -128,6 +139,17 @@ class Data extends AbstractHelper
     const NEW_RECORD = 'new_record';
     const CAT_SC_CUSTOM_PRICE = 'cat_sc_custom_price';
     const IS_CHANGED = 'is_changed';
+    const CATALOG_PRODUCT_ENTITY = 'catalog_product_entity';
+    const CATALOG_PRODUCT_WEBSITE = 'catalog_product_website';
+    const STORE_WEBSITE = 'store_website';
+    const PRODUCT_ID = 'product_id';
+    const WEBSITE_ID = 'website_id';
+    const ERROR = 'error';
+    const SUCCESS = 'success';
+    const STORE = 'store';
+    const MESSAGE = 'message';
+    const EMAIL = 'email';
+    const MAX_JSON_PAYLOAD_SIZE_IN_MB = 250;
 
     /**
      * @var DateTime
@@ -210,6 +232,16 @@ class Data extends AbstractHelper
     protected $grouped;
 
     /**
+     * @var TransportBuilder
+     */
+    protected $transportBuilder;
+
+    /**
+     * @var StateInterface
+     */
+    protected $inlineTranslation;
+
+    /**
      * @var CoveoLogger
      */
     protected $coveoLogger;
@@ -233,6 +265,8 @@ class Data extends AbstractHelper
      * @param TypeBundle $typeBundle
      * @param Grouped $grouped
      * @param PriceHelper $priceHelper
+     * @param TransportBuilder $transportBuilder
+     * @param StateInterface $inlineTranslation
      * @param CoveoLogger $coveoLogger
      */
     public function __construct(
@@ -254,6 +288,8 @@ class Data extends AbstractHelper
         TypeBundle $typeBundle,
         Grouped $grouped,
         PriceHelper $priceHelper,
+        TransportBuilder $transportBuilder,
+        StateInterface $inlineTranslation,
         CoveoLogger $coveoLogger
     )
     {
@@ -275,6 +311,8 @@ class Data extends AbstractHelper
         $this->typeBundle = $typeBundle;
         $this->grouped = $grouped;
         $this->priceHelper = $priceHelper;
+        $this->transportBuilder = $transportBuilder;
+        $this->inlineTranslation = $inlineTranslation;
         $this->coveoLogger = $coveoLogger;
     }
 
@@ -292,10 +330,11 @@ class Data extends AbstractHelper
 
     /**
      * Get platform url.
+     *
+     * @param int|null $storeId
      * @return string
      */
-    public function getPlatformUrl($storeId = null)
-    {
+    public function getPlatformUrl($storeId = null){
         return $this->scopeConfig->getValue(
             self::XML_PATH_PLATFORM_URL,
             ScopeInterface::SCOPE_STORE,
@@ -305,6 +344,8 @@ class Data extends AbstractHelper
 
     /**
      * Get Category api url.
+     *
+     * @param int|null $storeId
      * @return string
      */
     public function getCategoryApiUrl($storeId = null)
@@ -318,10 +359,11 @@ class Data extends AbstractHelper
 
     /**
      * Get organization id.
+     *
+     * @param int|null $storeId
      * @return string
      */
-    public function getOrganizationId($storeId = null)
-    {
+    public function getOrganizationId($storeId = null){
         return $this->scopeConfig->getValue(
             self::XML_PATH_ORGANIZATION_ID,
             ScopeInterface::SCOPE_STORE,
@@ -331,10 +373,11 @@ class Data extends AbstractHelper
 
     /**
      * Get Source id.
+     *
+     * @param int|null $storeId
      * @return string
      */
-    public function getSourceId($storeId = null)
-    {
+    public function getSourceId($storeId = null){
         return $this->scopeConfig->getValue(
             self::XML_PATH_SOURCE_ID,
             ScopeInterface::SCOPE_STORE,
@@ -344,10 +387,11 @@ class Data extends AbstractHelper
 
     /**
      * Get api key.
+     *
+     * @param int|null $storeId
      * @return string
      */
-    public function getApiKey($storeId = null)
-    {
+    public function getApiKey($storeId = null){
         $apiKey = $this->scopeConfig->getValue(
             self::XML_PATH_API_KEY,
             ScopeInterface::SCOPE_STORE,
@@ -358,10 +402,11 @@ class Data extends AbstractHelper
 
     /**
      * Get api key.
+     *
+     * @param int|null $storeId
      * @return string
      */
-    public function getProductAttributes($storeId = null)
-    {
+    public function getProductAttributes($storeId = null){
         return $this->scopeConfig->getValue(
             self::XML_PATH_PRODUCT_ATTRIBUTE_CODE,
             ScopeInterface::SCOPE_STORE,
@@ -371,12 +416,139 @@ class Data extends AbstractHelper
 
     /**
      * Data Index.
+     *
+     * @param int|null $storeId
      * @return bool
      */
-    public function getDataIndex($storeId = null)
-    {
+    public function getDataIndex($storeId = null){
         return $this->scopeConfig->getValue(
             self::XML_PATH_DATA_INDEX,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Full Sync Store Level Batch.
+     *
+     * @param int|null $storeId
+     * @return int
+     */
+    public function getFullSyncStoreLevelBatch($storeId = null){
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_FULL_SYNC_STORE_LEVEL_BATCH,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Full Sync Shared Catalog Level Batch.
+     *
+     * @param int|null $storeId
+     * @return int
+     */
+    public function getFullSyncSharedCatalogLevelBatch($storeId = null){
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_FULL_SYNC_SHAREDCATALOG_LEVEL_BATCH,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Delta Sync Store Level Batch.
+     *
+     * @param int|null $storeId
+     * @return int
+     */
+    public function getDeltaSyncStoreLevelBatch($storeId = null){
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_DELTA_SYNC_STORE_LEVEL_BATCH,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Enable email on delta sync
+     *
+     * @param int|null $storeId
+     * @return bool
+     */
+    public function getEnableEmailDelta($storeId = null){
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_ENABLE_EMAIL_DELTA,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Email Template Id
+     *
+     * @param int|null $storeId
+     * @return string
+     */
+    public function getEmailTemplateId($storeId = null){
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_EMAIL_TEMPLATE,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Email Sender Name
+     *
+     * @param int|null $storeId
+     * @return string
+     */
+    public function getEmailSenderName($storeId = null){
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_EMAIL_SENDER_NAME,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Sender Email Address
+     * @return string
+     */
+    public function getSenderEmailAddress($storeId = null){
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_EMAIL_SENDER_EMAIL,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+    /**
+     * Receiver Email Address
+     *
+     * @param int|null $storeId
+     * @return string
+     */
+    public function getReceiverEmailAddress($storeId = null){
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_EMAIL_RECEIVER_EMAIL,
+            ScopeInterface::SCOPE_STORE,
+            $storeId
+        );
+    }
+
+
+    /**
+     * Delta Sync Shared Catalog Level Batch.
+     *
+     * @param int|null $storeId
+     * @return int
+     */
+    public function getDeltaSyncSharedCatalogLevelBatch($storeId = null)
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_DELTA_SYNC_SHAREDCATALOG_LEVEL_BATCH,
             ScopeInterface::SCOPE_STORE,
             $storeId
         );
@@ -397,6 +569,7 @@ class Data extends AbstractHelper
     /**
      * Get Product collection
      *
+     * @param int|null $storeId
      * @return array
      */
     public function getProducts($storeId = null)
@@ -410,12 +583,14 @@ class Data extends AbstractHelper
             return $collection;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
         }
     }
 
     /**
      * Get Product collection by sku
-     *
+     * @param string $productSku
+     * @param int|null $storeId
      * @return array
      */
     public function getProductsBySku($productSku, $storeId = null)
@@ -430,6 +605,7 @@ class Data extends AbstractHelper
             return $collection;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
         }
     }
 
@@ -447,6 +623,7 @@ class Data extends AbstractHelper
             return $isInStock;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->dataHelper->getSendEmail($e->getMessage(),self::ERROR, null);
         }
     }
 
@@ -548,6 +725,7 @@ class Data extends AbstractHelper
             return $categoryLevel;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
         }
     }
 
@@ -568,6 +746,7 @@ class Data extends AbstractHelper
             return $image_url;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
         }
     }
 
@@ -582,9 +761,9 @@ class Data extends AbstractHelper
         try {
             $routeParams = [ '_nosid' => true];
             $routeParams['id'] = $product->getId();
-            $routeParams['s'] = $product->getUrlKey();
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
         }
         return $this->frontUrlModel->getUrl('catalog/product/view', $routeParams);
     }
@@ -667,6 +846,7 @@ class Data extends AbstractHelper
             return $productDataArray;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
         }
     }
 
@@ -678,13 +858,18 @@ class Data extends AbstractHelper
      */
     public function getStoreConfig($storeId, $configPath)
     {
-        $connection = $this->resourceConnection->getConnection();
-        $select = $connection->select()
-            ->from([Data::CORE_CONFIG_DATA])
-            ->where(Data::SCOPE_ID . ' = ?', $storeId)
-            ->where(Data::PATH . ' = ?', $configPath);
-        $storeConfig = $connection->fetchRow($select);
-        return $storeConfig;
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            $select = $connection->select()
+                ->from([Data::CORE_CONFIG_DATA])
+                ->where(Data::SCOPE_ID . ' = ?', $storeId)
+                ->where(Data::PATH . ' = ?', $configPath);
+            $storeConfig = $connection->fetchRow($select);
+            return $storeConfig;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
+        }
     }
 
     /**
@@ -700,6 +885,7 @@ class Data extends AbstractHelper
             return $productIDS;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
         }
     }
 
@@ -716,6 +902,7 @@ class Data extends AbstractHelper
             return $productIDS;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
         }
     }
 
@@ -730,6 +917,57 @@ class Data extends AbstractHelper
         try {
             $productIDS = $this->grouped->getParentIdsByChild($productId, Link::LINK_TYPE_GROUPED);
             return $productIDS;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
+        }
+    }
+
+    /**
+     * Send email
+     *
+     * @param string $message
+     * @param string $status
+     * @param array $store
+     * @return void
+     */
+    public function getSendEmail($message, $status, $store)
+    {
+        try {
+            if (!$store) {
+                $store = $this->storeManager->getStore();
+            }
+            if ($status == 'success') {
+                $success = $status;
+                $error = '';
+            } else {
+                $success = '';
+                $error = $status;
+            }
+            $templateOptions = array('area' => \Magento\Framework\App\Area::AREA_FRONTEND, 'store' => $store->getId());
+            $templateVars = array(
+                self::STORE => $store,
+                self::MESSAGE => $message,
+                self::SUCCESS => $success,
+                self::ERROR => $error,
+            );
+            $senderEmail = $this->getSenderEmailAddress();
+            $senderName = $this->getEmailSenderName();
+            $templateId = $this->getEmailTemplateId();
+            $receiverEmails = $this->getReceiverEmailAddress();
+            $from = array(self::EMAIL => $senderEmail, self::NAME => $senderName);
+            if (!empty($senderName) && !empty($receiverEmails) && !empty($templateId)) {
+                $this->inlineTranslation->suspend();
+                $to = explode(",", $receiverEmails);
+                $storeScope = ScopeInterface::SCOPE_STORE;
+                $transport = $this->transportBuilder->setTemplateIdentifier($templateId, $storeScope)->setTemplateOptions($templateOptions)
+                    ->setTemplateVars($templateVars)
+                    ->setFrom($from)
+                    ->addTo($to)
+                    ->getTransport();
+                $transport->sendMessage();
+                $this->inlineTranslation->resume();
+            }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
         }

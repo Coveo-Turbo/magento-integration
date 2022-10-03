@@ -1,4 +1,14 @@
 <?php
+/**
+ * Coveo Connector Observer call after save product.
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
+ */
 
 namespace Coveo\CoveoConnector\Observer\Backend;
 
@@ -96,15 +106,17 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                         $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
                         $dataIndex = $this->dataHelper->getDataIndex($store->getId());
                         if ($dataIndex) {
-                            if ($apiKey != '' && $sourceId != '') {
+                            if (!empty($apiKey) && !empty($sourceId)) {
                                 $productCollection = $this->dataHelper->getProductsBySku($sku, $store->getCode());
                                 $productCollectionArray = $this->productSync->getParentChildData($productCollection);
                                 $this->productSync->manageProductCollection($productCollectionArray, $productId, $sku, $tableName);
                             } else {
-                                $this->coveoLogger->info('Please add credential to Coveo fields for Store : ' . $store->getCode());
+                                $message = __('Please add credential to Coveo fields for Store : '). $store->getCode();
+                                $this->coveoLogger->info($message);
                             }
                         } else {
-                            $this->coveoLogger->info('Please enable product data index from backend configuration.');
+                            $message = __('Please enable product data index from backend configuration.');
+                            $this->coveoLogger->info($message);
                         }
                     }
                 }
@@ -115,7 +127,7 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                             $apiKey = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_API_KEY];
                             $sourceId = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_SOURCE_ID];
                             $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-                            if ($apiKey != '' && $sourceId != '') {
+                            if (!empty($apiKey) && !empty($sourceId)) {
                                 $productCollection = $this->dataHelper->getProductsBySku($sku);
                                 $productCollectionArray = $this->productSync->getParentChildData($productCollection);
                                 $this->productSync->manageProductCollection($productCollectionArray, $productId, $sku, $tableName);
@@ -143,15 +155,15 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                             $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
                             $dataIndex = $this->dataHelper->getDataIndex($store->getId());
                             if ($dataIndex) {
-                                if ($apiKey != '' && $sourceId != '') {
-                                    if ($apiKey != '' && $sourceId != '') {
-                                        $this->productSync->setDisableProduct($tableName, $sku);
-                                    }
+                                if (!empty($apiKey) && !empty($sourceId)) {
+                                    $this->productSync->setDisableProduct($tableName, $sku);
                                 } else {
-                                    $this->coveoLogger->info('Please add credential to Coveo fields for Store : ' . $store->getCode());
+                                    $message = __('Please add credential to Coveo fields for Store : ') . $store->getCode();
+                                    $this->coveoLogger->info($message);
                                 }
                             } else {
-                                $this->coveoLogger->info('Please enable product data index from backend configuration.');
+                                $message = __('Please enable product data index from backend configuration.');
+                                $this->coveoLogger->info($message);
                             }
                         }
                     }
@@ -174,16 +186,18 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                             $apiKey = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_API_KEY];
                             $sourceId = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_SOURCE_ID];
                             $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-                            if ($apiKey != '' && $sourceId != '') {
+                            if (!empty($apiKey) && !empty($sourceId)) {
                                 $this->productSync->setDisableProduct($tableName, $sku);
                             } else {
-                                $this->coveoLogger->info('Please add credential to Coveo fields for Shared Catalog : ' . $sharedCatalogId);
+                                $message = __('Please add credential to Coveo fields for Shared Catalog : ') . $sharedCatalogId;
+                                $this->coveoLogger->info($message);
                             }
                         }
                     }
                 }
             } catch (\Exception $e) {
                 $this->coveoLogger->error($e->getMessage());
+                $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
             }
         }
         $this->_recollectQuotes($productId, $productStatus);

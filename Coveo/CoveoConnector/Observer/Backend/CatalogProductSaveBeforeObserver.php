@@ -1,9 +1,20 @@
 <?php
+/**
+ * Coveo Connector Observer call before save product.
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
+ */
 
 namespace Coveo\CoveoConnector\Observer\Backend;
 
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Quote\Model\ResourceModel\Quote;
+use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 class CatalogProductSaveBeforeObserver implements ObserverInterface
@@ -14,20 +25,28 @@ class CatalogProductSaveBeforeObserver implements ObserverInterface
     protected $quote;
 
     /**
+     * @var Data
+     */
+    protected $dataHelper;
+
+    /**
      * @var CoveoLogger
      */
     protected $coveoLogger;
 
     /**
      * @param Quote $quote
+     * @param Data $dataHelper
      * @param CoveoLogger $coveoLogger
      */
     public function __construct(
         Quote $quote,
+        Data $dataHelper,
         CoveoLogger $coveoLogger
     )
     {
         $this->quote = $quote;
+        $this->dataHelper = $dataHelper;
         $this->coveoLogger = $coveoLogger;
     }
 
@@ -71,6 +90,7 @@ class CatalogProductSaveBeforeObserver implements ObserverInterface
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
         }
         $this->_recollectQuotes($productId, $productStatus);
     }

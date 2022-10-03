@@ -1,4 +1,14 @@
 <?php
+/**
+ * Coveo Connector Plugin for save shared catalog model.
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
+ */
 
 namespace Coveo\CoveoConnector\Plugin\Adminhtml\SharedCatalog;
 
@@ -52,7 +62,7 @@ class SavePlugin
             $apiKey = $sharedCatalog->getCoveoApiKey();
             $sourceId = $sharedCatalog->getCoveoSourceId();
             $tableName = self::SYNC_TABLE . $sharedCatalog->getId();
-            if ($apiKey != '' && $sourceId != '') {
+            if (!empty($apiKey) && !empty($sourceId)) {
                 $this->createDropTable->getCreateTable($tableName);
             } else {
                 $this->createDropTable->getDropTable($tableName);
@@ -66,7 +76,7 @@ class SavePlugin
         $isEnabled = $this->dataHelper->isActive();
         if ($isEnabled) {
             $tableName = self::SYNC_TABLE . $sharedCatalog->getId();
-         $this->createDropTable->getDropTable($tableName);
+            $this->createDropTable->getDropTable($tableName);
         }
         return $result;
     }

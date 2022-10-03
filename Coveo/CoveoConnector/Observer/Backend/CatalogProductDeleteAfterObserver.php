@@ -1,4 +1,15 @@
 <?php
+/**
+ * Coveo Connector Observer call after delete product.
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @keywords: Module Coveo_CoveoConnector
+ */
+
 namespace Coveo\CoveoConnector\Observer\Backend;
 
 use Magento\Framework\Event\Observer;
@@ -68,7 +79,7 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
                         $apiKey = $this->dataHelper->getApiKey($store->getId());
                         $sourceId = $this->dataHelper->getSourceId($store->getId());
                         $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                        if ($apiKey != '' && $sourceId != '') {
+                        if (!empty($apiKey) && !empty($sourceId)) {
                             $this->productSync->setDisableProduct($tableName, $sku);
                         }
                     }
@@ -78,7 +89,7 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
                             $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
                             $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
                             $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalog[Data::ENTITY_ID];
-                            if ($apiKey != '' && $sourceId != '') {
+                            if (!empty($apiKey) && !empty($sourceId)) {
                                 $this->productSync->setDisableProduct($tableName, $sku);
                             }
                         }
@@ -86,6 +97,7 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
                 }
             } catch (\Exception $e) {
                 $this->coveoLogger->error($e->getMessage());
+                $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
             }
         }
         return $this;
