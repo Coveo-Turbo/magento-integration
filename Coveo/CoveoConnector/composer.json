@@ -2,7 +2,7 @@
   "name": "coveo/module-coveo-connector",
   "description": "Coveo Connector module for Search Functionality",
   "require": {
-    "php": "~7.4.0||~8.1.0",
+  "php": "~7.4.0||~8.4.14",
     "magento/framework": "103.0.*",
     "magento/module-advanced-search": "100.4.*",
     "magento/module-catalog": "104.0.*",
