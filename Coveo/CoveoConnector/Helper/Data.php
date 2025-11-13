@@ -232,6 +232,11 @@ class Data extends AbstractHelper
     protected $grouped;
 
     /**
+     * @var PriceHelper
+     */
+    protected $priceHelper;
+
+    /**
      * @var TransportBuilder
      */
     protected $transportBuilder;
