@@ -12,8 +12,7 @@
 
 namespace Coveo\CoveoConnector\Model;
 
-use Magento\Framework\Model\AbstractModel;
-use Magento\Framework\HTTP\ZendClientFactory;
+use Magento\Framework\HTTP\Client\Curl;
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -21,7 +20,7 @@ use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
  * Class CoveoStreamApi
  * @package Coveo\CoveoConnector\Model
  */
-class CoveoStreamApi extends AbstractModel
+class CoveoStreamApi
 {
     /**
      * @var Data
@@ -29,23 +28,28 @@ class CoveoStreamApi extends AbstractModel
     protected $dataHelper;
 
     /**
-     * @var ZendClientFactory
+     * @var Curl
      */
-    protected $httpClientFactory;
+    protected $curl;
+
+    /**
+     * @var CoveoLogger
+     */
+    protected $coveoLogger;
 
     /**
      * @param Data $dataHelper
-     * @param ZendClientFactory $httpClientFactory
+     * @param Curl $curl
      * @param CoveoLogger $coveoLogger
      */
     public function __construct(
         Data $dataHelper,
-        ZendClientFactory $httpClientFactory,
+        Curl $curl,
         CoveoLogger $coveoLogger
     )
     {
         $this->dataHelper = $dataHelper;
-        $this->httpClientFactory = $httpClientFactory;
+        $this->curl = $curl;
         $this->coveoLogger = $coveoLogger;
     }
 
@@ -56,30 +60,52 @@ class CoveoStreamApi extends AbstractModel
      * @param string $apiKey
      * @param string $organizationId
      * @param string $sourceId
-     * @return string
+     * @return string|false
      */
     public function getOpenStream($apiUrl, $apiKey, $organizationId, $sourceId)
     {
         try {
             $debugMode = $this->dataHelper->getDebugMode();
-            $data = array();
-            $url = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/open';
-            $client = $this->httpClientFactory->create();
-            $client->setUri($url);
-            $client->setConfig(['timeout' => 300]);
-            $client->setHeaders(['Content-Type: application/json', 'Accept: application/json', 'Authorization: Bearer ' . $apiKey]);
-            $client->setMethod(\Zend_Http_Client::POST);
-            $client->setRawData(json_encode($data));
-            $responseBody = $client->request()->getBody();
+            
+            // Construct the full URL for opening the stream
+            $openUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/open';
+            
             if ($debugMode == 1) {
-                $this->coveoLogger->info('Open Stream : ' . $responseBody);
-                //$this->dataHelper->getSendEmail('Open Stream : ' . $responseBody,Data::SUCCESS, null);
+                $this->coveoLogger->info('Open Stream - Request URL: ' . $openUrl);
+                $this->coveoLogger->info('Open Stream - API KEY: ' . substr($apiKey, 0, 8) . '...[masked]');
+                $this->coveoLogger->info('Open Stream - Organization ID: ' . $organizationId);
+                $this->coveoLogger->info('Open Stream - Source ID: ' . $sourceId);
             }
-            return $responseBody;
+            
+            $this->curl->setHeaders([
+                'Content-Type' => 'application/json',
+                'Authorization' => 'Bearer ' . $apiKey
+            ]);
+            $this->curl->setTimeout(300);
+            
+            $this->curl->post($openUrl, '{}');
+            
+            $responseBody = $this->curl->getBody();
+            $httpStatus = $this->curl->getStatus();
+            
+            if ($debugMode == 1) {
+                $this->coveoLogger->info('Open Stream - Response Status: ' . $httpStatus);
+                $this->coveoLogger->info('Open Stream - Response Body: ' . $responseBody);
+            }
+            
+            if ($httpStatus == 200 || $httpStatus == 201) {
+                return $responseBody;
+            }
+            
+            if ($debugMode == 1) {
+                $this->coveoLogger->error('Open Stream - Failed with status: ' . $httpStatus);
+            }
+            return false;
         } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
+            $this->coveoLogger->error('Open Stream - Exception: ' . $e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
         }
+        return false;
     }
 
     /**
@@ -94,15 +120,32 @@ class CoveoStreamApi extends AbstractModel
     {
         try {
             $debugMode = $this->dataHelper->getDebugMode();
-            $client = $this->httpClientFactory->create();
-            $client->setUri($apiUrl);
-            $client->setConfig(['timeout' => 300]);
-            $client->setHeaders(['Content-Type: application/octet-stream', 'x-amz-server-side-encryption: AES256']);
-            $client->setMethod(\Zend_Http_Client::PUT);
-            $client->setRawData($jsonData);
-            $responseBody = $client->request()->getBody();
+            
             if ($debugMode == 1) {
-                $this->coveoLogger->info('Add Update Stream : ' . $responseBody);
+                $this->coveoLogger->info('Add Update Stream - Request URL: ' . $apiUrl);
+                $this->coveoLogger->info('Add Update Stream - Data size: ' . strlen($jsonData) . ' bytes');
+                // Log first 500 characters of data for debugging (truncate to avoid huge logs)
+                $dataPreview = strlen($jsonData) > 500 ? substr($jsonData, 0, 500) . '...[truncated]' : $jsonData;
+                $this->coveoLogger->info('Add Update Stream - Data preview: ' . $dataPreview);
+            }
+            
+            $this->curl->setHeaders([
+                'Content-Type' => 'application/octet-stream',
+                'x-amz-server-side-encryption' => 'AES256'
+            ]);
+            $this->curl->setTimeout(300);
+            
+            // Use custom cURL options for PUT request with raw body
+            $this->curl->setOption(CURLOPT_CUSTOMREQUEST, 'PUT');
+            $this->curl->setOption(CURLOPT_POSTFIELDS, $jsonData);
+            $this->curl->get($apiUrl); // This will actually be a PUT due to CURLOPT_CUSTOMREQUEST
+            
+            $responseBody = $this->curl->getBody();
+            $httpStatus = $this->curl->getStatus();
+            
+            if ($debugMode == 1) {
+                $this->coveoLogger->info('Add Update Stream - Response Status: ' . $httpStatus);
+                $this->coveoLogger->info('Add Update Stream - Response Body: ' . $responseBody);
                 //$this->dataHelper->getSendEmail('Add Update Stream Successfully done.',Data::SUCCESS, null);
             }
             if (empty($responseBody)) {
@@ -110,7 +153,7 @@ class CoveoStreamApi extends AbstractModel
             }
             return false;
         } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
+            $this->coveoLogger->error('Add Update Stream - Exception: ' . $e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
         }
         return false;
@@ -124,30 +167,58 @@ class CoveoStreamApi extends AbstractModel
      * @param string $organizationId
      * @param string $streamId
      * @param string $sourceId
-     * @return null
+     * @return boolean
      */
     public function getCloseStream($apiUrl, $apiKey, $organizationId, $streamId, $sourceId)
     {
         try {
             $debugMode = $this->dataHelper->getDebugMode();
-            $data = array();
-            $url = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/close';
-            $client = $this->httpClientFactory->create();
-            $client->setUri($url);
-            $client->setConfig(['timeout' => 300]);
-            $client->setHeaders(['Content-Type: application/json', 'Accept: application/json', 'Authorization: Bearer ' . $apiKey]);
-            $client->setMethod(\Zend_Http_Client::POST);
-            $client->setRawData(json_encode($data));
-            $responseBody = $client->request()->getBody();
+            
+            // Construct the full URL for closing the stream
+            $closeUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/close';
+            
             if ($debugMode == 1) {
-                $this->coveoLogger->info('Close Stream : ' . $responseBody);
-                $this->dataHelper->getSendEmail('Full sync done successfully.',Data::SUCCESS, null);
+                $this->coveoLogger->info('Close Stream - Request URL: ' . $closeUrl);
+                $this->coveoLogger->info('Close Stream - Organization ID: ' . $organizationId);
+                $this->coveoLogger->info('Close Stream - Stream ID: ' . $streamId);
+                $this->coveoLogger->info('Close Stream - Source ID: ' . $sourceId);
             }
-            return $responseBody;
+            
+            $this->curl->setHeaders([
+                'Authorization' => 'Bearer ' . $apiKey,
+                'Content-Type' => 'application/json'
+            ]);
+            $this->curl->setTimeout(300);
+            
+            $this->curl->setOption(CURLOPT_CUSTOMREQUEST, 'POST');
+            $this->curl->get($closeUrl); // This will actually be a POST due to CURLOPT_CUSTOMREQUEST
+            
+            $responseBody = $this->curl->getBody();
+            $httpStatus = $this->curl->getStatus();
+            
+            if ($debugMode == 1) {
+                $this->coveoLogger->info('Close Stream - Status Code: ' . $httpStatus);
+                $this->coveoLogger->info('Close Stream - Response: ' . $responseBody);
+            }
+            
+            if ($httpStatus == 200 || $httpStatus == 202) {
+                if ($debugMode == 1) {
+                    $this->coveoLogger->info('Close Stream - Success');
+                }
+                return true;
+            }
+            
+            if ($debugMode == 1) {
+                $this->coveoLogger->error('Close Stream - Failed with status: ' . $httpStatus);
+            }
+            return false;
+            
         } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
+            $this->coveoLogger->error('Close Stream - Exception: ' . $e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
         }
+        
+        return false;
     }
 
     /**
@@ -158,28 +229,53 @@ class CoveoStreamApi extends AbstractModel
      * @param string $organizationId
      * @param string $sourceId
      * @param string $streamId
-     * @return string | null
+     * @return string|boolean
      */
     public function getChunkForStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId)
     {
         try {
-            $url = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId
-                . '/stream/' . $streamId . '/chunk';
-            $client = $this->httpClientFactory->create();
-            $client->setUri($url);
-            $client->setConfig(['timeout' => 300]);
-            $client->setHeaders(
-                ['Content-Type: application/json', 'Accept: application/json', 'Authorization: Bearer ' . $apiKey]
-            );
-            $client->setMethod(\Zend_Http_Client::POST);
-            $client->setRawData('{}');
-            $responseChunk = $client->request()->getBody();
-            return $responseChunk;
+            $debugMode = $this->dataHelper->getDebugMode();
+            
+            // Construct the full URL for getting chunk for stream
+            $chunkUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/chunk';
+            
+            if ($debugMode == 1) {
+                $this->coveoLogger->info('Chunk Stream - Request URL: ' . $chunkUrl);
+                $this->coveoLogger->info('Chunk Stream - Organization ID: ' . $organizationId);
+                $this->coveoLogger->info('Chunk Stream - Source ID: ' . $sourceId);
+                $this->coveoLogger->info('Chunk Stream - Stream ID: ' . $streamId);
+            }
+            
+            $this->curl->setHeaders([
+                'Authorization' => 'Bearer ' . $apiKey,
+                'Content-Type' => 'application/json'
+            ]);
+            $this->curl->setTimeout(300);
+            
+            $this->curl->setOption(CURLOPT_CUSTOMREQUEST, 'POST');
+            $this->curl->get($chunkUrl); // This will actually be a POST due to CURLOPT_CUSTOMREQUEST
+            
+            $responseBody = $this->curl->getBody();
+            $httpStatus = $this->curl->getStatus();
+            
+            if ($debugMode == 1) {
+                $this->coveoLogger->info('Chunk Stream - Response Status: ' . $httpStatus);
+                $this->coveoLogger->info('Chunk Stream - Response Body: ' . $responseBody);
+            }
+            
+            if ($httpStatus == 200) {
+                return $responseBody;
+            }
+            
+            if ($debugMode == 1) {
+                $this->coveoLogger->error('Chunk Stream - Failed with status: ' . $httpStatus);
+            }
+            return false;
         } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
+            $this->coveoLogger->error('Chunk Stream - Exception: ' . $e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
         }
-        return null;
+        return false;
     }
 
     /**
@@ -197,13 +293,20 @@ class CoveoStreamApi extends AbstractModel
             $EnableEmailDeltaSync = $this->dataHelper->getEnableEmailDelta();
             $data = array();
             $url = $apiUrl . 'organizations/' . $organizationId . '/files?useVirtualHostedStyleUrl=true';
-            $client = $this->httpClientFactory->create();
-            $client->setUri($url);
-            $client->setConfig(['timeout' => 300]);
-            $client->setHeaders(['Content-Type: application/json', 'Accept: application/json', 'Authorization: Bearer ' . $apiKey]);
-            $client->setMethod(\Zend_Http_Client::POST);
-            $client->setRawData(json_encode($data));
-            $responseBody = $client->request()->getBody();
+            
+            $this->curl->setHeaders([
+                'Content-Type' => 'application/json',
+                'Accept' => 'application/json',
+                'Authorization' => 'Bearer ' . $apiKey
+            ]);
+            $this->curl->setTimeout(300);
+            
+            $this->curl->setOption(CURLOPT_CUSTOMREQUEST, 'PUT');
+            $this->curl->setOption(CURLOPT_POSTFIELDS, json_encode($data));
+            $this->curl->get($url); // This will actually be a PUT due to CURLOPT_CUSTOMREQUEST
+            
+            $responseBody = $this->curl->getBody();
+            
             if ($debugMode == 1) {
                 $this->coveoLogger->info('Open File Container : ' . $responseBody);
             }
@@ -228,13 +331,19 @@ class CoveoStreamApi extends AbstractModel
     {
         try {
             $debugMode = $this->dataHelper->getDebugMode();
-            $client = $this->httpClientFactory->create();
-            $client->setUri($apiUrl);
-            $client->setConfig(['timeout' => 300]);
-            $client->setHeaders(['Content-Type: application/octet-stream', 'x-amz-server-side-encryption: AES256']);
-            $client->setMethod(\Zend_Http_Client::PUT);
-            $client->setRawData($jsonData);
-            $responseBody = $client->request()->getBody();
+            
+            $this->curl->setHeaders([
+                'Content-Type' => 'application/octet-stream',
+                'x-amz-server-side-encryption' => 'AES256'
+            ]);
+            $this->curl->setTimeout(300);
+            
+            $this->curl->setOption(CURLOPT_CUSTOMREQUEST, 'PUT');
+            $this->curl->setOption(CURLOPT_POSTFIELDS, $jsonData);
+            $this->curl->get($apiUrl); // This will actually be a PUT due to CURLOPT_CUSTOMREQUEST
+            
+            $responseBody = $this->curl->getBody();
+            
             if ($debugMode == 1) {
                 $this->coveoLogger->info('File Update Container : ' . $responseBody);
                 //$this->dataHelper->getSendEmail('Open Update Container Successfully done ' . $responseBody,Data::SUCCESS, null);
@@ -268,13 +377,20 @@ class CoveoStreamApi extends AbstractModel
             $EnableEmailDeltaSync = $this->dataHelper->getEnableEmailDelta();
             $data = array();
             $url = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/update?fileId=' . $fieldId;
-            $client = $this->httpClientFactory->create();
-            $client->setUri($url);
-            $client->setConfig(['timeout' => 300]);
-            $client->setHeaders(['Content-Type: application/json', 'Accept: application/json', 'Authorization: Bearer ' . $apiKey]);
-            $client->setMethod(\Zend_Http_Client::PUT);
-            $client->setRawData(json_encode($data));
-            $responseBody = $client->request()->getBody();
+            
+            $this->curl->setHeaders([
+                'Content-Type' => 'application/json',
+                'Accept' => 'application/json',
+                'Authorization' => 'Bearer ' . $apiKey
+            ]);
+            $this->curl->setTimeout(300);
+            
+            $this->curl->setOption(CURLOPT_CUSTOMREQUEST, 'PUT');
+            $this->curl->setOption(CURLOPT_POSTFIELDS, json_encode($data));
+            $this->curl->get($url); // This will actually be a PUT due to CURLOPT_CUSTOMREQUEST
+            
+            $responseBody = $this->curl->getBody();
+            
             if ($debugMode == 1) {
                 $this->coveoLogger->info('Close File Container : ' . $responseBody);
             }
