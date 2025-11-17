@@ -27,17 +27,6 @@ The Coveo Connector is a Magento 2 extension that integrates your e-commerce sto
 
 ## Installation
 
-### Via Composer (Recommended)
-
-```bash
-composer require coveo/coveo-connector
-bin/magento module:enable Coveo_CoveoConnector
-bin/magento setup:upgrade
-bin/magento setup:di:compile
-bin/magento setup:static-content:deploy
-bin/magento cache:flush
-```
-
 ### Manual Installation
 
 1. Extract the extension files to `app/code/Coveo/CoveoConnector/`

@@ -12,7 +12,7 @@
  */
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-        xsi:noNamespaceSchemaLocation="../../../../../lib/internal/Magento/Framework/ObjectManager/etc/config.xsd">
+        >
     <type name="Coveo\CoveoConnector\Logger\Handler">
         <arguments>
             <argument name="filesystem" xsi:type="object">Magento\Framework\Filesystem\Driver\File</argument>
@@ -24,6 +24,13 @@
             <argument name="handlers" xsi:type="array">
                 <item name="system" xsi:type="object">Coveo\CoveoConnector\Logger\Handler</item>
             </argument>
+        </arguments>
+    </type>
+    
+    <!-- Conditional SharedCatalog support - uses our factory that works with both Community and Commerce -->
+    <type name="Coveo\CoveoConnector\Ui\DataProvider\SharedCatalog">
+        <arguments>
+            <argument name="collectionFactory" xsi:type="object">Coveo\CoveoConnector\Model\SharedCatalogCollectionFactory</argument>
         </arguments>
     </type>
 </config>

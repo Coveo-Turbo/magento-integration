@@ -677,7 +677,7 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Shared Catalog Data by Shared Catalog ID
+     * Shared Catalog Data by Shared Catalog ID (Community Edition Compatible)
      *
      * @param int $sharedCatalogId
      * @return array
@@ -689,13 +689,25 @@ class ProductSync extends AbstractModel
             $isTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
             $sharedCatalogArray[Data::SHAREDCATALOGDATA] = array();
             $sharedCatalogArray[Data::CREDENTIAL] = array();
+            
             if ($isTableExist) {
+                // B2B Commerce - use original logic
                 $select = $connection->select()
                     ->from(['SD' => Data::SHARED_CATALOG_TABLE], ['SD.' . Data::COVEO_API_KEY, 'SD.' . Data::COVEO_SOURCE_ID, 'SD.' . Data::NAME])
                     ->join(['SDP' => Data::SHARED_CATALOG_PRODUCT_ITEM_TABLE], 'SDP.' . Data::CUSTOMER_GROUP_ID . ' = SD.' . Data::CUSTOMER_GROUP_ID, ['SDP.' . Data::SKU])
                     ->where('SD.' . Data::ENTITY_ID . ' = ?', $sharedCatalogId);
                 $sharedCatalogArray[Data::SHAREDCATALOGDATA] = $connection->fetchAll($select);
                 $sharedCatalogArray[Data::CREDENTIAL] = $connection->fetchRow($select);
+            } else {
+                // Community Edition - use store configuration fallback
+                $this->coveoLogger->info(__('Community Edition detected - SharedCatalog functionality not available'));
+                // Return empty arrays to prevent fatal errors
+                $sharedCatalogArray[Data::SHAREDCATALOGDATA] = array();
+                $sharedCatalogArray[Data::CREDENTIAL] = array(
+                    Data::NAME => 'Community Store',
+                    Data::COVEO_API_KEY => null,
+                    Data::COVEO_SOURCE_ID => null
+                );
             }
             return $sharedCatalogArray;
         } catch (\Exception $e) {
@@ -705,7 +717,7 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Shared Catalog Data
+     * Shared Catalog Data (Community Edition Compatible)
      *
      * @return array
      */
@@ -715,10 +727,16 @@ class ProductSync extends AbstractModel
             $connection = $this->resourceConnection->getConnection();
             $isTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
             $sharedCatalogArray = array();
+            
             if ($isTableExist) {
+                // B2B Commerce - use original logic
                 $select = $connection->select()
                     ->from(Data::SHARED_CATALOG_TABLE);
                 $sharedCatalogArray = $connection->fetchAll($select);
+            } else {
+                // Community Edition - return empty array (no shared catalogs)
+                $this->coveoLogger->info(__('Community Edition detected - No SharedCatalog functionality available'));
+                $sharedCatalogArray = array();
             }
             return $sharedCatalogArray;
         } catch (\Exception $e) {
@@ -936,7 +954,7 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Delta Sync to Coveo
+     * Delta Sync to Coveo (Community Edition Compatible)
      *
      * @return void
      */
@@ -959,23 +977,34 @@ class ProductSync extends AbstractModel
                     }
                 }
             }
-            $sharedCatalogData = $this->getAllSharedCatalog();
-            if (!empty($sharedCatalogData)) {
-                foreach ($sharedCatalogData as $sharedCatalog) {
-                    $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
-                    $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                    $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                    $organizationId = $this->dataHelper->getOrganizationId();
-                    $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalog[Data::ENTITY_ID];
-                    if (!empty($apiKey) && !empty($sourceId)) {
-                        if ($sync == 'U') {
-                            $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                        }
-                        if ($sync == 'D') {
-                            $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+            
+            // Check if SharedCatalog tables exist before processing
+            $connection = $this->resourceConnection->getConnection();
+            $isSharedCatalogTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
+            
+            if ($isSharedCatalogTableExist) {
+                // B2B Commerce - process shared catalogs
+                $sharedCatalogData = $this->getAllSharedCatalog();
+                if (!empty($sharedCatalogData)) {
+                    foreach ($sharedCatalogData as $sharedCatalog) {
+                        $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
+                        $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
+                        $apiUrl = $this->dataHelper->getCategoryApiUrl();
+                        $organizationId = $this->dataHelper->getOrganizationId();
+                        $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalog[Data::ENTITY_ID];
+                        if (!empty($apiKey) && !empty($sourceId)) {
+                            if ($sync == 'U') {
+                                $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                            }
+                            if ($sync == 'D') {
+                                $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                            }
                         }
                     }
                 }
+            } else {
+                // Community Edition - skip shared catalog processing
+                $this->coveoLogger->info(__('Community Edition detected - Skipping SharedCatalog delta sync'));
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
@@ -1080,7 +1109,7 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Shared Catalog SKUs by Shared Catalog ID
+     * Shared Catalog SKUs by Shared Catalog ID (Community Edition Compatible)
      *
      * @param int $sharedCatalogId
      * @return array
@@ -1091,12 +1120,18 @@ class ProductSync extends AbstractModel
             $connection = $this->resourceConnection->getConnection();
             $isTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
             $sharedCatalogSkuData = array();
+            
             if ($isTableExist) {
+                // B2B Commerce - use original logic
                 $select = $connection->select()
                     ->from(['SD' => Data::SHARED_CATALOG_TABLE], ['SDP.' . Data::SKU])
                     ->join(['SDP' => Data::SHARED_CATALOG_PRODUCT_ITEM_TABLE], 'SDP.' . Data::CUSTOMER_GROUP_ID . ' = SD.' . Data::CUSTOMER_GROUP_ID, ['SDP.' . Data::SKU])
                     ->where('SD.' . Data::ENTITY_ID . ' = ?', $sharedCatalogId);
                 $sharedCatalogSkuData = $connection->fetchAll($select);
+            } else {
+                // Community Edition - return empty array (no shared catalog SKUs)
+                $this->coveoLogger->info(__('Community Edition detected - SharedCatalog SKUs not available'));
+                $sharedCatalogSkuData = array();
             }
             return $sharedCatalogSkuData;
         } catch (\Exception $e) {
@@ -1300,7 +1335,7 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Shared Catalog Level Full Sync
+     * Shared Catalog Level Full Sync (Community Edition Compatible)
      *
      * @return bool
      */
@@ -1309,88 +1344,99 @@ class ProductSync extends AbstractModel
         try {
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
-                $sharedCatalogData = $this->getAllSharedCatalog();
-                if (!empty($sharedCatalogData)) {
-                    foreach ($sharedCatalogData as $sharedCatalog) {
-                        $sharedCatalogId = $sharedCatalog[Data::ENTITY_ID];
-                        $sharedCatalogName = $sharedCatalog[Data::NAME];
-                        $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
-                        $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                        $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                        $organizationId = $this->dataHelper->getOrganizationId();
-                        $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-                        if (!empty($apiKey) && !empty($sourceId)) {
-                            $this->getSharedCatalogFullSync($sharedCatalogId, 'cronRun');
-                            $limitBatch = $this->dataHelper->getFullSyncSharedCatalogLevelBatch();
-                            $sharedCatalogSku = $this->getSharedCatalogSkus($sharedCatalogId);
-                            $sharedCatalogCustomTableSkus = $this->getCustomTableSku($tableName);
-                            $totalSharedCatalogSku = 0;
-                            if (!empty($sharedCatalogSku)) {
-                                $totalSharedCatalogSku = count($sharedCatalogSku);
-                            }
-                            $totalCustomTableSku = 0;
-                            if (!empty($sharedCatalogCustomTableSkus)) {
-                                $totalCustomTableSku = count($sharedCatalogCustomTableSkus);
-                            }
-                            if ($totalSharedCatalogSku == $totalCustomTableSku) {
-                                $totalRecord = $this->getTableRecords($tableName, Data::PENDING);
-                                if (!empty($totalRecord)) {
-                                    $totalRecordCount = count($totalRecord);
-                                    $totalBatch = 1;
-                                    if ($limitBatch) {
-                                        $getTotalBatch = $totalRecordCount / $limitBatch;
-                                        if (is_float($getTotalBatch)) {
-                                            $totalBatchArray = explode('.', $getTotalBatch);
-                                            $totalBatch = $totalBatchArray[0] + 1;
-                                        }
-                                    }
-                                    $openStream = $this->coveoStreamApi->getOpenStream(
-                                        $apiUrl, $apiKey, $organizationId, $sourceId
-                                    );
-                                    if ($openStream != null) {
-                                        $openStreamArray = json_decode($openStream);
-                                        for ($i = 1; $i <= $totalBatch; $i++) {
-                                            $recordArray = $this->getTableRecords(
-                                                $tableName, Data::PENDING, null, $limitBatch
-                                            );
-                                            if (!empty($recordArray)) {
-                                                $productDataArray = array();
-                                                $updateRecordIds = array();
-                                                $uploadUri = null;
-                                                foreach ($recordArray as $record) {
-                                                    $productDataArray[] = json_decode($record[Data::JSON_STRING]);
-                                                    $updateRecordIds[] = $record[Data::RECORD_ID];
-                                                }
-                                                if ($i == 1) {
-                                                    $uploadUri = $openStreamArray->uploadUri;
-                                                }
-                                                if ($i > 1) {
-                                                    $responseChunk = $this->coveoStreamApi->getChunkForStream(
-                                                        $apiUrl, $apiKey, $organizationId, $sourceId,
-                                                        $openStreamArray->streamId
-                                                    );
-                                                    if (!empty($responseChunk)) {
-                                                        $responseChunkArray = json_decode($responseChunk);
-                                                        $uploadUri = $responseChunkArray->uploadUri;
-                                                    }
-                                                }
-                                                $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
-                                                foreach ($updateRecordIds as $recordId) {
-                                                    $this->updateSyncTableData($tableName, $recordId);
-                                                }
+                // Check if SharedCatalog tables exist
+                $connection = $this->resourceConnection->getConnection();
+                $isSharedCatalogTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
+                
+                if ($isSharedCatalogTableExist) {
+                    // B2B Commerce - use original logic
+                    $sharedCatalogData = $this->getAllSharedCatalog();
+                    if (!empty($sharedCatalogData)) {
+                        foreach ($sharedCatalogData as $sharedCatalog) {
+                            $sharedCatalogId = $sharedCatalog[Data::ENTITY_ID];
+                            $sharedCatalogName = $sharedCatalog[Data::NAME];
+                            $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
+                            $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
+                            $apiUrl = $this->dataHelper->getCategoryApiUrl();
+                            $organizationId = $this->dataHelper->getOrganizationId();
+                            $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
+                            if (!empty($apiKey) && !empty($sourceId)) {
+                                $this->getSharedCatalogFullSync($sharedCatalogId, 'cronRun');
+                                $limitBatch = $this->dataHelper->getFullSyncSharedCatalogLevelBatch();
+                                $sharedCatalogSku = $this->getSharedCatalogSkus($sharedCatalogId);
+                                $sharedCatalogCustomTableSkus = $this->getCustomTableSku($tableName);
+                                $totalSharedCatalogSku = 0;
+                                if (!empty($sharedCatalogSku)) {
+                                    $totalSharedCatalogSku = count($sharedCatalogSku);
+                                }
+                                $totalCustomTableSku = 0;
+                                if (!empty($sharedCatalogCustomTableSkus)) {
+                                    $totalCustomTableSku = count($sharedCatalogCustomTableSkus);
+                                }
+                                if ($totalSharedCatalogSku == $totalCustomTableSku) {
+                                    $totalRecord = $this->getTableRecords($tableName, Data::PENDING);
+                                    if (!empty($totalRecord)) {
+                                        $totalRecordCount = count($totalRecord);
+                                        $totalBatch = 1;
+                                        if ($limitBatch) {
+                                            $getTotalBatch = $totalRecordCount / $limitBatch;
+                                            if (is_float($getTotalBatch)) {
+                                                $totalBatchArray = explode('.', $getTotalBatch);
+                                                $totalBatch = $totalBatchArray[0] + 1;
                                             }
                                         }
-                                        $this->coveoStreamApi->getCloseStream(
-                                            $apiUrl, $apiKey, $organizationId, $openStreamArray->streamId, $sourceId
+                                        $openStream = $this->coveoStreamApi->getOpenStream(
+                                            $apiUrl, $apiKey, $organizationId, $sourceId
                                         );
+                                        if ($openStream != null) {
+                                            $openStreamArray = json_decode($openStream);
+                                            for ($i = 1; $i <= $totalBatch; $i++) {
+                                                $recordArray = $this->getTableRecords(
+                                                    $tableName, Data::PENDING, null, $limitBatch
+                                                );
+                                                if (!empty($recordArray)) {
+                                                    $productDataArray = array();
+                                                    $updateRecordIds = array();
+                                                    $uploadUri = null;
+                                                    foreach ($recordArray as $record) {
+                                                        $productDataArray[] = json_decode($record[Data::JSON_STRING]);
+                                                        $updateRecordIds[] = $record[Data::RECORD_ID];
+                                                    }
+                                                    if ($i == 1) {
+                                                        $uploadUri = $openStreamArray->uploadUri;
+                                                    }
+                                                    if ($i > 1) {
+                                                        $responseChunk = $this->coveoStreamApi->getChunkForStream(
+                                                            $apiUrl, $apiKey, $organizationId, $sourceId,
+                                                            $openStreamArray->streamId
+                                                        );
+                                                        if (!empty($responseChunk)) {
+                                                            $responseChunkArray = json_decode($responseChunk);
+                                                            $uploadUri = $responseChunkArray->uploadUri;
+                                                        }
+                                                    }
+                                                    $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
+                                                    foreach ($updateRecordIds as $recordId) {
+                                                        $this->updateSyncTableData($tableName, $recordId);
+                                                    }
+                                                }
+                                            }
+                                            $this->coveoStreamApi->getCloseStream(
+                                                $apiUrl, $apiKey, $organizationId, $openStreamArray->streamId, $sourceId
+                                            );
+                                        }
                                     }
+                                } else {
+                                    $message = __('Custom table record not match with Adobe Commerce store sku : ') . $sharedCatalogName;
+                                    $this->coveoLogger->info($message);
                                 }
-                            } else {
-                                $message = __('Custom table record not match with Adobe Commerce store sku : ') . $sharedCatalogName;
-                                $this->coveoLogger->info($message);
                             }
                         }
                     }
+                } else {
+                    // Community Edition - skip shared catalog processing
+                    $message = __('Community Edition detected - SharedCatalog functionality not available, skipping SharedCatalog sync');
+                    $this->coveoLogger->info($message);
                 }
             } else {
                 $message = __('Please enable module from backend configuration.');
@@ -1447,7 +1493,7 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Shared Catalog Level Full Sync
+     * Shared Catalog Level Delta Sync (Community Edition Compatible)
      *
      * @return bool
      */
@@ -1456,23 +1502,34 @@ class ProductSync extends AbstractModel
         try {
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
-                $sharedCatalogData = $this->getAllSharedCatalog();
-                if (!empty($sharedCatalogData)) {
-                    foreach ($sharedCatalogData as $sharedCatalog) {
-                        $sharedCatalogId = $sharedCatalog[Data::ENTITY_ID];
-                        $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
-                        $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                        $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                        $organizationId = $this->dataHelper->getOrganizationId();
-                        $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-                        if (!empty($apiKey) && !empty($sourceId)) {
-                            $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                            $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                        } else {
-                            $message = __('Please add credential to Coveo fields for Shared Catalog : ') . $sharedCatalog[Data::NAME];
-                            $this->coveoLogger->info($message);
+                // Check if SharedCatalog tables exist
+                $connection = $this->resourceConnection->getConnection();
+                $isSharedCatalogTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
+                
+                if ($isSharedCatalogTableExist) {
+                    // B2B Commerce - use original logic
+                    $sharedCatalogData = $this->getAllSharedCatalog();
+                    if (!empty($sharedCatalogData)) {
+                        foreach ($sharedCatalogData as $sharedCatalog) {
+                            $sharedCatalogId = $sharedCatalog[Data::ENTITY_ID];
+                            $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
+                            $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
+                            $apiUrl = $this->dataHelper->getCategoryApiUrl();
+                            $organizationId = $this->dataHelper->getOrganizationId();
+                            $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
+                            if (!empty($apiKey) && !empty($sourceId)) {
+                                $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                                $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                            } else {
+                                $message = __('Please add credential to Coveo fields for Shared Catalog : ') . $sharedCatalog[Data::NAME];
+                                $this->coveoLogger->info($message);
+                            }
                         }
                     }
+                } else {
+                    // Community Edition - skip shared catalog processing
+                    $message = __('Community Edition detected - SharedCatalog functionality not available, skipping SharedCatalog delta sync');
+                    $this->coveoLogger->info($message);
                 }
             } else {
                 $message = __('Please enable module from backend configuration.');
