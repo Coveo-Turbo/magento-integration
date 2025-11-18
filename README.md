@@ -50,9 +50,19 @@ Navigate to **Admin Panel > Stores > Configuration > Coveo > Connector Settings*
 - **Enable Module**: Enable/disable the Coveo Connector
 - **Platform URL**: Your Coveo Cloud Platform URL
 - **Organization ID**: Your Coveo organization identifier
-- **Source ID**: The Coveo source ID for your Magento store
-- **API Key**: Your Coveo Push API key (encrypted)
-- **Push API URL**: The Coveo Push API endpoint
+
+#### Store-Specific Configuration
+
+**Important**: API Key and Source ID must be configured separately for each store view to ensure proper data isolation and synchronization.
+
+To configure per store:
+1. In the configuration page, switch the **Store View** selector (top left) to the specific store you want to configure
+2. Uncheck "Use Website" or "Use Default" for the following settings:
+   - **Source ID**: The unique Coveo source ID for this specific store
+   - **API Key**: The Coveo Push API key for this specific store (encrypted and stored securely)
+3. Repeat this process for each store view in your Magento installation
+
+- **Push API URL**: The Coveo Push API endpoint (can be shared across stores)
 
 #### Data Index Configuration
 - **Enable Product Data Index**: Toggle product synchronization
@@ -60,6 +70,7 @@ Navigate to **Admin Panel > Stores > Configuration > Coveo > Connector Settings*
 - **Delta Sync Store Level Batch Size**: Number of products per batch for incremental updates
 - **Full Sync Shared Catalog Batch Size**: Batch size for B2B shared catalog synchronization
 - **Delta Sync Shared Catalog Batch Size**: Batch size for B2B shared catalog incremental updates
+
 
 ### 2. Field Mapping
 
@@ -98,7 +109,18 @@ The extension includes several cron jobs for automated synchronization:
 
 ### Manual Synchronization
 
-You can trigger synchronization programmatically:
+#### Admin Panel Button
+
+The easiest way to manually trigger a full synchronization is through the admin panel:
+
+1. Navigate to **Catalog > Products** in the Magento Admin Panel
+2. Click the **Sync All Product Catalogs to Coveo** button in the page header
+3. The system will initiate a full synchronization for all configured stores and shared catalogs
+4. Monitor the progress in `var/log/coveo_connector.log`
+
+#### Programmatic Synchronization
+
+You can also trigger synchronization programmatically:
 
 ```php
 use Coveo\CoveoConnector\Model\ProductSync;
@@ -165,12 +187,18 @@ Products are synchronized in Coveo's expected JSON format:
    - Check network connectivity to Coveo platform
    - Review API rate limits
 
-3. **Large Dataset Performance**
+3. **Multi-Store Configuration Issues**
+   - **Wrong Source Receiving Data**: Verify that API Key and Source ID are configured at store view level, not website or global level
+   - **Missing Store Data**: Ensure "Use Website" checkbox is unchecked for API Key and Source ID in each store view configuration
+   - **Cross-Store Data Leakage**: Confirm each store has unique Source ID; check `core_config_data` table for proper scope values
+   - **Store Not Syncing**: Check that the store has valid API credentials configured; review logs for store-specific error messages
+
+4. **Large Dataset Performance**
    - Adjust batch sizes in configuration (default: 250MB max payload)
    - Monitor server resources during sync
    - Consider running syncs during off-peak hours
 
-4. **Product Relationships Not Syncing**
+5. **Product Relationships Not Syncing**
    - Verify configurable/bundle/grouped product setup
    - Check parent-child relationship mapping in sync tables
 
