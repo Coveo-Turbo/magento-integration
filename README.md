@@ -187,20 +187,7 @@ Products are synchronized in Coveo's expected JSON format:
    - Check network connectivity to Coveo platform
    - Review API rate limits
 
-3. **Multi-Store Configuration Issues**
-   - **Wrong Source Receiving Data**: Verify that API Key and Source ID are configured at store view level, not website or global level
-   - **Missing Store Data**: Ensure "Use Website" checkbox is unchecked for API Key and Source ID in each store view configuration
-   - **Cross-Store Data Leakage**: Confirm each store has unique Source ID; check `core_config_data` table for proper scope values
-   - **Store Not Syncing**: Check that the store has valid API credentials configured; review logs for store-specific error messages
 
-4. **Large Dataset Performance**
-   - Adjust batch sizes in configuration (default: 250MB max payload)
-   - Monitor server resources during sync
-   - Consider running syncs during off-peak hours
-
-5. **Product Relationships Not Syncing**
-   - Verify configurable/bundle/grouped product setup
-   - Check parent-child relationship mapping in sync tables
 
 ### Logging
 
