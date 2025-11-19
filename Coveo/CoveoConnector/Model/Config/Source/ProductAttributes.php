@@ -7,7 +7,7 @@
  * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
  * See COPYING.txt for license details.
  * @license: Magento Enterprise Edition (MEE) license
- * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
  */
 
