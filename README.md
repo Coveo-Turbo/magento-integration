@@ -274,4 +274,8 @@ For technical support:
 
 ---
 
+### Version 1.1.0
+- Improve batching process
+- New Coveo Sync UI
+
 **Note**: This extension requires a valid Coveo Cloud Platform subscription and proper API credentials. Contact Coveo for platform access and API key generation.

@@ -1,0 +1,420 @@
+<?php
+/**
+ * @var $block \Magento\Backend\Block\Template
+ */
+?>
+<div class="page-main-actions">
+    <div class="page-actions">
+        <button type="button" class="action-default scalable" id="refresh-progress">
+            <span><?= $block->escapeHtml(__('Refresh Now')) ?></span>
+        </button>
+        <button type="button" class="action-default scalable" id="clear-progress">
+            <span><?= $block->escapeHtml(__('Clear Progress Data')) ?></span>
+        </button>
+    </div>
+</div>
+
+<div class="coveo-sync-monitor">
+    <div class="admin__data-grid-wrap" id="sync-status-container">
+        <div class="sync-status-card">
+            <h2><?= $block->escapeHtml(__('Sync Status')) ?></h2>
+            <div id="sync-status" class="status-info">
+                <div class="loader">
+                    <img src="<?= $block->escapeUrl($block->getViewFileUrl('images/loader-2.gif')) ?>" alt="Loading..."/>
+                    <p><?= $block->escapeHtml(__('Loading sync status...')) ?></p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="sync-progress-card">
+            <h2><?= $block->escapeHtml(__('Progress Details')) ?></h2>
+            <div id="progress-details" class="progress-info">
+                <!-- Progress details will be loaded here -->
+            </div>
+            
+            <div id="progress-bar-container" style="display: none;">
+                <div class="progress-bar-wrapper">
+                    <div class="progress-bar">
+                        <div id="progress-bar-fill" class="progress-bar-fill" style="width: 0%"></div>
+                    </div>
+                    <div class="progress-text">
+                        <span id="progress-percentage">0%</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="sync-logs-card">
+            <h2><?= $block->escapeHtml(__('Recent Activity')) ?></h2>
+            <div id="sync-logs">
+                <p class="note"><?= $block->escapeHtml(__('View full logs: var/log/CoveoConnectorLog.log')) ?></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.coveo-sync-monitor {
+    padding: 20px;
+}
+
+.sync-status-card,
+.sync-progress-card,
+.sync-logs-card {
+    background: #fff;
+    border: 1px solid #ccc;
+    padding: 20px;
+    margin-bottom: 20px;
+    border-radius: 4px;
+}
+
+.sync-status-card h2,
+.sync-progress-card h2,
+.sync-logs-card h2 {
+    margin-top: 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e3e3e3;
+}
+
+.status-info {
+    min-height: 100px;
+}
+
+.loader {
+    text-align: center;
+    padding: 20px;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 5px 15px;
+    border-radius: 3px;
+    font-weight: bold;
+    margin-bottom: 15px;
+}
+
+.status-running {
+    background: #007bff;
+    color: white;
+}
+
+.status-completed {
+    background: #28a745;
+    color: white;
+}
+
+.status-failed {
+    background: #dc3545;
+    color: white;
+}
+
+.status-idle {
+    background: #6c757d;
+    color: white;
+}
+
+.progress-info {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.info-item {
+    padding: 10px;
+    background: #f8f9fa;
+    border-radius: 4px;
+}
+
+.info-item label {
+    display: block;
+    font-weight: bold;
+    color: #666;
+    font-size: 12px;
+    margin-bottom: 5px;
+}
+
+.info-item .value {
+    font-size: 18px;
+    font-weight: bold;
+    color: #333;
+}
+
+.progress-bar-wrapper {
+    margin: 20px 0;
+}
+
+.progress-bar {
+    width: 100%;
+    height: 30px;
+    background: #e9ecef;
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+}
+
+.progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #007bff, #0056b3);
+    transition: width 0.3s ease;
+    position: relative;
+}
+
+.progress-bar-fill::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    right: 0;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 255, 255, 0.3),
+        transparent
+    );
+    animation: shimmer 2s infinite;
+}
+
+@keyframes shimmer {
+    0% {
+        transform: translateX(-100%);
+    }
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+.progress-text {
+    text-align: center;
+    margin-top: 10px;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+#sync-logs {
+    max-height: 300px;
+    overflow-y: auto;
+    font-family: monospace;
+    font-size: 12px;
+    background: #f8f9fa;
+    padding: 10px;
+    border-radius: 4px;
+}
+
+.log-entry {
+    padding: 5px 0;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.log-entry:last-child {
+    border-bottom: none;
+}
+
+.note {
+    color: #666;
+    font-style: italic;
+}
+
+.error-item {
+    background: #f8d7da;
+    padding: 10px;
+    border-radius: 4px;
+    border: 1px solid #dc3545;
+}
+
+.error-item label {
+    color: #721c24 !important;
+    font-weight: bold;
+}
+
+.error-message {
+    color: #721c24 !important;
+    font-family: monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.throttle-item {
+    background: #fff3cd;
+    padding: 10px;
+    border-radius: 4px;
+    border: 1px solid #ffc107;
+    animation: pulse 2s ease-in-out infinite;
+}
+
+.throttle-item label {
+    color: #856404 !important;
+    font-weight: bold;
+}
+
+.throttle-message {
+    color: #856404 !important;
+    font-weight: bold;
+}
+
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.7;
+    }
+}
+</style>
+
+<script>
+require([
+    'jquery',
+    'Magento_Ui/js/modal/alert'
+], function($, alert) {
+    'use strict';
+    
+    var progressUrl = '<?= $block->escapeUrl($block->getUrl('coveo/progress/index')) ?>';
+    var autoRefresh = true;
+    var refreshInterval = 5000; // 5 seconds
+    var intervalId;
+    
+    function formatTime(seconds) {
+        if (!seconds || seconds < 0) return 'N/A';
+        
+        var hours = Math.floor(seconds / 3600);
+        var minutes = Math.floor((seconds % 3600) / 60);
+        var secs = seconds % 60;
+        
+        if (hours > 0) {
+            return hours + 'h ' + minutes + 'm ' + secs + 's';
+        } else if (minutes > 0) {
+            return minutes + 'm ' + secs + 's';
+        } else {
+            return secs + 's';
+        }
+    }
+    
+    function formatDateTime(timestamp) {
+        var date = new Date(timestamp * 1000);
+        return date.toLocaleString();
+    }
+    
+    function updateProgress() {
+        $.ajax({
+            url: progressUrl,
+            type: 'GET',
+            dataType: 'json',
+            showLoader: false,
+            success: function(response) {
+                if (response.success && response.progress) {
+                    var progress = response.progress;
+                    var statusClass = 'status-' + progress.status;
+                    var statusText = progress.status.charAt(0).toUpperCase() + progress.status.slice(1);
+                    
+                    var html = '<div class="status-badge ' + statusClass + '">' + statusText + '</div>';
+                    
+                    html += '<div class="progress-info">';
+                    html += '<div class="info-item"><label>Total Products</label><div class="value">' + (progress.total_products || 0) + '</div></div>';
+                    html += '<div class="info-item"><label>Total Batches</label><div class="value">' + (progress.total_batches || 0) + '</div></div>';
+                    html += '<div class="info-item"><label>Completed</label><div class="value">' + (progress.completed_batches || 0) + '</div></div>';
+                    html += '<div class="info-item"><label>Current Batch</label><div class="value">' + (progress.current_batch || 0) + '</div></div>';
+                    
+                    if (progress.failed_batches > 0) {
+                        html += '<div class="info-item"><label>Failed</label><div class="value" style="color: #dc3545;">' + progress.failed_batches + '</div></div>';
+                    }
+                    
+                    if (progress.retries > 0) {
+                        html += '<div class="info-item"><label>Retries</label><div class="value" style="color: #ffc107;">' + progress.retries + '</div></div>';
+                    }
+                    
+                    html += '<div class="info-item"><label>Elapsed Time</label><div class="value">' + formatTime(progress.elapsed_seconds) + '</div></div>';
+                    
+                    if (progress.eta_seconds && progress.status === 'running') {
+                        html += '<div class="info-item"><label>Est. Time Remaining</label><div class="value">' + formatTime(progress.eta_seconds) + '</div></div>';
+                    }
+                    
+                    html += '<div class="info-item"><label>Started At</label><div class="value" style="font-size: 14px;">' + formatDateTime(progress.started_at) + '</div></div>';
+                    
+                    if (progress.completed_at) {
+                        html += '<div class="info-item"><label>Completed At</label><div class="value" style="font-size: 14px;">' + formatDateTime(progress.completed_at) + '</div></div>';
+                    }
+                    
+                    if (progress.error) {
+                        html += '<div class="info-item error-item"><label>Error</label><div class="value error-message">' + progress.error + '</div></div>';
+                    }
+                    
+                    if (progress.throttled && progress.throttle_wait_seconds > 0) {
+                        html += '<div class="info-item throttle-item"><label>⏱️ Rate Limited</label><div class="value throttle-message">Waiting ' + progress.throttle_wait_seconds + ' seconds due to API rate limit...</div></div>';
+                    }
+                    
+                    html += '</div>';
+                    
+                    $('#sync-status').html(html);
+                    
+                    // Update progress bar
+                    if (progress.percentage !== undefined) {
+                        $('#progress-bar-container').show();
+                        $('#progress-bar-fill').css('width', progress.percentage + '%');
+                        $('#progress-percentage').text(progress.percentage.toFixed(1) + '%');
+                    } else {
+                        $('#progress-bar-container').hide();
+                    }
+                    
+                    // Stop auto-refresh if completed or failed
+                    if (progress.status === 'completed' || progress.status === 'failed') {
+                        stopAutoRefresh();
+                    }
+                    
+                } else {
+                    $('#sync-status').html('<p class="note">No sync currently in progress</p>');
+                    $('#progress-bar-container').hide();
+                    stopAutoRefresh();
+                }
+            },
+            error: function() {
+                $('#sync-status').html('<p style="color: #dc3545;">Error loading sync status</p>');
+            }
+        });
+    }
+    
+    function stopAutoRefresh() {
+        if (intervalId) {
+            clearInterval(intervalId);
+            autoRefresh = false;
+        }
+    }
+    
+    function startAutoRefresh() {
+        if (!intervalId) {
+            intervalId = setInterval(updateProgress, refreshInterval);
+            autoRefresh = true;
+        }
+    }
+    
+    // Initial load
+    updateProgress();
+    
+    // Start auto-refresh
+    startAutoRefresh();
+    
+    // Manual refresh button
+    $('#refresh-progress').on('click', function() {
+        updateProgress();
+        if (!autoRefresh) {
+            startAutoRefresh();
+        }
+    });
+    
+    // Clear progress button
+    $('#clear-progress').on('click', function() {
+        if (confirm('Are you sure you want to clear the progress data?')) {
+            // You could add an AJAX call here to clear server-side data
+            $('#sync-status').html('<p class="note">No sync currently in progress</p>');
+            $('#progress-bar-container').hide();
+            stopAutoRefresh();
+        }
+    });
+    
+    // Stop refresh when leaving page
+    $(window).on('beforeunload', function() {
+        stopAutoRefresh();
+    });
+});
+</script>

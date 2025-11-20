@@ -17,5 +17,8 @@
         <route id="coveo_coveoconnector" frontName="coveo_coveoconnector">
             <module name="Coveo_CoveoConnector" before="Magento_Backend"/>
         </route>
+        <route id="coveo" frontName="coveo">
+            <module name="Coveo_CoveoConnector" before="Magento_Backend"/>
+        </route>
     </router>
 </config>

@@ -15,6 +15,8 @@ namespace Coveo\CoveoConnector\Model;
 use Magento\Framework\HTTP\Client\Curl;
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
+use Magento\Framework\App\Filesystem\DirectoryList;
+use Magento\Framework\Filesystem;
 
 /**
  * Class CoveoStreamApi
@@ -38,19 +40,80 @@ class CoveoStreamApi
     protected $coveoLogger;
 
     /**
+     * @var Filesystem
+     */
+    protected $filesystem;
+
+    /**
+     * @var int
+     */
+    private static $requestCounter = 0;
+
+    /**
      * @param Data $dataHelper
      * @param Curl $curl
      * @param CoveoLogger $coveoLogger
+     * @param Filesystem $filesystem
      */
     public function __construct(
         Data $dataHelper,
         Curl $curl,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        Filesystem $filesystem
     )
     {
         $this->dataHelper = $dataHelper;
         $this->curl = $curl;
         $this->coveoLogger = $coveoLogger;
+        $this->filesystem = $filesystem;
+    }
+
+    /**
+     * Save JSON request to file for debugging
+     *
+     * @param string $jsonData
+     * @param string $prefix
+     * @param int|null $httpStatus
+     * @return string|null File path if saved, null otherwise
+     */
+    protected function saveRequestToFile($jsonData, $prefix = 'request', $httpStatus = null)
+    {
+        try {
+            $varDir = $this->filesystem->getDirectoryWrite(DirectoryList::VAR_DIR);
+            $debugDir = 'coveo_requests';
+            
+            // Create directory if it doesn't exist
+            if (!$varDir->isDirectory($debugDir)) {
+                $varDir->create($debugDir);
+            }
+            
+            // Generate filename with timestamp and counter
+            self::$requestCounter++;
+            $timestamp = date('Y-m-d_His');
+            $statusSuffix = $httpStatus ? '_status' . $httpStatus : '';
+            $filename = sprintf(
+                '%s/%s_%s_%03d%s.json',
+                $debugDir,
+                $prefix,
+                $timestamp,
+                self::$requestCounter,
+                $statusSuffix
+            );
+            
+            // Pretty print JSON for readability
+            $jsonDecoded = json_decode($jsonData, true);
+            $prettyJson = json_encode($jsonDecoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+            
+            // Write to file
+            $varDir->writeFile($filename, $prettyJson ?: $jsonData);
+            
+            $fullPath = $varDir->getAbsolutePath($filename);
+            return $fullPath;
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error('Failed to save request file: ' . $e->getMessage());
+            return null;
+        }
     }
 
     /**
@@ -146,14 +209,33 @@ class CoveoStreamApi
             if ($debugMode == 1) {
                 $this->coveoLogger->info('Add Update Stream - Response Status: ' . $httpStatus);
                 $this->coveoLogger->info('Add Update Stream - Response Body: ' . $responseBody);
-                //$this->dataHelper->getSendEmail('Add Update Stream Successfully done.',Data::SUCCESS, null);
             }
+            
+            // Save request to file if debug mode is enabled OR if there's an error
+            if ($debugMode == 1 || $httpStatus >= 400) {
+                $savedFile = $this->saveRequestToFile($jsonData, 'add_update_stream', $httpStatus);
+                if ($savedFile && $httpStatus >= 400) {
+                    $this->coveoLogger->error('Add Update Stream - Error response (HTTP ' . $httpStatus . '). Request saved to: ' . $savedFile);
+                } elseif ($savedFile) {
+                    $this->coveoLogger->info('Add Update Stream - Request saved to: ' . $savedFile);
+                }
+            }
+            
             if (empty($responseBody)) {
                 return true;
             }
             return false;
         } catch (\Exception $e) {
             $this->coveoLogger->error('Add Update Stream - Exception: ' . $e->getMessage());
+            // Try to save the request data even on exception
+            try {
+                $savedFile = $this->saveRequestToFile($jsonData, 'add_update_stream_exception', 0);
+                if ($savedFile) {
+                    $this->coveoLogger->error('Add Update Stream - Exception occurred. Request saved to: ' . $savedFile);
+                }
+            } catch (\Exception $saveException) {
+                // Ignore save errors
+            }
             $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
         }
         return false;
@@ -263,7 +345,17 @@ class CoveoStreamApi
                 $this->coveoLogger->info('Chunk Stream - Response Body: ' . $responseBody);
             }
             
+            // Return response body for both success (200) and error codes (429, etc.)
+            // This allows calling code to handle rate limiting and other errors
             if ($httpStatus == 200) {
+                return $responseBody;
+            }
+            
+            // For non-200 status, still return the body so caller can parse error details
+            if (!empty($responseBody)) {
+                if ($debugMode == 1) {
+                    $this->coveoLogger->error('Chunk Stream - Failed with status: ' . $httpStatus);
+                }
                 return $responseBody;
             }
             
@@ -343,18 +435,38 @@ class CoveoStreamApi
             $this->curl->get($apiUrl); // This will actually be a PUT due to CURLOPT_CUSTOMREQUEST
             
             $responseBody = $this->curl->getBody();
+            $httpStatus = $this->curl->getStatus();
             
             if ($debugMode == 1) {
                 $this->coveoLogger->info('File Update Container : ' . $responseBody);
                 //$this->dataHelper->getSendEmail('Open Update Container Successfully done ' . $responseBody,Data::SUCCESS, null);
-
             }
+            
+            // Save request to file if debug mode is enabled OR if there's an error
+            if ($debugMode == 1 || $httpStatus >= 400) {
+                $savedFile = $this->saveRequestToFile($jsonData, 'file_update_container', $httpStatus);
+                if ($savedFile && $httpStatus >= 400) {
+                    $this->coveoLogger->error('File Update Container - Error response (HTTP ' . $httpStatus . '). Request saved to: ' . $savedFile);
+                } elseif ($savedFile) {
+                    $this->coveoLogger->info('File Update Container - Request saved to: ' . $savedFile);
+                }
+            }
+            
             if (empty($responseBody)) {
                 return true;
             }
             return false;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            // Try to save the request data even on exception
+            try {
+                $savedFile = $this->saveRequestToFile($jsonData, 'file_update_container_exception', 0);
+                if ($savedFile) {
+                    $this->coveoLogger->error('File Update Container - Exception occurred. Request saved to: ' . $savedFile);
+                }
+            } catch (\Exception $saveException) {
+                // Ignore save errors
+            }
             $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
         }
         return false;
