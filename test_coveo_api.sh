@@ -43,16 +43,6 @@ if [ -z "$API_KEY" ]; then
     API_KEY=$(docker exec magento247-phpfpm-1 bin/magento config:show coveoconnector/general/api_key 2>/dev/null | grep -v "doesn't exist" || echo "")
 fi
 
-if [ -z "$API_URL" ] || [ -z "$API_KEY" ]; then
-    echo -e "${RED}Could not retrieve API credentials from Magento${NC}"
-    echo ""
-    echo "Please provide them manually:"
-    read -p "API URL (e.g., https://api-au.cloud.coveo.com/push/v1/): " API_URL
-    read -p "Organization ID: " ORG_ID
-    read -p "Source ID: " SOURCE_ID
-    read -p "API Key: " API_KEY
-fi
-
 echo -e "${GREEN}API URL: ${API_URL}${NC}"
 echo -e "${GREEN}Organization ID: ${ORG_ID}${NC}"
 echo -e "${GREEN}Source ID: ${SOURCE_ID}${NC}"
