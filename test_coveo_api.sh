@@ -35,7 +35,7 @@ echo -e "${YELLOW}Reading Coveo configuration...${NC}"
 API_URL="https://api-au.cloud.coveo.com/push/v1/"
 ORG_ID="totaltoolsnonproduction1b9a600cn"
 SOURCE_ID="totaltoolsnonproduction1b9a600cn-sabxnxzympohbfsapusxes2knm"
-API_KEY="xx9d1911ac-1be2-471f-a27f-ad3db4fbb2a2"  # ADD YOUR API KEY HERE
+API_KEY=""  # ADD YOUR API KEY HERE
 
 # Or try to read from Magento config
 if [ -z "$API_KEY" ]; then
