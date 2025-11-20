@@ -119,20 +119,66 @@ class ProductSync extends AbstractModel
                         $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
                         $sourceId = $this->dataHelper->getSourceId($store->getId());
                         $organizationId = $this->dataHelper->getOrganizationId($store->getId());
-                        $productCollection = $this->dataHelper->getProducts($store->getId());
                         $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
+                        
                         if (!empty($apiKey) && !empty($sourceId)) {
-                            if ($productCollection->count()) {
-                                $productCollectionArray = $this->getParentChildData($productCollection);
-                                foreach ($productCollectionArray[Data::UNSET_CHILD_ARRAY] as $child) {
-                                    unset($productCollectionArray[Data::PARENT_PRODUCT_ARRAY][$child]);
-                                }
-                                $productDataArray = $this->getMergeParentChildData($productCollectionArray[Data::PARENT_PRODUCT_ARRAY], $productCollectionArray[Data::CHILD_PRODUCT_ARRAY], $tableName);
-                                if (!$cronRun) {
-                                    if (count($productDataArray) > 0) {
-                                        $this->getSyncToCoveoSource($productDataArray, $apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                            // IMPROVEMENT: Get batch size from configuration (default 500)
+                            $batchSize = $this->dataHelper->getFullSyncStoreLevelBatch($store->getId());
+                            if (empty($batchSize)) {
+                                $batchSize = 500; // Default batch size
+                            }
+                            
+                            // Get total count first WITHOUT loading all products
+                            $productCollection = $this->dataHelper->getProducts($store->getId());
+                            $totalProducts = $productCollection->getSize();
+                            
+                            if ($totalProducts > 0) {
+                                $this->coveoLogger->info("Starting full sync for store {$store->getCode()}: {$totalProducts} products, batch size: {$batchSize}");
+                                
+                                // Calculate number of pages
+                                $totalPages = ceil($totalProducts / $batchSize);
+                                
+                                // Process products in batches
+                                for ($page = 1; $page <= $totalPages; $page++) {
+                                    // Create fresh collection for each batch to avoid memory issues
+                                    $batchCollection = $this->dataHelper->getProducts($store->getId());
+                                    $batchCollection->setPageSize($batchSize);
+                                    $batchCollection->setCurPage($page);
+                                    $batchCollection->clear(); // Clear previous data
+                                    
+                                    $processedCount = ($page - 1) * $batchSize;
+                                    $this->coveoLogger->info("Processing batch {$page}/{$totalPages} (products {$processedCount}-" . min($processedCount + $batchSize, $totalProducts) . ")");
+                                    
+                                    if ($batchCollection->count()) {
+                                        $productCollectionArray = $this->getParentChildData($batchCollection);
+                                        foreach ($productCollectionArray[Data::UNSET_CHILD_ARRAY] as $child) {
+                                            unset($productCollectionArray[Data::PARENT_PRODUCT_ARRAY][$child]);
+                                        }
+                                        $productDataArray = $this->getMergeParentChildData(
+                                            $productCollectionArray[Data::PARENT_PRODUCT_ARRAY], 
+                                            $productCollectionArray[Data::CHILD_PRODUCT_ARRAY], 
+                                            $tableName
+                                        );
+                                        
+                                        if (!$cronRun) {
+                                            if (count($productDataArray) > 0) {
+                                                $this->getSyncToCoveoSource($productDataArray, $apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                                                $this->coveoLogger->info("Batch {$page}/{$totalPages} synced successfully");
+                                            }
+                                        }
+                                    }
+                                    
+                                    // Clear memory after each batch
+                                    $batchCollection->clear();
+                                    unset($batchCollection, $productCollectionArray, $productDataArray);
+                                    
+                                    // Force garbage collection to free memory
+                                    if (function_exists('gc_collect_cycles')) {
+                                        gc_collect_cycles();
                                     }
                                 }
+                                
+                                $this->coveoLogger->info("Full sync completed for store {$store->getCode()}: {$totalProducts} products processed in {$totalPages} batches");
                             } else {
                                 if ($debugMode == 1) {
                                     $message = __('We can\'t find products.');
