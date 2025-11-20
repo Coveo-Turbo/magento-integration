@@ -18,6 +18,8 @@ use Symfony\Component\Console\Input\InputOption;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Data;
+use Magento\Framework\App\Area;
+use Magento\Framework\App\State;
 
 /**
  * Class FullSyncCommand
@@ -44,20 +46,28 @@ class FullSyncCommand extends Command
     protected $dataHelper;
 
     /**
+     * @var State
+     */
+    protected $state;
+
+    /**
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param Data $dataHelper
+     * @param State $state
      * @param string|null $name
      */
     public function __construct(
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
         Data $dataHelper,
+        State $state,
         $name = null
     ) {
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->dataHelper = $dataHelper;
+        $this->state = $state;
         parent::__construct($name);
     }
 
@@ -90,6 +100,13 @@ class FullSyncCommand extends Command
         $startTime = microtime(true);
         $storeId = $input->getOption(self::OPTION_STORE);
 
+        // Set area code before any operations
+        try {
+            $this->state->setAreaCode(Area::AREA_ADMINHTML);
+        } catch (\Exception $e) {
+            // Area code already set, continue
+        }
+
         try {
             $output->writeln('<info>========================================</info>');
             $output->writeln('<info>Coveo Full Product Sync</info>');
@@ -112,13 +129,14 @@ class FullSyncCommand extends Command
 
             $output->writeln('<comment>Starting full sync with batching enabled...</comment>');
             $output->writeln('<comment>Monitor detailed progress in: var/log/CoveoConnectorLog.log</comment>');
+            $output->writeln('<comment>View progress in admin: Coveo > Sync Monitor</comment>');
             $output->writeln('');
 
             // Log command execution
             $this->coveoLogger->info('CLI full sync command started' . ($storeId ? " for store ID: {$storeId}" : ' for all stores'));
 
-            // Run the sync with batching
-            $result = $this->productSync->getFullSync();
+            // Run the sync with batching (pass null to enable progress tracking)
+            $result = $this->productSync->getFullSync(null);
 
             $executionTime = round(microtime(true) - $startTime, 2);
 

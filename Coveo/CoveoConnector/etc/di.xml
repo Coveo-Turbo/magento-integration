@@ -39,6 +39,7 @@
         <arguments>
             <argument name="commands" xsi:type="array">
                 <item name="coveo_full_sync" xsi:type="object">Coveo\CoveoConnector\Console\Command\FullSyncCommand</item>
+                <item name="coveo_stop_sync" xsi:type="object">Coveo\CoveoConnector\Console\Command\StopSyncCommand</item>
             </argument>
         </arguments>
     </type>

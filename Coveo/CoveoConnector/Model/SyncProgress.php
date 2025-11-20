@@ -191,4 +191,46 @@ class SyncProgress
             $this->updateProgress($progress);
         }
     }
+    
+    /**
+     * Stop sync gracefully
+     *
+     * @return void
+     */
+    public function stopSync()
+    {
+        $progress = $this->getProgress();
+        if ($progress) {
+            $progress['status'] = 'stopped';
+            $progress['stopped_at'] = time();
+            $progress['last_update'] = time();
+            $this->updateProgress($progress);
+        }
+    }
+    
+    /**
+     * Check if sync should stop
+     *
+     * @return bool
+     */
+    public function shouldStop()
+    {
+        $progress = $this->getProgress();
+        return $progress && ($progress['status'] === 'stopped' || $progress['status'] === 'stopping');
+    }
+    
+    /**
+     * Request sync to stop
+     *
+     * @return void
+     */
+    public function requestStop()
+    {
+        $progress = $this->getProgress();
+        if ($progress && $progress['status'] === 'running') {
+            $progress['status'] = 'stopping';
+            $progress['last_update'] = time();
+            $this->updateProgress($progress);
+        }
+    }
 }
