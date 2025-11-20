@@ -111,12 +111,13 @@ echo "  Source: ${CONNECTOR_SOURCE}"
 echo "  Destination: ${MAGENTO_CODE_DIR}/Coveo"
 echo "  Container: ${CONTAINER}"
 echo ""
-read -p "Continue? (y/n): " confirm
+# Automatically continue without prompting
+# read -p "Continue? (y/n): " confirm
 
-if [ "$confirm" != "y" ] && [ "$confirm" != "Y" ]; then
-    echo -e "${YELLOW}Update cancelled${NC}"
-    exit 0
-fi
+# if [ "$confirm" != "y" ] && [ "$confirm" != "Y" ]; then
+#     echo -e "${YELLOW}Update cancelled${NC}"
+#     exit 0
+# fi
 
 # Backup existing connector
 echo ""

@@ -69,6 +69,11 @@ class ProductSync extends AbstractModel
     private $resourceConnection;
 
     /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param ProductLinkManagementInterface $productLinkManagement
      * @param StoreRepositoryInterface $storeRepository
      * @param ProductRepository $productRepository
@@ -77,6 +82,7 @@ class ProductSync extends AbstractModel
      * @param DateTime $dateTime
      * @param CoveoLogger $coveoLogger
      * @param ResourceConnection $resourceConnection
+     * @param SyncProgress $syncProgress
      */
     public function __construct(
         ProductLinkManagementInterface $productLinkManagement,
@@ -86,7 +92,8 @@ class ProductSync extends AbstractModel
         CoveoStreamApi $coveoStreamApi,
         DateTime $dateTime,
         CoveoLogger $coveoLogger,
-        ResourceConnection $resourceConnection
+        ResourceConnection $resourceConnection,
+        SyncProgress $syncProgress
     )
     {
         $this->productLinkManagement = $productLinkManagement;
@@ -94,6 +101,7 @@ class ProductSync extends AbstractModel
         $this->productRepository = $productRepository;
         $this->dataHelper = $dataHelper;
         $this->coveoStreamApi = $coveoStreamApi;
+        $this->syncProgress = $syncProgress;
         $this->dateTime = $dateTime;
         $this->coveoLogger = $coveoLogger;
         $this->resourceConnection = $resourceConnection;
@@ -145,6 +153,9 @@ class ProductSync extends AbstractModel
                                 
                                 if ($openStream != null) {
                                     $openStreamArray = json_decode($openStream);
+                                    
+                                    // Initialize progress tracking
+                                    $this->syncProgress->startSync($totalPages, $totalProducts);
                                     
                                     // Process products in batches
                                     for ($page = 1; $page <= $totalPages; $page++) {
@@ -202,7 +213,11 @@ class ProductSync extends AbstractModel
                                                                         
                                                                         if ($waitTime !== null) {
                                                                             $this->coveoLogger->warning("Batch {$page}/{$totalPages}: Stream API burst limit reached. Waiting {$waitTime} seconds as instructed...");
+                                                                            // Update progress to show throttling
+                                                                            $this->syncProgress->setThrottle(true, $waitTime);
                                                                             sleep($waitTime);
+                                                                            // Clear throttle status after wait
+                                                                            $this->syncProgress->setThrottle(false, 0);
                                                                             $retryCount++;
                                                                             continue;
                                                                         }
@@ -231,8 +246,12 @@ class ProductSync extends AbstractModel
                                                     if ($uploadUri) {
                                                         $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
                                                         $this->coveoLogger->info("Batch {$page}/{$totalPages} synced successfully");
+                                                        // Update progress tracking - batch succeeded
+                                                        $this->syncProgress->updateBatch($page, true, $retryCount);
                                                     } else {
                                                         $this->coveoLogger->error("Failed to get upload URI for batch {$page}/{$totalPages} after {$maxRetries} retries - skipping batch");
+                                                        // Update progress tracking - batch failed
+                                                        $this->syncProgress->updateBatch($page, false, $retryCount);
                                                     }
                                                 }
                                             }
@@ -252,6 +271,9 @@ class ProductSync extends AbstractModel
                                     $this->coveoStreamApi->getCloseStream(
                                         $apiUrl, $apiKey, $organizationId, $openStreamArray->streamId, $sourceId
                                     );
+                                    
+                                    // Mark sync as completed
+                                    $this->syncProgress->completeSync(true);
                                     
                                     $this->coveoLogger->info("Full sync completed for store {$store->getCode()}: {$totalProducts} products processed in {$totalPages} batches");
                                 } else {
