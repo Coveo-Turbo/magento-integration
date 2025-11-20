@@ -138,47 +138,125 @@ class ProductSync extends AbstractModel
                                 // Calculate number of pages
                                 $totalPages = ceil($totalProducts / $batchSize);
                                 
-                                // Process products in batches
-                                for ($page = 1; $page <= $totalPages; $page++) {
-                                    // Create fresh collection for each batch to avoid memory issues
-                                    $batchCollection = $this->dataHelper->getProducts($store->getId());
-                                    $batchCollection->setPageSize($batchSize);
-                                    $batchCollection->setCurPage($page);
-                                    $batchCollection->clear(); // Clear previous data
+                                // Open stream for batch processing
+                                $openStream = $this->coveoStreamApi->getOpenStream(
+                                    $apiUrl, $apiKey, $organizationId, $sourceId
+                                );
+                                
+                                if ($openStream != null) {
+                                    $openStreamArray = json_decode($openStream);
                                     
-                                    $processedCount = ($page - 1) * $batchSize;
-                                    $this->coveoLogger->info("Processing batch {$page}/{$totalPages} (products {$processedCount}-" . min($processedCount + $batchSize, $totalProducts) . ")");
-                                    
-                                    if ($batchCollection->count()) {
-                                        $productCollectionArray = $this->getParentChildData($batchCollection);
-                                        foreach ($productCollectionArray[Data::UNSET_CHILD_ARRAY] as $child) {
-                                            unset($productCollectionArray[Data::PARENT_PRODUCT_ARRAY][$child]);
-                                        }
-                                        $productDataArray = $this->getMergeParentChildData(
-                                            $productCollectionArray[Data::PARENT_PRODUCT_ARRAY], 
-                                            $productCollectionArray[Data::CHILD_PRODUCT_ARRAY], 
-                                            $tableName
-                                        );
+                                    // Process products in batches
+                                    for ($page = 1; $page <= $totalPages; $page++) {
+                                        // Create fresh collection for each batch to avoid memory issues
+                                        $batchCollection = $this->dataHelper->getProducts($store->getId());
+                                        $batchCollection->setPageSize($batchSize);
+                                        $batchCollection->setCurPage($page);
+                                        $batchCollection->clear(); // Clear previous data
                                         
-                                        if (!$cronRun) {
-                                            if (count($productDataArray) > 0) {
-                                                $this->getSyncToCoveoSource($productDataArray, $apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                                                $this->coveoLogger->info("Batch {$page}/{$totalPages} synced successfully");
+                                        $processedCount = ($page - 1) * $batchSize;
+                                        $this->coveoLogger->info("Processing batch {$page}/{$totalPages} (products {$processedCount}-" . min($processedCount + $batchSize, $totalProducts) . ")");
+                                        
+                                        if ($batchCollection->count()) {
+                                            $productCollectionArray = $this->getParentChildData($batchCollection);
+                                            foreach ($productCollectionArray[Data::UNSET_CHILD_ARRAY] as $child) {
+                                                unset($productCollectionArray[Data::PARENT_PRODUCT_ARRAY][$child]);
+                                            }
+                                            $productDataArray = $this->getMergeParentChildData(
+                                                $productCollectionArray[Data::PARENT_PRODUCT_ARRAY], 
+                                                $productCollectionArray[Data::CHILD_PRODUCT_ARRAY], 
+                                                $tableName
+                                            );
+                                            
+                                            if (!$cronRun) {
+                                                if (count($productDataArray) > 0) {
+                                                    // Get upload URI for this batch with exponential backoff retry logic
+                                                    $uploadUri = null;
+                                                    $maxRetries = 5;
+                                                    $retryCount = 0;
+                                                    $baseDelay = 2; // Start with 2 seconds
+                                                    
+                                                    if ($page == 1) {
+                                                        // First batch uses the uploadUri from open stream
+                                                        $uploadUri = $openStreamArray->uploadUri;
+                                                    } else {
+                                                        // Subsequent batches get a new chunk URL with exponential backoff retry
+                                                        while ($retryCount < $maxRetries && $uploadUri === null) {
+                                                            $responseChunk = $this->coveoStreamApi->getChunkForStream(
+                                                                $apiUrl, $apiKey, $organizationId, $sourceId,
+                                                                $openStreamArray->streamId
+                                                            );
+                                                            
+                                                            if (!empty($responseChunk)) {
+                                                                $responseChunkArray = json_decode($responseChunk);
+                                                                if (isset($responseChunkArray->uploadUri)) {
+                                                                    $uploadUri = $responseChunkArray->uploadUri;
+                                                                } elseif (isset($responseChunkArray->errorCode)) {
+                                                                    // Handle rate limiting (429) and burst limit errors
+                                                                    if ($responseChunkArray->errorCode === 'STREAM_API_BURST_LIMIT_REACHED') {
+                                                                        // Extract wait time from message if available (e.g., "retry after waiting 106 seconds")
+                                                                        $waitTime = null;
+                                                                        if (isset($responseChunkArray->message) && preg_match('/waiting (\d+) seconds/', $responseChunkArray->message, $matches)) {
+                                                                            $waitTime = (int)$matches[1];
+                                                                        }
+                                                                        
+                                                                        if ($waitTime !== null) {
+                                                                            $this->coveoLogger->warning("Batch {$page}/{$totalPages}: Stream API burst limit reached. Waiting {$waitTime} seconds as instructed...");
+                                                                            sleep($waitTime);
+                                                                            $retryCount++;
+                                                                            continue;
+                                                                        }
+                                                                    }
+                                                                    
+                                                                    $this->coveoLogger->warning("Batch {$page}/{$totalPages}: Chunk stream error - {$responseChunkArray->errorCode}");
+                                                                }
+                                                            }
+                                                            
+                                                            if ($uploadUri === null) {
+                                                                $retryCount++;
+                                                                if ($retryCount < $maxRetries) {
+                                                                    // Exponential backoff: 2^retryCount * baseDelay with max cap
+                                                                    $delay = min(pow(2, $retryCount) * $baseDelay, 120); // Cap at 2 minutes
+                                                                    // Add jitter (random 0-25% variation) to prevent thundering herd
+                                                                    $jitter = $delay * (rand(0, 25) / 100);
+                                                                    $actualDelay = (int)($delay + $jitter);
+                                                                    
+                                                                    $this->coveoLogger->warning("Chunk stream failed for batch {$page}/{$totalPages}, retrying in {$actualDelay}s (attempt {$retryCount}/{$maxRetries})...");
+                                                                    sleep($actualDelay);
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    
+                                                    if ($uploadUri) {
+                                                        $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
+                                                        $this->coveoLogger->info("Batch {$page}/{$totalPages} synced successfully");
+                                                    } else {
+                                                        $this->coveoLogger->error("Failed to get upload URI for batch {$page}/{$totalPages} after {$maxRetries} retries - skipping batch");
+                                                    }
+                                                }
                                             }
                                         }
+                                        
+                                        // Clear memory after each batch
+                                        $batchCollection->clear();
+                                        unset($batchCollection, $productCollectionArray, $productDataArray);
+                                        
+                                        // Force garbage collection to free memory
+                                        if (function_exists('gc_collect_cycles')) {
+                                            gc_collect_cycles();
+                                        }
                                     }
                                     
-                                    // Clear memory after each batch
-                                    $batchCollection->clear();
-                                    unset($batchCollection, $productCollectionArray, $productDataArray);
+                                    // Close the stream after all batches
+                                    $this->coveoStreamApi->getCloseStream(
+                                        $apiUrl, $apiKey, $organizationId, $openStreamArray->streamId, $sourceId
+                                    );
                                     
-                                    // Force garbage collection to free memory
-                                    if (function_exists('gc_collect_cycles')) {
-                                        gc_collect_cycles();
-                                    }
+                                    $this->coveoLogger->info("Full sync completed for store {$store->getCode()}: {$totalProducts} products processed in {$totalPages} batches");
+                                } else {
+                                    $this->coveoLogger->error("Failed to open stream for store {$store->getCode()}");
                                 }
-                                
-                                $this->coveoLogger->info("Full sync completed for store {$store->getCode()}: {$totalProducts} products processed in {$totalPages} batches");
                             } else {
                                 if ($debugMode == 1) {
                                     $message = __('We can\'t find products.');
