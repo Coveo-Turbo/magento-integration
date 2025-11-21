@@ -324,6 +324,18 @@ require([
                     var html = '<div class="status-badge ' + statusClass + '">' + statusText + '</div>';
                     
                     html += '<div class="progress-info">';
+                    
+                    if (progress.store_name || progress.store_code) {
+                        html += '<div class="info-item" style="grid-column: 1 / -1; background: #e3f2fd; border-left: 4px solid #2196F3;"><label>🏪 Store Being Synced</label><div class="value" style="font-size: 16px;">';
+                        if (progress.store_name) {
+                            html += progress.store_name;
+                        }
+                        if (progress.store_code) {
+                            html += ' (' + progress.store_code + ')';
+                        }
+                        html += '</div></div>';
+                    }
+                    
                     html += '<div class="info-item"><label>Total Products</label><div class="value">' + (progress.total_products || 0) + '</div></div>';
                     html += '<div class="info-item"><label>Total Batches</label><div class="value">' + (progress.total_batches || 0) + '</div></div>';
                     html += '<div class="info-item"><label>Completed</label><div class="value">' + (progress.completed_batches || 0) + '</div></div>';

@@ -87,9 +87,11 @@ class SyncProgress
      *
      * @param int $totalBatches
      * @param int $totalProducts
+     * @param string|null $storeCode
+     * @param string|null $storeName
      * @return void
      */
-    public function startSync($totalBatches, $totalProducts)
+    public function startSync($totalBatches, $totalProducts, $storeCode = null, $storeName = null)
     {
         $this->updateProgress([
             'status' => 'running',
@@ -103,7 +105,9 @@ class SyncProgress
             'last_update' => time(),
             'error' => null,
             'throttled' => false,
-            'throttle_wait_seconds' => 0
+            'throttle_wait_seconds' => 0,
+            'store_code' => $storeCode,
+            'store_name' => $storeName
         ]);
     }
     

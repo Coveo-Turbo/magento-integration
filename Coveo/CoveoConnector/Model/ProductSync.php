@@ -156,7 +156,7 @@ class ProductSync extends AbstractModel
                                     
                                     // Initialize progress tracking
                                     if (!$cronRun) {
-                                        $this->syncProgress->startSync($totalPages, $totalProducts);
+                                        $this->syncProgress->startSync($totalPages, $totalProducts, $store->getCode(), $store->getName());
                                         $this->coveoLogger->info("Progress tracking started - View in admin: Coveo > Sync Monitor");
                                     }
                                     
