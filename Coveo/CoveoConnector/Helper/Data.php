@@ -663,7 +663,8 @@ class Data extends AbstractHelper
                 $categoryArray = array();
                 $categoryUrlArray = array();
                 if ($categories->count() > 0) {
-                    $this->appEmulation->startEnvironmentEmulation(null, \Magento\Framework\App\Area::AREA_FRONTEND, true);
+                    $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
+                    $initialEnvironment = $this->appEmulation->startEnvironmentEmulation($storeId, \Magento\Framework\App\Area::AREA_FRONTEND, true);
                     foreach ($categories as $category) {
                         if ($category->getEntityId() == 0 || $category->getEntityId() == 1 || $category->getEntityId() == 2) continue;
                         $parentCategories = $category->getParentIds();
@@ -724,7 +725,9 @@ class Data extends AbstractHelper
                     $categoryLevel[self::CAT_CATEGORY_LEVEL_1_URL] = array_unique($categoryLevel1Url);
                     $categoryLevel[self::CAT_CATEGORY_LEVEL_2_URL] = array_unique($categoryLevel2Url);
                     $categoryLevel[self::CAT_CATEGORY_LEVEL_3_URL] = array_unique($categoryLevel3Url);
-                    $this->appEmulation->stopEnvironmentEmulation();
+                    if (isset($initialEnvironment)) {
+                        $this->appEmulation->stopEnvironmentEmulation($initialEnvironment);
+                    }
                 }
             }
             return $categoryLevel;
@@ -744,10 +747,12 @@ class Data extends AbstractHelper
     public function getProductImageUrl($product, $imageType)
     {
         try {
-            $storeId = $this->storeManager->getStore()->getId();
-            $this->appEmulation->startEnvironmentEmulation($storeId, \Magento\Framework\App\Area::AREA_FRONTEND, true);
+            $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
+            $initialEnvironment = $this->appEmulation->startEnvironmentEmulation($storeId, \Magento\Framework\App\Area::AREA_FRONTEND, true);
             $image_url = $this->imageHelper->init($product, $imageType)->getUrl();
-            $this->appEmulation->stopEnvironmentEmulation();
+            if (isset($initialEnvironment)) {
+                $this->appEmulation->stopEnvironmentEmulation($initialEnvironment);
+            }
             return $image_url;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

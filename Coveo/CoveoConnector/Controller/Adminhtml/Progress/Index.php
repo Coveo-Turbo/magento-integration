@@ -72,7 +72,13 @@ class Index extends Action
                 }
                 
                 // Calculate elapsed time
-                $progress['elapsed_seconds'] = time() - $progress['started_at'];
+                if (isset($progress['completed_at'])) {
+                    // Sync is complete, use completed_at for elapsed time
+                    $progress['elapsed_seconds'] = $progress['completed_at'] - $progress['started_at'];
+                } else {
+                    // Sync is still running, calculate from current time
+                    $progress['elapsed_seconds'] = time() - $progress['started_at'];
+                }
                 
                 return $result->setData([
                     'success' => true,

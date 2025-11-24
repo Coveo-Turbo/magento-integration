@@ -155,10 +155,24 @@ class ProductSync extends AbstractModel
                                     $openStreamArray = json_decode($openStream);
                                     
                                     // Initialize progress tracking
-                                    $this->syncProgress->startSync($totalPages, $totalProducts);
+                                    if (!$cronRun) {
+                                        $this->syncProgress->startSync($totalPages, $totalProducts, $store->getCode(), $store->getName());
+                                        $this->coveoLogger->info("Progress tracking started - View in admin: Coveo > Sync Monitor");
+                                    }
                                     
                                     // Process products in batches
                                     for ($page = 1; $page <= $totalPages; $page++) {
+                                        // Check if sync should stop
+                                        if (!$cronRun && $this->syncProgress->shouldStop()) {
+                                            $this->coveoLogger->info("Sync stopped by user request at batch {$page}/{$totalPages}");
+                                            $this->syncProgress->stopSync();
+                                            $message = "Sync stopped by user after completing batch " . ($page - 1) . " of {$totalPages}";
+                                            if ($cronRun) {
+                                                $this->sendEmailNotification($store, $message);
+                                            }
+                                            return $message;
+                                        }
+                                        
                                         // Create fresh collection for each batch to avoid memory issues
                                         $batchCollection = $this->dataHelper->getProducts($store->getId());
                                         $batchCollection->setPageSize($batchSize);

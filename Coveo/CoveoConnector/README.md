@@ -109,14 +109,49 @@ The extension includes several cron jobs for automated synchronization:
 
 ### Manual Synchronization
 
+#### CLI Commands
+
+The extension provides command-line tools for manual control of synchronization:
+
+**Start Full Sync:**
+```bash
+bin/magento coveo:sync:full
+```
+Initiates a full product synchronization for all stores with batch processing. Monitor progress in:
+- Log file: `var/log/CoveoConnectorLog.log`
+- Admin UI: **Coveo > Sync Monitor**
+
+**Stop Running Sync:**
+```bash
+bin/magento coveo:sync:stop
+```
+Gracefully stops a running synchronization. The sync will complete the current batch before stopping.
+
+**View Sync Progress:**
+Navigate to **Coveo > Sync Monitor** in the admin panel to view real-time progress with:
+- Current batch and completion percentage
+- Estimated time remaining
+- Total products synced
+- Retry and throttle status
+- Progress bar with live updates (auto-refreshes every 5 seconds)
+
 #### Admin Panel Button
 
-The easiest way to manually trigger a full synchronization is through the admin panel:
+Trigger synchronization through the admin panel:
 
 1. Navigate to **Catalog > Products** in the Magento Admin Panel
 2. Click the **Sync All Product Catalogs to Coveo** button in the page header
 3. The system will initiate a full synchronization for all configured stores and shared catalogs
-4. Monitor the progress in `var/log/coveo_connector.log`
+4. Monitor the progress in **Coveo > Sync Monitor** or `var/log/CoveoConnectorLog.log`
+
+#### Sync Monitor UI
+
+Access the Sync Monitor at **Coveo > Sync Monitor** to:
+- View real-time sync progress with visual progress bar
+- Monitor batch completion and ETA
+- Stop a running sync with the **Stop Sync** button
+- View detailed sync statistics including retries and throttle events
+- Manually refresh progress with **Refresh Now** button
 
 #### Programmatic Synchronization
 
@@ -180,21 +215,32 @@ Products are synchronized in Coveo's expected JSON format:
 1. **Sync Tables Not Created**
    - Check if module is properly installed and enabled
    - Verify database permissions
-   - Review logs in `var/log/coveo_connector.log`
+   - Review logs in `var/log/CoveoConnectorLog.log`
 
 2. **API Connection Issues**
    - Verify API credentials in configuration
    - Check network connectivity to Coveo platform
    - Review API rate limits
 
+3. **Sync Not Stopping**
+   - The sync completes the current batch before stopping (graceful shutdown)
+   - Check **Coveo > Sync Monitor** for status updates
+   - Review logs for stop confirmation: `var/log/CoveoConnectorLog.log`
+
+4. **Progress Not Showing in Sync Monitor**
+   - Ensure cache is enabled (progress uses Magento cache)
+   - Verify sync was started via CLI or admin button (not cron)
+   - Check browser console for JavaScript errors
+
 
 
 ### Logging
 
 Enable debug mode for detailed logging:
-- Log file location: `var/log/coveo_connector.log`
+- Log file location: `var/log/CoveoConnectorLog.log`
 - Email notifications for critical errors
 - Performance metrics for sync operations
+- Real-time progress tracking in admin UI
 
 ### Support Commands
 
@@ -203,9 +249,19 @@ Check module status:
 bin/magento module:status Coveo_CoveoConnector
 ```
 
+View available Coveo commands:
+```bash
+bin/magento list coveo
+```
+
 View cron job status:
 ```bash
 bin/magento cron:status
+```
+
+Stop a running sync:
+```bash
+bin/magento coveo:sync:stop
 ```
 
 ## Architecture
@@ -257,7 +313,9 @@ This extension is licensed under the terms specified in the LICENSE.txt file.
 
 For technical support:
 - Review the troubleshooting section
-- Check log files for error details: `var/log/coveo_connector.log`
+- Check log files for error details: `var/log/CoveoConnectorLog.log`
+- Monitor sync progress in **Coveo > Sync Monitor**
+- Use CLI commands for manual control and debugging
 - Contact Coveo support with API-related issues
 - Submit issues to the project repository
 
@@ -273,8 +331,15 @@ For technical support:
 - Community Edition compatibility
 
 ### Version 1.1.0
-- Improve batching process
-- New Coveo Sync UI
+- Improved batching process with exponential backoff retry logic
+- New **Coveo Sync Monitor** admin UI with real-time progress tracking
+- CLI command: `bin/magento coveo:sync:full` for manual synchronization
+- CLI command: `bin/magento coveo:sync:stop` for graceful sync termination
+- Visual progress bar with percentage and ETA calculations
+- Automatic throttle detection and display
+- Enhanced logging with detailed batch processing information
+- Cache-based progress tracking (2-hour lifetime)
+- Admin UI stop button for user-initiated sync cancellation
 
 
 ---

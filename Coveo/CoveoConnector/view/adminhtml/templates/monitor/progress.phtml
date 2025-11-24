@@ -8,8 +8,8 @@
         <button type="button" class="action-default scalable" id="refresh-progress">
             <span><?= $block->escapeHtml(__('Refresh Now')) ?></span>
         </button>
-        <button type="button" class="action-default scalable" id="clear-progress">
-            <span><?= $block->escapeHtml(__('Clear Progress Data')) ?></span>
+        <button type="button" class="action-primary scalable" id="stop-sync" style="display: none; background: #dc3545; border-color: #dc3545;">
+            <span><?= $block->escapeHtml(__('Stop Sync')) ?></span>
         </button>
     </div>
 </div>
@@ -110,6 +110,16 @@
 
 .status-idle {
     background: #6c757d;
+    color: white;
+}
+
+.status-stopping {
+    background: #ffc107;
+    color: #333;
+}
+
+.status-stopped {
+    background: #fd7e14;
     color: white;
 }
 
@@ -266,11 +276,14 @@
 <script>
 require([
     'jquery',
-    'Magento_Ui/js/modal/alert'
-], function($, alert) {
+    'Magento_Ui/js/modal/alert',
+    'Magento_Ui/js/modal/confirm'
+], function($, alert, confirm) {
     'use strict';
     
     var progressUrl = '<?= $block->escapeUrl($block->getUrl('coveo/progress/index')) ?>';
+    var stopUrl = '<?= $block->escapeUrl($block->getUrl('coveo/stop/index')) ?>';
+    var formKey = '<?= $block->escapeJs($block->getFormKey()) ?>';
     var autoRefresh = true;
     var refreshInterval = 5000; // 5 seconds
     var intervalId;
@@ -311,6 +324,18 @@ require([
                     var html = '<div class="status-badge ' + statusClass + '">' + statusText + '</div>';
                     
                     html += '<div class="progress-info">';
+                    
+                    if (progress.store_name || progress.store_code) {
+                        html += '<div class="info-item" style="grid-column: 1 / -1; background: #e3f2fd; border-left: 4px solid #2196F3;"><label>🏪 Store Being Synced</label><div class="value" style="font-size: 16px;">';
+                        if (progress.store_name) {
+                            html += progress.store_name;
+                        }
+                        if (progress.store_code) {
+                            html += ' (' + progress.store_code + ')';
+                        }
+                        html += '</div></div>';
+                    }
+                    
                     html += '<div class="info-item"><label>Total Products</label><div class="value">' + (progress.total_products || 0) + '</div></div>';
                     html += '<div class="info-item"><label>Total Batches</label><div class="value">' + (progress.total_batches || 0) + '</div></div>';
                     html += '<div class="info-item"><label>Completed</label><div class="value">' + (progress.completed_batches || 0) + '</div></div>';
@@ -357,8 +382,15 @@ require([
                         $('#progress-bar-container').hide();
                     }
                     
-                    // Stop auto-refresh if completed or failed
-                    if (progress.status === 'completed' || progress.status === 'failed') {
+                    // Show stop button only if sync is running
+                    if (progress.status === 'running') {
+                        $('#stop-sync').show();
+                    } else {
+                        $('#stop-sync').hide();
+                    }
+                    
+                    // Stop auto-refresh if completed, failed, or stopped
+                    if (progress.status === 'completed' || progress.status === 'failed' || progress.status === 'stopped') {
                         stopAutoRefresh();
                     }
                     
@@ -402,14 +434,45 @@ require([
         }
     });
     
-    // Clear progress button
-    $('#clear-progress').on('click', function() {
-        if (confirm('Are you sure you want to clear the progress data?')) {
-            // You could add an AJAX call here to clear server-side data
-            $('#sync-status').html('<p class="note">No sync currently in progress</p>');
-            $('#progress-bar-container').hide();
-            stopAutoRefresh();
-        }
+    // Stop sync button
+    $('#stop-sync').on('click', function() {
+        confirm({
+            title: 'Stop Sync',
+            content: 'Are you sure you want to stop the sync? The sync will stop after the current batch completes.',
+            actions: {
+                confirm: function() {
+                    $.ajax({
+                        url: stopUrl,
+                        type: 'POST',
+                        data: {
+                            form_key: formKey
+                        },
+                        dataType: 'json',
+                        showLoader: true,
+                        success: function(response) {
+                            if (response.success) {
+                                alert({
+                                    title: 'Success',
+                                    content: 'Sync stop requested. The sync will stop after the current batch completes.'
+                                });
+                                updateProgress();
+                            } else {
+                                alert({
+                                    title: 'Error',
+                                    content: response.message || 'Failed to stop sync'
+                                });
+                            }
+                        },
+                        error: function() {
+                            alert({
+                                title: 'Error',
+                                content: 'Failed to send stop request'
+                            });
+                        }
+                    });
+                }
+            }
+        });
     });
     
     // Stop refresh when leaving page

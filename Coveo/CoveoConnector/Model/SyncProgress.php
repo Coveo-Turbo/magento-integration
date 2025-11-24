@@ -87,9 +87,11 @@ class SyncProgress
      *
      * @param int $totalBatches
      * @param int $totalProducts
+     * @param string|null $storeCode
+     * @param string|null $storeName
      * @return void
      */
-    public function startSync($totalBatches, $totalProducts)
+    public function startSync($totalBatches, $totalProducts, $storeCode = null, $storeName = null)
     {
         $this->updateProgress([
             'status' => 'running',
@@ -103,7 +105,9 @@ class SyncProgress
             'last_update' => time(),
             'error' => null,
             'throttled' => false,
-            'throttle_wait_seconds' => 0
+            'throttle_wait_seconds' => 0,
+            'store_code' => $storeCode,
+            'store_name' => $storeName
         ]);
     }
     
@@ -187,6 +191,48 @@ class SyncProgress
         if ($progress) {
             $progress['throttled'] = $throttled;
             $progress['throttle_wait_seconds'] = $waitSeconds;
+            $progress['last_update'] = time();
+            $this->updateProgress($progress);
+        }
+    }
+    
+    /**
+     * Stop sync gracefully
+     *
+     * @return void
+     */
+    public function stopSync()
+    {
+        $progress = $this->getProgress();
+        if ($progress) {
+            $progress['status'] = 'stopped';
+            $progress['stopped_at'] = time();
+            $progress['last_update'] = time();
+            $this->updateProgress($progress);
+        }
+    }
+    
+    /**
+     * Check if sync should stop
+     *
+     * @return bool
+     */
+    public function shouldStop()
+    {
+        $progress = $this->getProgress();
+        return $progress && ($progress['status'] === 'stopped' || $progress['status'] === 'stopping');
+    }
+    
+    /**
+     * Request sync to stop
+     *
+     * @return void
+     */
+    public function requestStop()
+    {
+        $progress = $this->getProgress();
+        if ($progress && $progress['status'] === 'running') {
+            $progress['status'] = 'stopping';
             $progress['last_update'] = time();
             $this->updateProgress($progress);
         }
