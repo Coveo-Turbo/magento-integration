@@ -278,4 +278,11 @@ For technical support:
 - Improve batching process
 - New Coveo Sync UI
 
+
+### Version 1.2.0
+- Improve batching process
+- Fix issue with CLI command for full sync 
+- Fix issues related to Coveo jobs monitoring
+
+
 **Note**: This extension requires a valid Coveo Cloud Platform subscription and proper API credentials. Contact Coveo for platform access and API key generation.
