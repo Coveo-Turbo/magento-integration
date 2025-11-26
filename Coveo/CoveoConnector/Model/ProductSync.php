@@ -753,7 +753,9 @@ class ProductSync extends AbstractModel
     {
         try {
             $debugMode = $this->dataHelper->getDebugMode();
+            $this->coveoLogger->info("getDeltaSyncToCoveoSource called for table: $tableName, status: " . Data::PENDING . ", action: U");
             $allProductDataArray = $this->getTableRecords($tableName, Data::PENDING, 'U');
+            $this->coveoLogger->info("Found " . count($allProductDataArray) . " pending records in $tableName");
             if (!empty($allProductDataArray)) {
                 $limitBatch = $this->dataHelper->getDeltaSyncStoreLevelBatch();
                 $totalRecordCount = count($allProductDataArray);
@@ -805,18 +807,30 @@ class ProductSync extends AbstractModel
                         $jsonArray = json_encode($partialUpdateArray, JSON_UNESCAPED_SLASHES);
                     }
                     $jsonSizeInMb = round(((mb_strlen($jsonArray)/1024)/1024), 2);
+                    $this->coveoLogger->info("JSON payload size: {$jsonSizeInMb}MB, max allowed: " . Data::MAX_JSON_PAYLOAD_SIZE_IN_MB . "MB");
                     if ($jsonSizeInMb <= Data::MAX_JSON_PAYLOAD_SIZE_IN_MB) {
+                        $this->coveoLogger->info("Calling getOpenFileContainer...");
                         $openStream = $this->coveoStreamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
+                        $this->coveoLogger->info("openStream response: " . ($openStream !== null ? substr($openStream, 0, 200) : 'NULL'));
                         if ($openStream != null) {
                             $openStreamArray = json_decode($openStream);
+                            $this->coveoLogger->info("Calling getFileUpdateContainer with uploadUri: " . ($openStreamArray->uploadUri ?? 'MISSING'));
                             $this->coveoStreamApi->getFileUpdateContainer($openStreamArray->uploadUri, $jsonArray);
+                            $this->coveoLogger->info("Calling getCloseFileContainer with fileId: " . ($openStreamArray->fileId ?? 'MISSING'));
                             $closeStream = $this->coveoStreamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $openStreamArray->fileId, $sourceId);
-                            if ($closeStream == 'null') {
+                            $this->coveoLogger->info("closeStream response: " . var_export($closeStream, true) . " (type: " . gettype($closeStream) . ")");
+                            // Check if closeStream was successful - it returns JSON with orderingId on success
+                            $closeStreamData = json_decode($closeStream);
+                            $isSuccess = ($closeStream == 'null' || (is_object($closeStreamData) && isset($closeStreamData->orderingId)));
+                            if ($isSuccess) {
+                                $this->coveoLogger->info("closeStream successful - updating " . count($updateProducts) . " records in $tableName");
                                 if ($tableName) {
                                     foreach ($updateProducts as $recordId) {
                                         $this->updateSyncTableData($tableName, $recordId);
                                     }
                                 }
+                            } else {
+                                $this->coveoLogger->warning("closeStream failed: " . var_export($closeStream, true) . " - records NOT marked as synced");
                             }
                         }
                     } else {
@@ -1077,33 +1091,44 @@ class ProductSync extends AbstractModel
     public function disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName)
     {
         try {
+            $this->coveoLogger->info("disableProductToCoveo called for table: $tableName");
             $productDataArray = $this->getTableRecords($tableName, Data::PENDING, 'D');
+            $this->coveoLogger->info("Found " . count($productDataArray) . " pending deletion records in $tableName");
             if (!empty($productDataArray)) {
                 $getProductDataArray = array();
                 $updateProducts = array();
-                $setProductDataArray = array();
                 foreach ($productDataArray as $productData) {
                     $productDataDecodeArray = (array)json_decode($productData[Data::JSON_STRING]);
                     $updateProducts[] = $productData[Data::RECORD_ID];
+                    $setProductDataArray = array();
                     $setProductDataArray[Data::DOCUMENTID] = $productDataDecodeArray[Data::DOCUMENTID];
-                    $setProductDataArray[Data::OPERATOR] = Data::FIELD_VALUE_REPLACE;
-                    $setProductDataArray[Data::FIELD] = Data::CAT . Data::STATUS;
-                    $setProductDataArray[Data::VALUE] = 0;
+                    $setProductDataArray[Data::OPERATOR] = Data::DELETE_OPERATOR;
                     $getProductDataArray[] = $setProductDataArray;
                 }
-                $partialUpdateArray[Data::PARTIAL_UPDATE] = $getProductDataArray;
+                $deleteArray[Data::DELETE] = $getProductDataArray;
+                
+                $this->coveoLogger->info("Sending " . count($getProductDataArray) . " delete operations to Coveo");
+                $jsonArray = json_encode($deleteArray, JSON_UNESCAPED_SLASHES);
+                $this->coveoLogger->info("Delete payload: " . substr($jsonArray, 0, 500));
 
                 $openStream = $this->coveoStreamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
                 if ($openStream != null) {
                     $openStreamArray = json_decode($openStream);
-                    $this->coveoStreamApi->getFileUpdateContainer($openStreamArray->uploadUri, json_encode($partialUpdateArray, JSON_UNESCAPED_SLASHES));
+                    $this->coveoStreamApi->getFileUpdateContainer($openStreamArray->uploadUri, $jsonArray);
                     $closeStream = $this->coveoStreamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $openStreamArray->fileId, $sourceId);
-                    if ($closeStream == 'null') {
+                    $this->coveoLogger->info("Delete closeStream response: " . var_export($closeStream, true));
+                    // Check if closeStream was successful
+                    $closeStreamData = json_decode($closeStream);
+                    $isSuccess = ($closeStream == 'null' || (is_object($closeStreamData) && isset($closeStreamData->orderingId)));
+                    if ($isSuccess) {
+                        $this->coveoLogger->info("Delete operation successful - updating " . count($updateProducts) . " records in $tableName");
                         if ($tableName) {
                             foreach ($updateProducts as $recordId) {
                                 $this->updateSyncTableData($tableName, $recordId);
                             }
                         }
+                    } else {
+                        $this->coveoLogger->warning("Delete operation failed: " . var_export($closeStream, true));
                     }
                 }
             }
@@ -1128,8 +1153,10 @@ class ProductSync extends AbstractModel
                 $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
                 $organizationId = $this->dataHelper->getOrganizationId($store->getId());
                 $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
+                $this->coveoLogger->info("Delta sync checking store: " . $store->getCode() . " (ID: " . $store->getId() . "), table: $tableName, apiKey: " . (!empty($apiKey) ? 'SET' : 'EMPTY') . ", sourceId: " . (!empty($sourceId) ? 'SET' : 'EMPTY'));
                 if (!empty($apiKey) && !empty($sourceId)) {
                     if ($sync == 'U') {
+                        $this->coveoLogger->info("Calling getDeltaSyncToCoveoSource for table: $tableName");
                         $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
                     }
                     if ($sync == 'D') {

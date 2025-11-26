@@ -393,11 +393,12 @@ class CoveoStreamApi
             ]);
             $this->curl->setTimeout(300);
             
-            $this->curl->setOption(CURLOPT_CUSTOMREQUEST, 'PUT');
-            $this->curl->setOption(CURLOPT_POSTFIELDS, json_encode($data));
-            $this->curl->get($url); // This will actually be a PUT due to CURLOPT_CUSTOMREQUEST
+            $this->curl->post($url, json_encode($data));
             
             $responseBody = $this->curl->getBody();
+            $httpStatus = $this->curl->getStatus();
+            
+            $this->coveoLogger->info("getOpenFileContainer - URL: $url, HTTP Status: $httpStatus, Response: " . substr($responseBody, 0, 500));
             
             if ($debugMode == 1) {
                 $this->coveoLogger->info('Open File Container : ' . $responseBody);

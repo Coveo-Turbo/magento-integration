@@ -101,47 +101,71 @@ class CronConfig extends \Magento\Framework\App\Config\Value
     {
         $fullSyncStoreTime = $this->getData('groups/data_index_tab/fields/full_sync_store_level_time/value');
         $fullSyncStoreFrequency = $this->getData('groups/data_index_tab/fields/full_sync_store_level_frequency/value');
-        $fullSyncStoreCronExprArray = [
-            intval($fullSyncStoreTime[1]), //Minute
-            intval($fullSyncStoreTime[0]), //Hour
-            $fullSyncStoreFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_MONTHLY ? '1' : '*', //Day of the Month
-            '*', //Month of the Year
-            $fullSyncStoreFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_WEEKLY ? '1' : '*', //Day of the Week
-        ];
-        $fullSyncStoreCronExprString = join(' ', $fullSyncStoreCronExprArray);
+        
+        // Check if frequency is empty (disabled)
+        if (empty($fullSyncStoreFrequency)) {
+            $fullSyncStoreCronExprString = '';
+        } else {
+            $fullSyncStoreCronExprArray = [
+                intval($fullSyncStoreTime[1]), //Minute
+                intval($fullSyncStoreTime[0]), //Hour
+                $fullSyncStoreFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_MONTHLY ? '1' : '*', //Day of the Month
+                '*', //Month of the Year
+                $fullSyncStoreFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_WEEKLY ? '1' : '*', //Day of the Week
+            ];
+            $fullSyncStoreCronExprString = join(' ', $fullSyncStoreCronExprArray);
+        }
 
         $fullSyncSharedcatalogTime = $this->getData('groups/data_index_tab/fields/full_sync_sharedcatalog_level_time/value');
         $fullSyncSharedcatalogFrequency = $this->getData('groups/data_index_tab/fields/full_sync_sharedcatalog_level_frequency/value');
-        $fullSyncSharedcatalogCronExprArray = [
-            intval($fullSyncSharedcatalogTime[1]), //Minute
-            intval($fullSyncSharedcatalogTime[0]), //Hour
-            $fullSyncSharedcatalogFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_MONTHLY ? '1' : '*', //Day of the Month
-            '*', //Month of the Year
-            $fullSyncSharedcatalogFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_WEEKLY ? '1' : '*', //Day of the Week
-        ];
-        $fullSyncSharedcatalogCronExprString = join(' ', $fullSyncSharedcatalogCronExprArray);
+        
+        // Check if frequency is empty (disabled)
+        if (empty($fullSyncSharedcatalogFrequency)) {
+            $fullSyncSharedcatalogCronExprString = '';
+        } else {
+            $fullSyncSharedcatalogCronExprArray = [
+                intval($fullSyncSharedcatalogTime[1]), //Minute
+                intval($fullSyncSharedcatalogTime[0]), //Hour
+                $fullSyncSharedcatalogFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_MONTHLY ? '1' : '*', //Day of the Month
+                '*', //Month of the Year
+                $fullSyncSharedcatalogFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_WEEKLY ? '1' : '*', //Day of the Week
+            ];
+            $fullSyncSharedcatalogCronExprString = join(' ', $fullSyncSharedcatalogCronExprArray);
+        }
 
         $deltaSyncStoreTime = $this->getData('groups/data_index_tab/fields/delta_sync_store_level_time/value');
         $deltaSyncStoreFrequency = $this->getData('groups/data_index_tab/fields/delta_sync_store_level_frequency/value');
-        $deltaSyncStoreCronExprArray = [
-            intval($deltaSyncStoreTime[1]), //Minute
-            intval($deltaSyncStoreTime[0]), //Hour
-            $deltaSyncStoreFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_MONTHLY ? '1' : '*', //Day of the Month
-            '*', //Month of the Year
-            $deltaSyncStoreFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_WEEKLY ? '1' : '*', //Day of the Week
-        ];
-        $deltaSyncStoreCronExprString = join(' ', $deltaSyncStoreCronExprArray);
+        
+        // Check if frequency is empty (disabled)
+        if (empty($deltaSyncStoreFrequency)) {
+            $deltaSyncStoreCronExprString = '';
+        } else {
+            $deltaSyncStoreCronExprArray = [
+                intval($deltaSyncStoreTime[1]), //Minute
+                intval($deltaSyncStoreTime[0]), //Hour
+                $deltaSyncStoreFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_MONTHLY ? '1' : '*', //Day of the Month
+                '*', //Month of the Year
+                $deltaSyncStoreFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_WEEKLY ? '1' : '*', //Day of the Week
+            ];
+            $deltaSyncStoreCronExprString = join(' ', $deltaSyncStoreCronExprArray);
+        }
 
         $deltaSyncSharedcatalogTime = $this->getData('groups/data_index_tab/fields/delta_sync_sharedcatalog_level_time/value');
         $deltaSyncSharedcatalogFrequency = $this->getData('groups/data_index_tab/fields/delta_sync_sharedcatalog_level_frequency/value');
-        $deltaSyncSharedcatalogCronExprArray = [
-            intval($deltaSyncSharedcatalogTime[1]), //Minute
-            intval($deltaSyncSharedcatalogTime[0]), //Hour
-            $deltaSyncSharedcatalogFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_MONTHLY ? '1' : '*', //Day of the Month
-            '*', //Month of the Year
-            $deltaSyncSharedcatalogFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_WEEKLY ? '1' : '*', //Day of the Week
-        ];
-        $deltaSyncSharedcatalogCronExprString = join(' ', $deltaSyncSharedcatalogCronExprArray);
+        
+        // Check if frequency is empty (disabled)
+        if (empty($deltaSyncSharedcatalogFrequency)) {
+            $deltaSyncSharedcatalogCronExprString = '';
+        } else {
+            $deltaSyncSharedcatalogCronExprArray = [
+                intval($deltaSyncSharedcatalogTime[1]), //Minute
+                intval($deltaSyncSharedcatalogTime[0]), //Hour
+                $deltaSyncSharedcatalogFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_MONTHLY ? '1' : '*', //Day of the Month
+                '*', //Month of the Year
+                $deltaSyncSharedcatalogFrequency == \Magento\Cron\Model\Config\Source\Frequency::CRON_WEEKLY ? '1' : '*', //Day of the Week
+            ];
+            $deltaSyncSharedcatalogCronExprString = join(' ', $deltaSyncSharedcatalogCronExprArray);
+        }
 
         try {
             $this->_configValueFactory->create()->load(
