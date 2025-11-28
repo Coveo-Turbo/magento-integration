@@ -338,12 +338,13 @@ require([
                     
                     html += '<div class="info-item"><label>Total Products</label><div class="value">' + (progress.total_products || 0) + '</div></div>';
                     html += '<div class="info-item"><label>Total Batches</label><div class="value">' + (progress.total_batches || 0) + '</div></div>';
-                    html += '<div class="info-item"><label>Completed</label><div class="value">' + (progress.completed_batches || 0) + '</div></div>';
-                    html += '<div class="info-item"><label>Current Batch</label><div class="value">' + (progress.current_batch || 0) + '</div></div>';
+                    html += '<div class="info-item"><label>Completed</label><div class="value" style="color: #28a745;">' + (progress.completed_batches || 0) + '</div></div>';
                     
                     if (progress.failed_batches > 0) {
-                        html += '<div class="info-item"><label>Failed</label><div class="value" style="color: #dc3545;">' + progress.failed_batches + '</div></div>';
+                        html += '<div class="info-item"><label>Failed</label><div class="value" style="color: #dc3545; font-weight: bold;">' + progress.failed_batches + '</div></div>';
                     }
+                    
+                    html += '<div class="info-item"><label>Current Batch</label><div class="value">' + (progress.current_batch || 0) + '</div></div>';
                     
                     if (progress.retries > 0) {
                         html += '<div class="info-item"><label>Retries</label><div class="value" style="color: #ffc107;">' + progress.retries + '</div></div>';

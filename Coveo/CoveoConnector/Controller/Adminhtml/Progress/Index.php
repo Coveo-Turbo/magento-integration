@@ -57,16 +57,18 @@ class Index extends Action
             if ($progress) {
                 // Calculate percentage and estimated time
                 if ($progress['total_batches'] > 0) {
+                    // Count both successful and failed batches as processed
+                    $processedBatches = ($progress['completed_batches'] ?? 0) + ($progress['failed_batches'] ?? 0);
                     $progress['percentage'] = round(
-                        ($progress['completed_batches'] / $progress['total_batches']) * 100,
+                        ($processedBatches / $progress['total_batches']) * 100,
                         2
                     );
                     
-                    // Calculate ETA
+                    // Calculate ETA based on successful batches
                     if ($progress['completed_batches'] > 0) {
                         $elapsed = time() - $progress['started_at'];
                         $avgTimePerBatch = $elapsed / $progress['completed_batches'];
-                        $remainingBatches = $progress['total_batches'] - $progress['completed_batches'];
+                        $remainingBatches = $progress['total_batches'] - $processedBatches;
                         $progress['eta_seconds'] = (int)($remainingBatches * $avgTimePerBatch);
                     }
                 }
