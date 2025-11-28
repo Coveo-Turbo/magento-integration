@@ -857,7 +857,15 @@ class Data extends AbstractHelper
                     } elseif (self::CAT.$productAttribute == self::CAT.self::META_DESCRIPTION) {
                         $productDataArray[self::CAT.$productAttribute] = $product->getMetaDescription();
                     } else {
-                        $productDataArray[self::CAT.$productAttribute] = $product->getAttributeText($productAttribute);
+                        // Try to get the attribute value - use getData() for most attributes
+                        $attributeValue = $product->getData($productAttribute);
+                        
+                        // If getData() returns null, try getAttributeText() for select/multiselect attributes
+                        if ($attributeValue === null || $attributeValue === '') {
+                            $attributeValue = $product->getAttributeText($productAttribute);
+                        }
+                        
+                        $productDataArray[self::CAT.$productAttribute] = $attributeValue;
                     }
                 }
             }
