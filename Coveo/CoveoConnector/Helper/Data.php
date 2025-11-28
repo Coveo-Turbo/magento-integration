@@ -105,6 +105,8 @@ class Data extends AbstractHelper
     const TIMESTAMP = 'timestamp';
     const JSON_STRING = 'json_string';
     const ADDORUPDATE = 'AddOrUpdate';
+    const DELETE = 'delete';
+    const DELETE_OPERATOR = 'delete';
     const URL_KEY = 'url_key';
     const COVEO_RECORD_TABLE = 'coveo_record_sync_';
     const COVEO_RECORD_SHARED_CATALOG_TABLE = 'coveo_record_sync_sharedcatalog_';

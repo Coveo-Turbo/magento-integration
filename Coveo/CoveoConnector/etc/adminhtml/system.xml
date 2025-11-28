@@ -100,7 +100,7 @@
                 </field>
                 <field id="full_sync_store_level_frequency" translate="label" type="select" sortOrder="3" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Full Sync Store Level Frequency</label>
-                    <source_model>Magento\Cron\Model\Config\Source\Frequency</source_model>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
                     <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
                 </field>
                 <field id="full_sync_store_level_time" translate="label comment" sortOrder="4" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
@@ -113,7 +113,7 @@
                 </field>
                 <field id="full_sync_sharedcatalog_level_frequency" translate="label" type="select" sortOrder="6" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Full Sync Shared Catalog Level Frequency</label>
-                    <source_model>Magento\Cron\Model\Config\Source\Frequency</source_model>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
                     <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
                 </field>
                 <field id="full_sync_sharedcatalog_level_time" translate="label comment" sortOrder="7" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
@@ -126,7 +126,7 @@
                 </field>
                 <field id="delta_sync_store_level_frequency" translate="label" type="select" sortOrder="9" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Delta Sync Store Level Frequency</label>
-                    <source_model>Magento\Cron\Model\Config\Source\Frequency</source_model>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
                     <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
                 </field>
                 <field id="delta_sync_store_level_time" translate="label comment" sortOrder="10" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
@@ -139,7 +139,7 @@
                 </field>
                 <field id="delta_sync_sharedcatalog_level_frequency" translate="label" type="select" sortOrder="12" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Delta Sync Shared Catalog Level Frequency</label>
-                    <source_model>Magento\Cron\Model\Config\Source\Frequency</source_model>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
                     <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
                 </field>
                 <field id="delta_sync_sharedcatalog_level_time" translate="label comment" sortOrder="13" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
