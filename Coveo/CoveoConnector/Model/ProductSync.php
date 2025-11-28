@@ -139,7 +139,7 @@ class ProductSync extends AbstractModel
                             // Get total count first WITHOUT loading all products
                             $productCollection = $this->dataHelper->getProducts($store->getId());
                             $totalProducts = $productCollection->getSize();
-                            
+                                                
                             if ($totalProducts > 0) {
                                 $this->coveoLogger->info("Starting full sync for store {$store->getCode()}: {$totalProducts} products, batch size: {$batchSize}");
                                 
@@ -184,6 +184,10 @@ class ProductSync extends AbstractModel
                                         
                                         if ($batchCollection->count()) {
                                             $productCollectionArray = $this->getParentChildData($batchCollection);
+                                            if (!$productCollectionArray || !isset($productCollectionArray[Data::UNSET_CHILD_ARRAY])) {
+                                                $this->coveoLogger->error("Failed to get parent/child data for batch {$page}");
+                                                continue;
+                                            }
                                             foreach ($productCollectionArray[Data::UNSET_CHILD_ARRAY] as $child) {
                                                 unset($productCollectionArray[Data::PARENT_PRODUCT_ARRAY][$child]);
                                             }

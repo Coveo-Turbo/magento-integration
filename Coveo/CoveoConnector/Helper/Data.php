@@ -630,7 +630,8 @@ class Data extends AbstractHelper
             return $isInStock;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),self::ERROR, null);
+            $this->getSendEmail($e->getMessage(),self::ERROR, null);
+            return false;
         }
     }
 
