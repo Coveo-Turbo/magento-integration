@@ -329,13 +329,23 @@ docker exec "${LOCAL_DB_CONTAINER}" mysql \
     "${LOCAL_DB_NAME}" -e "
 -- Remove third-party extension source/backend/frontend models
 UPDATE eav_attribute SET source_model = NULL 
-WHERE source_model LIKE '%Totaltools%' OR source_model LIKE '%Magedelight%' OR source_model LIKE '%Amasty%' OR source_model LIKE '%Meta%';
+WHERE source_model LIKE '%Totaltools%' OR source_model LIKE '%Magedelight%' OR source_model LIKE '%Amasty%' OR source_model LIKE '%Meta%' OR source_model LIKE '%MageWorx%';
 
 UPDATE eav_attribute SET backend_model = NULL 
-WHERE backend_model LIKE '%Totaltools%' OR backend_model LIKE '%Magedelight%' OR backend_model LIKE '%Amasty%';
+WHERE backend_model LIKE '%Totaltools%' OR backend_model LIKE '%Magedelight%' OR backend_model LIKE '%Amasty%' OR backend_model LIKE '%MageWorx%';
 
 UPDATE eav_attribute SET frontend_model = NULL 
-WHERE frontend_model LIKE '%Totaltools%' OR frontend_model LIKE '%Magedelight%' OR frontend_model LIKE '%Amasty%';
+WHERE frontend_model LIKE '%Totaltools%' OR frontend_model LIKE '%Magedelight%' OR frontend_model LIKE '%Amasty%' OR frontend_model LIKE '%MageWorx%';
+
+-- Remove Commerce-specific models (TargetRule, GiftCard, Reward, CustomerBalance, Enterprise, Rma, VisualMerchandiser, Banner, CustomerSegment)
+UPDATE eav_attribute SET backend_model = NULL 
+WHERE backend_model LIKE '%TargetRule%' OR backend_model LIKE '%GiftCard%' OR backend_model LIKE '%Reward%' OR backend_model LIKE '%CustomerBalance%' OR backend_model LIKE '%Enterprise%' OR backend_model LIKE '%Rma%' OR backend_model LIKE '%VisualMerchandiser%' OR backend_model LIKE '%Banner%' OR backend_model LIKE '%CustomerSegment%';
+
+UPDATE eav_attribute SET source_model = NULL 
+WHERE source_model LIKE '%TargetRule%' OR source_model LIKE '%GiftCard%' OR source_model LIKE '%Reward%' OR source_model LIKE '%CustomerBalance%' OR source_model LIKE '%Enterprise%' OR source_model LIKE '%Rma%' OR source_model LIKE '%VisualMerchandiser%' OR source_model LIKE '%Banner%' OR source_model LIKE '%CustomerSegment%';
+
+UPDATE eav_attribute SET frontend_model = NULL 
+WHERE frontend_model LIKE '%TargetRule%' OR frontend_model LIKE '%GiftCard%' OR frontend_model LIKE '%Reward%' OR frontend_model LIKE '%CustomerBalance%' OR frontend_model LIKE '%Enterprise%' OR frontend_model LIKE '%Rma%' OR frontend_model LIKE '%VisualMerchandiser%' OR frontend_model LIKE '%Banner%' OR frontend_model LIKE '%CustomerSegment%';
 
 -- Remove Table source models without options (causes errors)
 UPDATE eav_attribute 
