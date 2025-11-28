@@ -183,7 +183,16 @@ class ProductSync extends AbstractModel
                                         $this->coveoLogger->info("Processing batch {$page}/{$totalPages} (products {$processedCount}-" . min($processedCount + $batchSize, $totalProducts) . ")");
                                         
                                         if ($batchCollection->count()) {
-                                            $productCollectionArray = $this->getParentChildData($batchCollection);
+                                            try {
+                                                $productCollectionArray = $this->getParentChildData($batchCollection);
+                                            } catch (\Exception $e) {
+                                                $this->coveoLogger->error("Error processing batch {$page}: " . $e->getMessage());
+                                                // Update progress but continue to next batch
+                                                if (!$cronRun) {
+                                                    $this->syncProgress->updateProgress($page, ($page * $batchSize), "Error in batch {$page}, skipping...");
+                                                }
+                                                continue;
+                                            }
                                             if (!$productCollectionArray || !isset($productCollectionArray[Data::UNSET_CHILD_ARRAY])) {
                                                 $this->coveoLogger->error("Failed to get parent/child data for batch {$page}");
                                                 continue;
