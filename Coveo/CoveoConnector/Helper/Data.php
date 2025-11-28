@@ -742,6 +742,15 @@ class Data extends AbstractHelper
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->getSendEmail($e->getMessage(),self::ERROR, null);
+            // Return empty array structure to prevent null offset errors
+            return [
+                self::CAT_CATEGORY_LEVEL_1_NAME => [],
+                self::CAT_CATEGORY_LEVEL_2_NAME => [],
+                self::CAT_CATEGORY_LEVEL_3_NAME => [],
+                self::CAT_CATEGORY_LEVEL_1_URL => [],
+                self::CAT_CATEGORY_LEVEL_2_URL => [],
+                self::CAT_CATEGORY_LEVEL_3_URL => []
+            ];
         }
     }
 

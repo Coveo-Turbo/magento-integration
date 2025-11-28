@@ -544,6 +544,12 @@ class ProductSync extends AbstractModel
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            // Return empty array structure to prevent undefined key errors
+            return [
+                Data::PARENT_PRODUCT_ARRAY => [],
+                Data::CHILD_PRODUCT_ARRAY => [],
+                Data::UNSET_CHILD_ARRAY => []
+            ];
         }
     }
 
