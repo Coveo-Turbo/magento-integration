@@ -182,14 +182,23 @@ class ProductSync extends AbstractModel
                                         $processedCount = ($page - 1) * $batchSize;
                                         $this->coveoLogger->info("Processing batch {$page}/{$totalPages} (products {$processedCount}-" . min($processedCount + $batchSize, $totalProducts) . ")");
                                         
-                                        if ($batchCollection->count()) {
+                                        try {
+                                            $batchCount = $batchCollection->count();
+                                        } catch (\Exception $e) {
+                                            $this->coveoLogger->error("Error loading batch {$page}: " . $e->getMessage() . " - skipping to next batch");
+                                            if (!$cronRun) {
+                                                $this->syncProgress->updateBatch($page, false);
+                                            }
+                                            continue;
+                                        }
+                                        
+                                        if ($batchCount > 0) {
                                             try {
                                                 $productCollectionArray = $this->getParentChildData($batchCollection);
                                             } catch (\Exception $e) {
-                                                $this->coveoLogger->error("Error processing batch {$page}: " . $e->getMessage());
-                                                // Update progress but continue to next batch
+                                                $this->coveoLogger->error("Error processing batch {$page}: " . $e->getMessage() . " - skipping to next batch");
                                                 if (!$cronRun) {
-                                                    $this->syncProgress->updateProgress($page, ($page * $batchSize), "Error in batch {$page}, skipping...");
+                                                    $this->syncProgress->updateBatch($page, false);
                                                 }
                                                 continue;
                                             }
