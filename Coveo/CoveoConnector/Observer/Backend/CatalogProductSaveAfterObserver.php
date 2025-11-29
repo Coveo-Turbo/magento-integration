@@ -101,8 +101,8 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                 foreach ($product->getWebsiteIds() as $websiteId) {
                     $storeData = $this->storeManager->getWebsite($websiteId)->getStores();
                     foreach ($storeData as $store) {
-                        $apiKey = $this->dataHelper->getApiKey($store->getId());
-                        $sourceId = $this->dataHelper->getSourceId($store->getId());
+                        $apiKey = $this->dataHelper->getApiKey();
+                        $sourceId = $this->dataHelper->getSourceId();
                         $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
                         $dataIndex = $this->dataHelper->getDataIndex($store->getId());
                         if ($dataIndex) {
@@ -150,8 +150,8 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                     foreach ($unassignedProductArray as $websiteId) {
                         $storeData = $this->storeManager->getWebsite($websiteId)->getStores();
                         foreach ($storeData as $store) {
-                            $apiKey = $this->dataHelper->getApiKey($store->getId());
-                            $sourceId = $this->dataHelper->getSourceId($store->getId());
+                            $apiKey = $this->dataHelper->getApiKey();
+                            $sourceId = $this->dataHelper->getSourceId();
                             $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
                             $dataIndex = $this->dataHelper->getDataIndex($store->getId());
                             if ($dataIndex) {

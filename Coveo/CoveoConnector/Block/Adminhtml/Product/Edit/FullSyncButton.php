@@ -63,10 +63,10 @@ class FullSyncButton extends GenericButton implements ButtonProviderInterface
     {
         $data = [];
         $isEnabled = $this->dataHelper->isActive();
-        $message = __('Do you want Sync All Product Catalogs to Coveo ?');
+        $message = __('Do you want to sync products to Coveo?');
         if ($isEnabled) {
             $data = [
-                'label' => __('Sync All Product Catalogs to Coveo'),
+                'label' => __('Sync Products to Coveo'),
                 'on_click' => "confirmSetLocation('{$message}', '{$this->getFullSyncUrl()}')",
                 'class' => 'action-secondary',
                 'sort_order' => 40,

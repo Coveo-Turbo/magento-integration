@@ -93,20 +93,12 @@ class ConfigChange implements ObserverInterface
         $isEnabled = $this->dataHelper->isActive();
         if ($isEnabled) {
             try {
+                // Get API key and Source ID from default scope
+                $apiKey = $this->dataHelper->getApiKey();
+                $sourceId = $this->dataHelper->getSourceId();
+
                 foreach ($this->storeRepository->getList() as $store) {
                     if ($store->getId() == 0) continue;
-                    $apiKeyArray = $this->dataHelper->getStoreConfig($store->getId(), Data::XML_PATH_API_KEY);
-                    $sourceIdArray = $this->dataHelper->getStoreConfig($store->getId(), Data::XML_PATH_SOURCE_ID);
-                    if (!empty($apiKeyArray)) {
-                        $apiKey = $apiKeyArray['value'];
-                    } else {
-                        $apiKey = '';
-                    }
-                    if (!empty($sourceIdArray)) {
-                        $sourceId = $sourceIdArray['value'];
-                    } else {
-                        $sourceId = '';
-                    }
                     $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
 
                     if (!empty($apiKey) && !empty($sourceId)) {

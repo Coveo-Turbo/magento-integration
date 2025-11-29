@@ -31,8 +31,8 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>To Enabled/Disable Module</comment>
                 </field>
-                <field id="api_key" translate="label" type="obscure" sortOrder="2" showInDefault="0" showInWebsite="0"
-                       showInStore="1">
+                <field id="api_key" translate="label" type="obscure" sortOrder="2" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
                     <label>API Key</label>
                     <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
                     <comment>Catalog source API Key</comment>
@@ -65,10 +65,10 @@
                     <label>Organization ID</label>
                     <comment>Coveo Organization ID</comment>
                 </field>
-                <field id="source_id" translate="label" type="text" sortOrder="9" showInDefault="0" showInWebsite="0"
-                       showInStore="1">
+                <field id="source_id" translate="label" type="text" sortOrder="9" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
                     <label>Source ID</label>
-                    <comment>This is the default Coveo Source ID</comment>
+                    <comment>Coveo Source ID for the catalog</comment>
                 </field>
             </group>
             <group id="field_configuration_tab" translate="label" type="text" sortOrder="20" showInDefault="1"
@@ -121,16 +121,16 @@
                 </field>
                 <field id="full_sync_store_level_batch" translate="label" type="text" sortOrder="2" showInDefault="1" showInWebsite="0"
                        showInStore="0">
-                    <label>Full Sync Store Level Batch</label>
+                    <label>Full Sync Batch Size</label>
                     <comment>Number of products to send in a batch</comment>
                 </field>
                 <field id="full_sync_store_level_frequency" translate="label" type="select" sortOrder="3" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Full Sync Store Level Frequency</label>
+                    <label>Full Sync Frequency</label>
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
                     <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
                 </field>
                 <field id="full_sync_store_level_time" translate="label comment" sortOrder="4" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Full Sync Store Level Start Time</label>
+                    <label>Full Sync Start Time</label>
                 </field>
                 <field id="full_sync_sharedcatalog_level_batch" translate="label" type="text" sortOrder="5" showInDefault="1" showInWebsite="0"
                        showInStore="0">
@@ -147,16 +147,16 @@
                 </field>
                 <field id="delta_sync_store_level_batch" translate="label" type="text" sortOrder="8" showInDefault="1" showInWebsite="0"
                        showInStore="0">
-                    <label>Delta Sync Store Level Batch</label>
+                    <label>Delta Sync Batch Size</label>
                     <comment>Number of products to send in a batch</comment>
                 </field>
                 <field id="delta_sync_store_level_frequency" translate="label" type="select" sortOrder="9" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Delta Sync Store Level Frequency</label>
+                    <label>Delta Sync Frequency</label>
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
                     <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
                 </field>
                 <field id="delta_sync_store_level_time" translate="label comment" sortOrder="10" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Delta Sync Store Level Start Time</label>
+                    <label>Delta Sync Start Time</label>
                 </field>
                 <field id="delta_sync_sharedcatalog_level_batch" translate="label" type="text" sortOrder="11" showInDefault="1" showInWebsite="0"
                        showInStore="0">

@@ -138,9 +138,9 @@ class ProductSync extends AbstractModel
                 
                 $dataIndex = $this->dataHelper->getDataIndex($store->getId());
                 if ($dataIndex) {
-                    $apiKey = $this->dataHelper->getApiKey($store->getId());
+                    $apiKey = $this->dataHelper->getApiKey();
                     $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
-                    $sourceId = $this->dataHelper->getSourceId($store->getId());
+                    $sourceId = $this->dataHelper->getSourceId();
                     $organizationId = $this->dataHelper->getOrganizationId($store->getId());
                     $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
                         
@@ -1216,8 +1216,8 @@ class ProductSync extends AbstractModel
         try {
             foreach ($this->storeRepository->getList() as $store) {
                 if ($store->getId() == 0) continue;
-                $apiKey = $this->dataHelper->getApiKey($store->getId());
-                $sourceId = $this->dataHelper->getSourceId($store->getId());
+                $apiKey = $this->dataHelper->getApiKey();
+                $sourceId = $this->dataHelper->getSourceId();
                 $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
                 $organizationId = $this->dataHelper->getOrganizationId($store->getId());
                 $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
@@ -1454,8 +1454,8 @@ class ProductSync extends AbstractModel
                     if ($store->getId() == 0) continue;
                     $dataIndex = $this->dataHelper->getDataIndex($store->getId());
                     if ($dataIndex) {
-                        $apiKey = $this->dataHelper->getApiKey($store->getId());
-                        $sourceId = $this->dataHelper->getSourceId($store->getId());
+                        $apiKey = $this->dataHelper->getApiKey();
+                        $sourceId = $this->dataHelper->getSourceId();
                         $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
                         $organizationId = $this->dataHelper->getOrganizationId($store->getId());
                         $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
@@ -1719,8 +1719,8 @@ class ProductSync extends AbstractModel
                     if ($store->getId() == 0) continue;
                     $dataIndex = $this->dataHelper->getDataIndex($store->getId());
                     if ($dataIndex) {
-                        $apiKey = $this->dataHelper->getApiKey($store->getId());
-                        $sourceId = $this->dataHelper->getSourceId($store->getId());
+                        $apiKey = $this->dataHelper->getApiKey();
+                        $sourceId = $this->dataHelper->getSourceId();
                         $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
                         $organizationId = $this->dataHelper->getOrganizationId($store->getId());
                         $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();

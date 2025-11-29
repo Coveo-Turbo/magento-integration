@@ -398,11 +398,9 @@ class Data extends AbstractHelper
      * @param int|null $storeId
      * @return string
      */
-    public function getSourceId($storeId = null){
+    public function getSourceId(){
         return $this->scopeConfig->getValue(
-            self::XML_PATH_SOURCE_ID,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
+            self::XML_PATH_SOURCE_ID
         );
     }
 
@@ -412,11 +410,9 @@ class Data extends AbstractHelper
      * @param int|null $storeId
      * @return string
      */
-    public function getApiKey($storeId = null){
+    public function getApiKey(){
         $apiKey = $this->scopeConfig->getValue(
-            self::XML_PATH_API_KEY,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
+            self::XML_PATH_API_KEY
         );
         return $this->encryptor->decrypt($apiKey);
     }
