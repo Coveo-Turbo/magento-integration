@@ -587,11 +587,17 @@ class Data extends AbstractHelper
             if ($storeId) {
                 $collection->addStoreFilter($storeId);
             }
-            // Filter for currently active versions in Commerce Cloud staging tables
             // Commerce Cloud uses staging tables with multiple rows per entity_id (different row_id values)
-            // updated_in = 2147483647 (max 32-bit int) means this version is currently active with no expiration
+            // We filter for currently active versions where updated_in = 2147483647 (max 32-bit int)
+            // This means the version is currently active with no scheduled expiration
             // This prevents "Item with the same ID already exists" errors from duplicate entity_ids
-            $collection->getSelect()->where('e.updated_in = ?', 2147483647);
+            // and ensures we only index the live/active version of each product
+            // Only apply this filter if the updated_in column exists (Commerce Cloud only, not Open Source)
+            $connection = $collection->getResource()->getConnection();
+            $tableName = $collection->getResource()->getEntityTable();
+            if ($connection->tableColumnExists($tableName, 'updated_in')) {
+                $collection->getSelect()->where('e.updated_in = ?', 2147483647);
+            }
             return $collection;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

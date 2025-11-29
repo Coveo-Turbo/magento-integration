@@ -98,8 +98,11 @@ class SyncProgress
             'started_at' => time(),
             'total_batches' => $totalBatches,
             'total_products' => $totalProducts,
+            'batch_size' => $totalBatches > 0 ? (int)ceil($totalProducts / $totalBatches) : 0,
             'completed_batches' => 0,
             'failed_batches' => 0,
+            'failed_products' => 0,
+            'skipped_batches' => 0,
             'current_batch' => 0,
             'retries' => 0,
             'last_update' => time(),
@@ -117,9 +120,10 @@ class SyncProgress
      * @param int $currentBatch
      * @param bool $success
      * @param int $retries
+     * @param int $failedProductsInBatch Number of products that failed within this batch
      * @return void
      */
-    public function updateBatch($currentBatch, $success = true, $retries = 0)
+    public function updateBatch($currentBatch, $success = true, $retries = 0, $failedProductsInBatch = 0)
     {
         $progress = $this->getProgress();
         if ($progress) {
@@ -128,8 +132,22 @@ class SyncProgress
             
             if ($success) {
                 $progress['completed_batches'] = ($progress['completed_batches'] ?? 0) + 1;
+                // Track partial failures (products that failed within successful batches)
+                if ($failedProductsInBatch > 0) {
+                    $progress['failed_products'] = ($progress['failed_products'] ?? 0) + $failedProductsInBatch;
+                }
             } else {
                 $progress['failed_batches'] = ($progress['failed_batches'] ?? 0) + 1;
+                // For completely failed batches, count all products as failed
+                if ($failedProductsInBatch > 0) {
+                    $progress['failed_products'] = ($progress['failed_products'] ?? 0) + $failedProductsInBatch;
+                } else {
+                    // Fallback: calculate products in this failed batch
+                    $batchSize = $progress['batch_size'] ?? 100;
+                    $totalProducts = $progress['total_products'] ?? 0;
+                    $productsInBatch = min($batchSize, $totalProducts - (($currentBatch - 1) * $batchSize));
+                    $progress['failed_products'] = ($progress['failed_products'] ?? 0) + $productsInBatch;
+                }
             }
             
             if ($retries > 0) {
@@ -156,6 +174,18 @@ class SyncProgress
             $progress['last_update'] = time();
             if ($error) {
                 $progress['error'] = $error;
+            }
+            // If sync completed successfully, check if any batches were missed
+            if ($success && isset($progress['total_batches'])) {
+                $reportedBatches = ($progress['completed_batches'] ?? 0) + ($progress['failed_batches'] ?? 0);
+                $expectedBatches = $progress['total_batches'];
+                
+                if ($reportedBatches < $expectedBatches) {
+                    // Some batches didn't report progress - mark as skipped
+                    $progress['skipped_batches'] = $expectedBatches - $reportedBatches;
+                    // Add them to completed count so progress shows 100%
+                    $progress['completed_batches'] = $expectedBatches - ($progress['failed_batches'] ?? 0);
+                }
             }
             $this->updateProgress($progress);
         }

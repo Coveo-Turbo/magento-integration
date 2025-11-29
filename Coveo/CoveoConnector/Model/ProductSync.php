@@ -187,7 +187,9 @@ class ProductSync extends AbstractModel
                                         } catch (\Exception $e) {
                                             $this->coveoLogger->error("Error loading batch {$page}: " . $e->getMessage() . " - skipping to next batch");
                                             if (!$cronRun) {
-                                                $this->syncProgress->updateBatch($page, false);
+                                                // When entire batch fails, count all products in batch as failed
+                                                $productsInBatch = min($batchSize, $totalProducts - (($page - 1) * $batchSize));
+                                                $this->syncProgress->updateBatch($page, false, 0, $productsInBatch);
                                             }
                                             continue;
                                         }
@@ -198,14 +200,28 @@ class ProductSync extends AbstractModel
                                             } catch (\Exception $e) {
                                                 $this->coveoLogger->error("Error processing batch {$page}: " . $e->getMessage() . " - skipping to next batch");
                                                 if (!$cronRun) {
-                                                    $this->syncProgress->updateBatch($page, false);
+                                                    // When entire batch fails, count all products in batch as failed
+                                                    $productsInBatch = min($batchSize, $totalProducts - (($page - 1) * $batchSize));
+                                                    $this->syncProgress->updateBatch($page, false, 0, $productsInBatch);
                                                 }
                                                 continue;
                                             }
                                             if (!$productCollectionArray || !isset($productCollectionArray[Data::UNSET_CHILD_ARRAY])) {
-                                                $this->coveoLogger->error("Failed to get parent/child data for batch {$page}");
+                                                $this->coveoLogger->error("Failed to get parent/child data for batch {$page} - marking as failed");
+                                                if (!$cronRun) {
+                                                    // When entire batch fails, count all products in batch as failed
+                                                    $productsInBatch = min($batchSize, $totalProducts - (($page - 1) * $batchSize));
+                                                    $this->syncProgress->updateBatch($page, false, 0, $productsInBatch);
+                                                }
                                                 continue;
                                             }
+                                            
+                                            // Track failed products from this batch
+                                            $failedProductsInBatch = $productCollectionArray['failed_product_count'] ?? 0;
+                                            if ($failedProductsInBatch > 0) {
+                                                $this->coveoLogger->warning("Batch {$page}/{$totalPages}: {$failedProductsInBatch} product(s) failed to process");
+                                            }
+                                            
                                             foreach ($productCollectionArray[Data::UNSET_CHILD_ARRAY] as $child) {
                                                 unset($productCollectionArray[Data::PARENT_PRODUCT_ARRAY][$child]);
                                             }
@@ -283,11 +299,21 @@ class ProductSync extends AbstractModel
                                                         $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
                                                         $this->coveoLogger->info("Batch {$page}/{$totalPages} synced successfully");
                                                         // Update progress tracking - batch succeeded
-                                                        $this->syncProgress->updateBatch($page, true, $retryCount);
+                                                        try {
+                                                            $this->syncProgress->updateBatch($page, true, $retryCount, $failedProductsInBatch);
+                                                        } catch (\Exception $e) {
+                                                            $this->coveoLogger->error("Failed to update progress for batch {$page}: " . $e->getMessage());
+                                                        }
                                                     } else {
                                                         $this->coveoLogger->error("Failed to get upload URI for batch {$page}/{$totalPages} after {$maxRetries} retries - skipping batch");
                                                         // Update progress tracking - batch failed
-                                                        $this->syncProgress->updateBatch($page, false, $retryCount);
+                                                        try {
+                                                            // When entire batch fails, count all products in batch as failed
+                                                            $productsInBatch = min($batchSize, $totalProducts - (($page - 1) * $batchSize));
+                                                            $this->syncProgress->updateBatch($page, false, $retryCount, $productsInBatch);
+                                                        } catch (\Exception $e) {
+                                                            $this->coveoLogger->error("Failed to update progress for batch {$page}: " . $e->getMessage());
+                                                        }
                                                     }
                                                 }
                                             }
@@ -486,11 +512,13 @@ class ProductSync extends AbstractModel
      */
     public function getParentChildData($productCollection)
     {
-        try {
-            $parentProductArray = array();
-            $childProductArray = array();
-            $unsetChildArray = array();
-            foreach ($productCollection as $product) {
+        $parentProductArray = array();
+        $childProductArray = array();
+        $unsetChildArray = array();
+        $failedProductCount = 0;
+        
+        foreach ($productCollection as $product) {
+            try {
                 $parentProductArray[$product->getEntityId()] = $this->dataHelper->getParentProducts($product, Data::PRODUCT);
                 $groupChildren = $product->getTypeInstance(true)->getAssociatedProducts($product);
                 $parentProductArray[$product->getEntityId()][Data::EC_PARENT_ID] = $product->getEntityId();
@@ -536,21 +564,19 @@ class ProductSync extends AbstractModel
                         }
                     }
                 }
+            } catch (\Exception $e) {
+                $failedProductCount++;
+                $this->coveoLogger->error("Error processing product ID {$product->getEntityId()} (SKU: {$product->getSku()}): " . $e->getMessage());
+                // Continue processing other products in the batch
+                continue;
             }
-            $productCollectionArray[Data::PARENT_PRODUCT_ARRAY] = $parentProductArray;
-            $productCollectionArray[Data::CHILD_PRODUCT_ARRAY] = $childProductArray;
-            $productCollectionArray[Data::UNSET_CHILD_ARRAY] = $unsetChildArray;
-            return $productCollectionArray;
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
-            // Return empty array structure to prevent undefined key errors
-            return [
-                Data::PARENT_PRODUCT_ARRAY => [],
-                Data::CHILD_PRODUCT_ARRAY => [],
-                Data::UNSET_CHILD_ARRAY => []
-            ];
         }
+        
+        $productCollectionArray[Data::PARENT_PRODUCT_ARRAY] = $parentProductArray;
+        $productCollectionArray[Data::CHILD_PRODUCT_ARRAY] = $childProductArray;
+        $productCollectionArray[Data::UNSET_CHILD_ARRAY] = $unsetChildArray;
+        $productCollectionArray['failed_product_count'] = $failedProductCount;
+        return $productCollectionArray;
     }
 
     /**
