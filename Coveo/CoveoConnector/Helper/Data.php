@@ -713,12 +713,10 @@ class Data extends AbstractHelper
                 }
                 
                 if ($storeId == $primaryStoreId) {
-                    // Primary store: capture fallback and add both "" and store code
-                    if ($formattedValue !== null) {
-                        $defaultValue = $formattedValue;
-                        $dictionary[''] = $formattedValue;
-                        $dictionary[$storeCode] = $formattedValue;
-                    }
+                    // Primary store: capture fallback and always add both "" and store code
+                    $defaultValue = $formattedValue;
+                    $dictionary[''] = $formattedValue;
+                    $dictionary[$storeCode] = $formattedValue;
                 } else {
                     // Other stores: use explicit value or fallback to default
                     $dictionary[$storeCode] = $formattedValue ?? $defaultValue;
@@ -731,8 +729,21 @@ class Data extends AbstractHelper
             }
         }
         
-        // Return null if no values found
-        return !empty($dictionary) ? $dictionary : null;
+        // Return null if no values found or all values are null
+        if (empty($dictionary)) {
+            return null;
+        }
+        
+        // Check if all values are null - if so, don't include the field
+        $hasNonNullValue = false;
+        foreach ($dictionary as $value) {
+            if ($value !== null) {
+                $hasNonNullValue = true;
+                break;
+            }
+        }
+        
+        return $hasNonNullValue ? $dictionary : null;
     }
 
     /**
