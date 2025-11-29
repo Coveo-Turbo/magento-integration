@@ -312,7 +312,7 @@ class Data extends AbstractHelper
         TransportBuilder $transportBuilder,
         StateInterface $inlineTranslation,
         CoveoLogger $coveoLogger,
-        ProductRepositoryInterface $productRepository = null
+        ProductRepositoryInterface $productRepository
     )
     {
         parent::__construct($context);
@@ -336,8 +336,7 @@ class Data extends AbstractHelper
         $this->transportBuilder = $transportBuilder;
         $this->inlineTranslation = $inlineTranslation;
         $this->coveoLogger = $coveoLogger;
-        $this->productRepository = $productRepository ?: \Magento\Framework\App\ObjectManager::getInstance()
-            ->get(ProductRepositoryInterface::class);
+        $this->productRepository = $productRepository;
     }
 
     /**
@@ -625,7 +624,7 @@ class Data extends AbstractHelper
             return [];
         }
         
-        return explode(',', $fields);
+        return array_map('trim', explode(',', $fields));
     }
 
     /**
@@ -649,7 +648,7 @@ class Data extends AbstractHelper
             return $allStoreIds;
         }
         
-        return explode(',', $stores);
+        return array_filter(array_map('trim', explode(',', $stores)));
     }
 
     /**
@@ -694,6 +693,10 @@ class Data extends AbstractHelper
     /**
      * Build dictionary field value for a product attribute across all configured stores
      * Returns an object with store codes as keys and attribute values as values
+     *
+     * @todo Consider adding product caching to reduce database queries when multiple
+     *       dictionary fields are configured. Current approach loads product per store
+     *       per attribute, which prioritizes correctness over performance.
      *
      * @param int $productId
      * @param string $attributeCode

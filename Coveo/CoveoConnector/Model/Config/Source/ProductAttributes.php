@@ -83,8 +83,7 @@ class ProductAttributes implements OptionSourceInterface
         // Add section header for recommended attributes
         $attributeOptions[] = [
             'label' => '── Recommended Attributes ──',
-            'value' => '',
-            'style' => 'font-weight: bold; background: #f0f0f0;'
+            'value' => ''
         ];
         
         // Add recommended attributes first (only if they exist)
@@ -98,8 +97,7 @@ class ProductAttributes implements OptionSourceInterface
         // Add section header for other attributes
         $attributeOptions[] = [
             'label' => '── Other Attributes ──',
-            'value' => '',
-            'style' => 'font-weight: bold; background: #f0f0f0;'
+            'value' => ''
         ];
         
         // Add remaining attributes alphabetically

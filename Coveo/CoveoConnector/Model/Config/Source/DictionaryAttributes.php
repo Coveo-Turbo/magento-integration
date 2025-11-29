@@ -63,17 +63,29 @@ class DictionaryAttributes implements OptionSourceInterface
     {
         $attributeOptions = [];
         
-        // Add recommended price attributes first
+        // Load all product attributes to validate against
+        $attributeCollection = $this->attributeFactory->create();
+        $existingAttributes = [];
+        foreach ($attributeCollection as $attribute) {
+            $existingAttributes[$attribute->getAttributeCode()] = $attribute;
+        }
+        
+        // Add recommended price attributes first (only if they exist)
         $attributeOptions[] = [
             'label' => '-- Recommended Price Attributes --',
             'value' => ''
         ];
         
         foreach ($this->recommendedAttributes as $attrCode) {
-            $attributeOptions[] = [
-                'label' => ucwords(str_replace('_', ' ', $attrCode)) . ' (' . $attrCode . ')',
-                'value' => $attrCode
-            ];
+            // Only add if attribute actually exists in the system
+            if (isset($existingAttributes[$attrCode])) {
+                $attribute = $existingAttributes[$attrCode];
+                $label = $attribute->getFrontendLabel() ?: ucwords(str_replace('_', ' ', $attrCode));
+                $attributeOptions[] = [
+                    'label' => $label . ' (' . $attrCode . ')',
+                    'value' => $attrCode
+                ];
+            }
         }
         
         // Add separator
@@ -82,13 +94,15 @@ class DictionaryAttributes implements OptionSourceInterface
             'value' => ''
         ];
         
-        // Get all product attributes that are numeric/decimal type
-        $attributeCollection = $this->attributeFactory->create();
-        $attributeCollection->addFieldToFilter('backend_type', ['in' => ['decimal', 'int']]);
-        $attributeCollection->addFieldToFilter('is_global', ['neq' => 1]); // Store-scoped attributes only
-        
-        foreach ($attributeCollection as $attribute) {
-            $attributeCode = $attribute->getAttributeCode();
+        // Get all product attributes that are numeric/decimal type and store-scoped
+        foreach ($existingAttributes as $attributeCode => $attribute) {
+            $backendType = $attribute->getBackendType();
+            $isGlobal = $attribute->getIsGlobal();
+            
+            // Only include decimal/int attributes that are store-scoped
+            if (!in_array($backendType, ['decimal', 'int']) || $isGlobal == 1) {
+                continue;
+            }
             
             // Skip if already in recommended list
             if (in_array($attributeCode, $this->recommendedAttributes)) {
