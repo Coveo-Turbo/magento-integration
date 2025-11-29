@@ -713,11 +713,21 @@ class Data extends AbstractHelper
             try {
                 $store = $this->storeManager->getStore($storeId);
                 $storeCode = $store->getCode();
+                $websiteId = $store->getWebsiteId();
                 
                 $storeProduct = $this->productRepository->getById($productId, false, $storeId, false);
                 
                 // Only include if product is enabled in this store
                 if ($storeProduct->getStatus() != Status::STATUS_ENABLED) {
+                    continue;
+                }
+                
+                // Only include if product is assigned to this store's website
+                $productWebsiteIds = $storeProduct->getWebsiteIds();
+                if (!in_array($websiteId, $productWebsiteIds)) {
+                    $this->coveoLogger->debug(
+                        "Dictionary field {$attributeCode}: Product {$productId} not assigned to website {$websiteId} (store {$storeCode})"
+                    );
                     continue;
                 }
                 
@@ -797,8 +807,11 @@ class Data extends AbstractHelper
                 $collection->getSelect()->where('e.updated_in = ?', 2147483647);
             }
             
+            // -------------------------------------------------------------------------
             // TESTING: Limit to first 200 products - REMOVE THIS FOR PRODUCTION
             // Get the first 200 entity IDs and filter by them (getSize() ignores LIMIT)
+            // -------------------------------------------------------------------------
+
             // $testLimit = 200;
             // $idsSelect = clone $collection->getSelect();
             // $idsSelect->reset(\Zend_Db_Select::COLUMNS)->columns('e.entity_id')->limit($testLimit);
