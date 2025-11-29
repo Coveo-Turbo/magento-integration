@@ -796,6 +796,17 @@ class Data extends AbstractHelper
             if ($connection->tableColumnExists($tableName, 'updated_in')) {
                 $collection->getSelect()->where('e.updated_in = ?', 2147483647);
             }
+            
+            // TESTING: Limit to first 200 products - REMOVE THIS FOR PRODUCTION
+            // Get the first 200 entity IDs and filter by them (getSize() ignores LIMIT)
+            // $testLimit = 200;
+            // $idsSelect = clone $collection->getSelect();
+            // $idsSelect->reset(\Zend_Db_Select::COLUMNS)->columns('e.entity_id')->limit($testLimit);
+            // $productIds = $connection->fetchCol($idsSelect);
+            // if (!empty($productIds)) {
+            //     $collection->addFieldToFilter('entity_id', ['in' => $productIds]);
+            // }
+            
             return $collection;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
