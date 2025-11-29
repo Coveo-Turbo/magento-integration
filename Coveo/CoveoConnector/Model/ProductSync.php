@@ -437,6 +437,7 @@ class ProductSync extends AbstractModel
                                     $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key] = $parentProductArray[Data::PARENT_PRODUCT_ARRAY][$keyArray[0]];
                                     $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::OBJECTTYPE] = Data::VARIANT;
                                     $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_PARENT_ID] = $keyArray[1];
+                                    $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_VARIANT_ID] = $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_SKUS] . '_' . $keyArray[1];
                                 }
                             }
                         }
@@ -634,9 +635,11 @@ class ProductSync extends AbstractModel
                         if (!empty($tableRecord)) {
                             $productDataDecodeArray = (array)json_decode($tableRecord[Data::JSON_STRING]);
                             $documentId = explode('?', $productDataDecodeArray[Data::DOCUMENTID]);
-                            $productDataDecodeArray[Data::DOCUMENTID] = $documentId[0] . '?' . Data::VARIANT . '=' . $productDataDecodeArray[Data::EC_SKUS] . '_' . $keyArray[1];
+                            $variantId = $productDataDecodeArray[Data::EC_SKUS] . '_' . $keyArray[1];
+                            $productDataDecodeArray[Data::DOCUMENTID] = $documentId[0] . '?' . Data::VARIANT . '=' . $variantId;
                             $productDataDecodeArray[Data::OBJECTTYPE] = Data::VARIANT;
                             $productDataDecodeArray[Data::EC_PARENT_ID] = $keyArray[1];
+                            $productDataDecodeArray[Data::EC_VARIANT_ID] = $variantId;
                             if ($sharedCatalogPrice) {
                                 $productDataDecodeArray[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                             }
@@ -674,9 +677,11 @@ class ProductSync extends AbstractModel
 
                         } else {
                             $childProductData = $this->dataHelper->getParentProducts($productData);
-                            $childProductData[Data::DOCUMENTID] = $childProductData[Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $childProductData[Data::EC_SKUS] . '_' . $keyArray[1];
+                            $variantId = $childProductData[Data::EC_SKUS] . '_' . $keyArray[1];
+                            $childProductData[Data::DOCUMENTID] = $childProductData[Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $variantId;
                             $childProductData[Data::OBJECTTYPE] = Data::VARIANT;
                             $childProductData[Data::EC_PARENT_ID] = $keyArray[1];
+                            $childProductData[Data::EC_VARIANT_ID] = $variantId;
                             $childProductData[Data::NEW_RECORD] = 1;
                             if ($sharedCatalogPrice) {
                                 $childProductData[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
@@ -699,7 +704,9 @@ class ProductSync extends AbstractModel
                 if (count($productData) <= 2) continue;
                 if ($productData[Data::OBJECTTYPE] == Data::VARIANT) {
                     $documentId = explode('?', $productData[Data::DOCUMENTID]);
-                    $productData[Data::DOCUMENTID] = $documentId[0] . '?' . Data::VARIANT . '=' . $productData[Data::EC_SKUS] . '_' . $productData[Data::EC_PARENT_ID];
+                    $variantId = $productData[Data::EC_SKUS] . '_' . $productData[Data::EC_PARENT_ID];
+                    $productData[Data::DOCUMENTID] = $documentId[0] . '?' . Data::VARIANT . '=' . $variantId;
+                    $productData[Data::EC_VARIANT_ID] = $variantId;
                 }
                 if ($sharedCatalogPrice) {
                     $productData[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
@@ -1310,6 +1317,7 @@ class ProductSync extends AbstractModel
                             $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key] = $parentProductArray[Data::PARENT_PRODUCT_ARRAY][$keyArray[0]];
                             $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::OBJECTTYPE] = Data::VARIANT;
                             $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_PARENT_ID] = $keyArray[1];
+                            $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_VARIANT_ID] = $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_SKUS] . '_' . $keyArray[1];
                         }
                     }
                 }
@@ -1328,7 +1336,9 @@ class ProductSync extends AbstractModel
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                     $productDataArray[$sku . '_' . $parentId][Data::OBJECTTYPE] = Data::VARIANT;
                     $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID] = $parentId;
-                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $variantId = $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $variantId;
+                    $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
                 }
             }
             $productBundleIDS = $this->dataHelper->getBundleParentIds($productId);
@@ -1338,7 +1348,9 @@ class ProductSync extends AbstractModel
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                     $productDataArray[$sku . '_' . $parentId][Data::OBJECTTYPE] = Data::VARIANT;
                     $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID] = $parentId;
-                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $variantId = $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $variantId;
+                    $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
                 }
             }
             $productGroupIDS = $this->dataHelper->getGroupedParentIds($productId);
@@ -1348,7 +1360,9 @@ class ProductSync extends AbstractModel
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                     $productDataArray[$sku . '_' . $parentId][Data::OBJECTTYPE] = Data::VARIANT;
                     $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID] = $parentId;
-                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $variantId = $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $variantId;
+                    $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
                 }
             }
             if (!empty($unsetArray)) {
