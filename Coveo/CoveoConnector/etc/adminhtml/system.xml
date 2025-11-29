@@ -71,7 +71,7 @@
                     <comment>This is the default Coveo Source ID</comment>
                 </field>
             </group>
-            <group id="field_configuration_tab" translate="label" type="text" sortOrder="10" showInDefault="1"
+            <group id="field_configuration_tab" translate="label" type="text" sortOrder="20" showInDefault="1"
                    showInWebsite="1" showInStore="1">
                 <label>Field Configuration</label>
                 <!--<field id="field_creation" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="1" showInStore="1">
@@ -84,8 +84,34 @@
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\ProductAttributes</source_model>
                     <comment>Selected attributes will be used to sync product data</comment>
                 </field>
+                <field id="dictionary_fields" translate="label" type="multiselect" sortOrder="3" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Dictionary Fields (Multi-Store)</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\DictionaryAttributes</source_model>
+                    <comment><![CDATA[Select attributes that should include values from ALL store views as a dictionary.<br/>
+                    Example output: <code>{"default": 99.99, "store_au": 109.99}</code><br/>
+                    Best for price/special_price. Requires dictionary-enabled fields in Coveo.]]></comment>
+                </field>
             </group>
-            <group id="data_index_tab" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1"
+            <group id="store_sync_tab" translate="label" type="text" sortOrder="25" showInDefault="1"
+                   showInWebsite="0" showInStore="0">
+                <label>Multi-Store Sync Settings</label>
+                <field id="primary_store_view" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Primary Store View for Sync</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\StoreViews</source_model>
+                    <comment><![CDATA[Products will be synced from this store view only.<br/>
+                    Dictionary fields will pull values from all selected stores below.]]></comment>
+                </field>
+                <field id="dictionary_stores" translate="label" type="multiselect" sortOrder="2" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Store Views for Dictionary Values</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\StoreViews</source_model>
+                    <comment><![CDATA[Select which store views to include in dictionary field values.<br/>
+                    Leave empty to include all store views. Store code will be used as the dictionary key.]]></comment>
+                </field>
+            </group>
+            <group id="data_index_tab" translate="label" type="text" sortOrder="30" showInDefault="1" showInWebsite="1"
                    showInStore="1">
                 <label>Data Index</label>
                 <field id="enable_product_data_index" translate="label" type="select" sortOrder="1" showInDefault="1"

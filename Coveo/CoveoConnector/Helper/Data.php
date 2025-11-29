@@ -35,6 +35,8 @@ use Magento\GroupedProduct\Model\ResourceModel\Product\Link;
 use Magento\Framework\Pricing\Helper\Data as PriceHelper;
 use Magento\Framework\Mail\Template\TransportBuilder;
 use Magento\Framework\Translate\Inline\StateInterface;
+use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
@@ -61,6 +63,9 @@ class Data extends AbstractHelper
     const XML_PATH_EMAIL_SENDER_NAME = 'coveoconnector/debug_tab/sender_name';
     const XML_PATH_EMAIL_SENDER_EMAIL = 'coveoconnector/debug_tab/sender_email';
     const XML_PATH_EMAIL_RECEIVER_EMAIL = 'coveoconnector/debug_tab/receiver_email';
+    const XML_PATH_DICTIONARY_FIELDS = 'coveoconnector/field_configuration_tab/dictionary_fields';
+    const XML_PATH_PRIMARY_STORE_VIEW = 'coveoconnector/store_sync_tab/primary_store_view';
+    const XML_PATH_DICTIONARY_STORES = 'coveoconnector/store_sync_tab/dictionary_stores';
     const ENTITY_ID = 'entity_id';
     const PRODUCT_SKU = 'product_sku';
     const RECORD_ID = 'record_id';
@@ -254,6 +259,11 @@ class Data extends AbstractHelper
     protected $coveoLogger;
 
     /**
+     * @var ProductRepositoryInterface
+     */
+    protected $productRepository;
+
+    /**
      * @param Context $context
      * @param DateTime $dateTime
      * @param ScopeConfigInterface $scopeConfig
@@ -275,6 +285,7 @@ class Data extends AbstractHelper
      * @param TransportBuilder $transportBuilder
      * @param StateInterface $inlineTranslation
      * @param CoveoLogger $coveoLogger
+     * @param ProductRepositoryInterface $productRepository
      */
     public function __construct(
         Context $context,
@@ -297,7 +308,8 @@ class Data extends AbstractHelper
         PriceHelper $priceHelper,
         TransportBuilder $transportBuilder,
         StateInterface $inlineTranslation,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        ProductRepositoryInterface $productRepository = null
     )
     {
         parent::__construct($context);
@@ -321,6 +333,8 @@ class Data extends AbstractHelper
         $this->transportBuilder = $transportBuilder;
         $this->inlineTranslation = $inlineTranslation;
         $this->coveoLogger = $coveoLogger;
+        $this->productRepository = $productRepository ?: \Magento\Framework\App\ObjectManager::getInstance()
+            ->get(ProductRepositoryInterface::class);
     }
 
     /**
@@ -571,6 +585,132 @@ class Data extends AbstractHelper
             self::XML_PATH_DEBUG_MODE,
             ScopeInterface::SCOPE_STORE
         );
+    }
+
+    /**
+     * Get Primary Store View ID for sync
+     * This is the store from which products will be synced
+     *
+     * @return int|null
+     */
+    public function getPrimaryStoreId()
+    {
+        $storeId = $this->scopeConfig->getValue(
+            self::XML_PATH_PRIMARY_STORE_VIEW,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+        
+        // If not configured, return first non-admin store
+        if (empty($storeId)) {
+            foreach ($this->storeManager->getStores() as $store) {
+                return $store->getId();
+            }
+        }
+        
+        return $storeId ? (int)$storeId : null;
+    }
+
+    /**
+     * Get Dictionary Fields - attributes that should include values from all stores
+     *
+     * @return array
+     */
+    public function getDictionaryFields()
+    {
+        $fields = $this->scopeConfig->getValue(
+            self::XML_PATH_DICTIONARY_FIELDS,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+        
+        if (empty($fields)) {
+            return [];
+        }
+        
+        return explode(',', $fields);
+    }
+
+    /**
+     * Get Store Views to include in dictionary field values
+     *
+     * @return array Array of store IDs, empty means all stores
+     */
+    public function getDictionaryStores()
+    {
+        $stores = $this->scopeConfig->getValue(
+            self::XML_PATH_DICTIONARY_STORES,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+        
+        if (empty($stores)) {
+            // Return all store IDs if not configured
+            $allStoreIds = [];
+            foreach ($this->storeManager->getStores() as $store) {
+                $allStoreIds[] = $store->getId();
+            }
+            return $allStoreIds;
+        }
+        
+        return explode(',', $stores);
+    }
+
+    /**
+     * Check if an attribute is configured as a dictionary field
+     *
+     * @param string $attributeCode
+     * @return bool
+     */
+    public function isDictionaryField($attributeCode)
+    {
+        return in_array($attributeCode, $this->getDictionaryFields());
+    }
+
+    /**
+     * Build dictionary field value for a product attribute across all configured stores
+     * Returns an object with store codes as keys and attribute values as values
+     *
+     * @param int $productId
+     * @param string $attributeCode
+     * @return array|null Dictionary object or null if no values found
+     */
+    public function getDictionaryFieldValue($productId, $attributeCode)
+    {
+        $dictionary = [];
+        $dictionaryStoreIds = $this->getDictionaryStores();
+        
+        foreach ($dictionaryStoreIds as $storeId) {
+            try {
+                $store = $this->storeManager->getStore($storeId);
+                $storeCode = $store->getCode();
+                
+                // Load product in this store's context
+                $storeProduct = $this->productRepository->getById(
+                    $productId,
+                    false,  // editMode
+                    $storeId,
+                    false   // forceReload
+                );
+                
+                // Only include if product is enabled in this store
+                if ($storeProduct->getStatus() == Status::STATUS_ENABLED) {
+                    $value = $storeProduct->getData($attributeCode);
+                    
+                    // Only add numeric values to dictionary (prices should be numeric)
+                    if ($value !== null && $value !== '' && is_numeric($value)) {
+                        // Format price to 2 decimal places
+                        $dictionary[$storeCode] = (float)number_format((float)$value, 2, '.', '');
+                    }
+                }
+            } catch (\Exception $e) {
+                // Product doesn't exist in this store or other error - skip
+                $this->coveoLogger->debug(
+                    "Dictionary field {$attributeCode}: Product {$productId} not available in store {$storeId}: " . $e->getMessage()
+                );
+                continue;
+            }
+        }
+        
+        // Return null if no values found (Coveo handles missing fields gracefully)
+        return !empty($dictionary) ? $dictionary : null;
     }
 
     /**
@@ -833,6 +973,14 @@ class Data extends AbstractHelper
                     } elseif ($productAttribute == self::SHORT_DESCRIPTION) {
                         $productDataArray[self::EC_SHORTDESC] = $product->getShortDescription();
                     } elseif ($productAttribute == self::PRICE) {
+                        // Check if price should be a dictionary field (multi-store values)
+                        if ($this->isDictionaryField(self::PRICE)) {
+                            $dictionaryValue = $this->getDictionaryFieldValue($product->getEntityId(), self::PRICE);
+                            if ($dictionaryValue !== null) {
+                                $productDataArray['price_list'] = $dictionaryValue;
+                            }
+                        }
+                        // Always include single ec_price from current store for backward compatibility
                         if ($product->getPrice()) {
                             $productPrice = $this->priceHelper->currency(number_format($product->getPrice(),2),false,false);
                         }else {
@@ -872,6 +1020,17 @@ class Data extends AbstractHelper
                     } elseif (self::CAT.$productAttribute == self::CAT.self::META_DESCRIPTION) {
                         $productDataArray[self::CAT.$productAttribute] = $product->getMetaDescription();
                     } else {
+                        // Check if this attribute should be a dictionary field (multi-store values)
+                        if ($this->isDictionaryField($productAttribute)) {
+                            $dictionaryValue = $this->getDictionaryFieldValue($product->getEntityId(), $productAttribute);
+                            if ($dictionaryValue !== null) {
+                                // Use attribute_code + '_list' as the dictionary field name
+                                $dictionaryFieldName = $productAttribute . '_list';
+                                $productDataArray[$dictionaryFieldName] = $dictionaryValue;
+                            }
+                        }
+                        
+                        // Also include the single value from current store
                         // Try to get the attribute value - use getData() for most attributes
                         $attributeValue = $product->getData($productAttribute);
                         

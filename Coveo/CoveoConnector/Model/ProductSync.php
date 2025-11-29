@@ -119,15 +119,30 @@ class ProductSync extends AbstractModel
             $debugMode = $this->dataHelper->getDebugMode();
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
-                foreach ($this->storeRepository->getList() as $store) {
-                    if ($store->getId() == 0) continue;
-                    $dataIndex = $this->dataHelper->getDataIndex($store->getId());
-                    if ($dataIndex) {
-                        $apiKey = $this->dataHelper->getApiKey($store->getId());
-                        $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
-                        $sourceId = $this->dataHelper->getSourceId($store->getId());
-                        $organizationId = $this->dataHelper->getOrganizationId($store->getId());
-                        $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
+                // Get the primary store ID from configuration
+                $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+                
+                if (empty($primaryStoreId)) {
+                    $this->coveoLogger->error("No primary store configured for Coveo sync. Please configure 'Primary Store View for Sync' in admin.");
+                    return false;
+                }
+                
+                try {
+                    $store = $this->storeRepository->getById($primaryStoreId);
+                } catch (\Exception $e) {
+                    $this->coveoLogger->error("Invalid primary store ID {$primaryStoreId}: " . $e->getMessage());
+                    return false;
+                }
+                
+                $this->coveoLogger->info("Using primary store '{$store->getCode()}' (ID: {$store->getId()}) for full sync with dictionary fields");
+                
+                $dataIndex = $this->dataHelper->getDataIndex($store->getId());
+                if ($dataIndex) {
+                    $apiKey = $this->dataHelper->getApiKey($store->getId());
+                    $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
+                    $sourceId = $this->dataHelper->getSourceId($store->getId());
+                    $organizationId = $this->dataHelper->getOrganizationId($store->getId());
+                    $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
                         
                         if (!empty($apiKey) && !empty($sourceId)) {
                             // IMPROVEMENT: Get batch size from configuration (default 500)
@@ -355,7 +370,6 @@ class ProductSync extends AbstractModel
                         $message = __('Please enable product data index from backend configuration.');
                         $this->coveoLogger->info($message);
                     }
-                }
             } else {
                 $message = __('Please enable module from backend configuration');
                 $this->coveoLogger->info($message);

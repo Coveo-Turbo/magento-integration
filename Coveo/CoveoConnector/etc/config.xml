@@ -20,5 +20,14 @@
                 <debug_mode>0</debug_mode>
             </general>
         </coveo>
+        <coveoconnector>
+            <field_configuration_tab>
+                <dictionary_fields>price,special_price</dictionary_fields>
+            </field_configuration_tab>
+            <store_sync_tab>
+                <primary_store_view></primary_store_view>
+                <dictionary_stores></dictionary_stores>
+            </store_sync_tab>
+        </coveoconnector>
     </default>
 </config>
