@@ -686,11 +686,13 @@ class Data extends AbstractHelper
     {
         $dictionary = [];
         $dictionaryStoreIds = $this->getDictionaryStores();
+        $primaryStoreId = $this->getPrimaryStoreId();
         
         foreach ($dictionaryStoreIds as $storeId) {
             try {
                 $store = $this->storeManager->getStore($storeId);
-                $storeCode = $store->getCode();
+                // Use empty string "" for the primary/default store, store code for others
+                $dictKey = ($storeId == $primaryStoreId) ? '' : $store->getCode();
                 
                 // Load product in this store's context
                 $storeProduct = $this->productRepository->getById(
@@ -707,7 +709,7 @@ class Data extends AbstractHelper
                     // Only add numeric values to dictionary (prices should be numeric)
                     if ($value !== null && $value !== '' && is_numeric($value)) {
                         // Format price to 2 decimal places
-                        $dictionary[$storeCode] = (float)number_format((float)$value, 2, '.', '');
+                        $dictionary[$dictKey] = (float)number_format((float)$value, 2, '.', '');
                     }
                 }
             } catch (\Exception $e) {
@@ -996,16 +998,26 @@ class Data extends AbstractHelper
                         if ($this->isDictionaryField(self::PRICE)) {
                             $dictionaryValue = $this->getDictionaryFieldValue($product->getEntityId(), self::PRICE);
                             if ($dictionaryValue !== null) {
-                                $productDataArray['price_list'] = $dictionaryValue;
+                                // Use ec_price as dictionary field with "" key for default store
+                                $productDataArray[self::EC_PRICE] = $dictionaryValue;
+                            } else {
+                                // Fallback to single value if dictionary is empty
+                                if ($product->getPrice()) {
+                                    $productPrice = $this->priceHelper->currency(number_format($product->getPrice(),2),false,false);
+                                } else {
+                                    $productPrice = 0;
+                                }
+                                $productDataArray[self::EC_PRICE] = $productPrice;
                             }
+                        } else {
+                            // Not a dictionary field - use single value
+                            if ($product->getPrice()) {
+                                $productPrice = $this->priceHelper->currency(number_format($product->getPrice(),2),false,false);
+                            } else {
+                                $productPrice = 0;
+                            }
+                            $productDataArray[self::EC_PRICE] = $productPrice;
                         }
-                        // Always include single ec_price from current store for backward compatibility
-                        if ($product->getPrice()) {
-                            $productPrice = $this->priceHelper->currency(number_format($product->getPrice(),2),false,false);
-                        }else {
-                            $productPrice = 0;
-                        }
-                        $productDataArray[self::EC_PRICE] = $productPrice;
                     } elseif ($productAttribute == self::CATEGORY_IDS) {
                         $productDataArray[self::EC_CATEGORY] = $cateoryLevel1.'; '.$cateoryLevel2.'; '.$cateoryLevel3;
                         $productDataArray[self::CAT_CATEGORY_LEVEL_1_NAME] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_1_NAME], JSON_UNESCAPED_SLASHES);
@@ -1043,22 +1055,28 @@ class Data extends AbstractHelper
                         if ($this->isDictionaryField($productAttribute)) {
                             $dictionaryValue = $this->getDictionaryFieldValue($product->getEntityId(), $productAttribute);
                             if ($dictionaryValue !== null) {
-                                // Use attribute_code + '_list' as the dictionary field name
-                                $dictionaryFieldName = $productAttribute . '_list';
-                                $productDataArray[$dictionaryFieldName] = $dictionaryValue;
+                                // Use original field name (cat_attributecode) as dictionary field with "" key for default
+                                $productDataArray[self::CAT.$productAttribute] = $dictionaryValue;
+                            } else {
+                                // Fallback to single value if dictionary is empty
+                                $attributeValue = $product->getData($productAttribute);
+                                if ($attributeValue === null || $attributeValue === '') {
+                                    $attributeValue = $product->getAttributeText($productAttribute);
+                                }
+                                $productDataArray[self::CAT.$productAttribute] = $attributeValue;
                             }
+                        } else {
+                            // Not a dictionary field - use single value
+                            // Try to get the attribute value - use getData() for most attributes
+                            $attributeValue = $product->getData($productAttribute);
+                            
+                            // If getData() returns null, try getAttributeText() for select/multiselect attributes
+                            if ($attributeValue === null || $attributeValue === '') {
+                                $attributeValue = $product->getAttributeText($productAttribute);
+                            }
+                            
+                            $productDataArray[self::CAT.$productAttribute] = $attributeValue;
                         }
-                        
-                        // Also include the single value from current store
-                        // Try to get the attribute value - use getData() for most attributes
-                        $attributeValue = $product->getData($productAttribute);
-                        
-                        // If getData() returns null, try getAttributeText() for select/multiselect attributes
-                        if ($attributeValue === null || $attributeValue === '') {
-                            $attributeValue = $product->getAttributeText($productAttribute);
-                        }
-                        
-                        $productDataArray[self::CAT.$productAttribute] = $attributeValue;
                     }
                 }
             }

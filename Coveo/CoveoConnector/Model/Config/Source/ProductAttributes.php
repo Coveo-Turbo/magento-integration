@@ -28,6 +28,32 @@ class ProductAttributes implements OptionSourceInterface
     protected $_attributeFactory;
 
     /**
+     * Commonly used attributes for Coveo sync - shown first for convenience
+     * @var array
+     */
+    protected $recommendedAttributes = [
+        'name',
+        'sku',
+        'description',
+        'short_description',
+        'price',
+        'special_price',
+        'image',
+        'thumbnail',
+        'small_image',
+        'category_ids',
+        'url_key',
+        'status',
+        'visibility',
+        'meta_title',
+        'meta_description',
+        'manufacturer',
+        'brand',
+        'color',
+        'size'
+    ];
+
+    /**
      * Constructor
      *
      * @param CollectionFactory $attributeFactory
@@ -40,7 +66,7 @@ class ProductAttributes implements OptionSourceInterface
     }
 
     /**
-     * Get Option as array
+     * Get Option as array - grouped with recommended attributes first
      *
      * @return array
      */
@@ -49,28 +75,78 @@ class ProductAttributes implements OptionSourceInterface
         $attribute_data = [];
         $attributeInfo = $this->_attributeFactory->create();
         foreach ($attributeInfo as $items) {
-            $attribute_data[] = $items->getData();
+            $attribute_data[$items->getAttributeCode()] = $items->getData();
         }
 
         $attributeOptions = [];
-        $i = 0;
-        foreach ($attribute_data as $attribute) {
-            $attributeCode = $attribute['attribute_code'];
-            $coveoFieldName = $this->getCoveoFieldName($attributeCode);
-            
-            // Use frontend_label if available, otherwise use attribute_code
-            $label = !empty($attribute['frontend_label']) ? $attribute['frontend_label'] : ucwords(str_replace('_', ' ', $attributeCode));
-            
-            // Format: "Attribute Label (coveo_field_name)"
-            if ($coveoFieldName) {
-                $label .= ' (' . $coveoFieldName . ')';
+        
+        // Add section header for recommended attributes
+        $attributeOptions[] = [
+            'label' => '── Recommended Attributes ──',
+            'value' => '',
+            'style' => 'font-weight: bold; background: #f0f0f0;'
+        ];
+        
+        // Add recommended attributes first (only if they exist)
+        foreach ($this->recommendedAttributes as $attrCode) {
+            if (isset($attribute_data[$attrCode])) {
+                $attribute = $attribute_data[$attrCode];
+                $attributeOptions[] = $this->formatAttributeOption($attribute);
             }
-            
-            $attributeOptions[$i]['label'] = $label;
-            $attributeOptions[$i]['value'] = $attributeCode;
-            $i++;
         }
+        
+        // Add section header for other attributes
+        $attributeOptions[] = [
+            'label' => '── Other Attributes ──',
+            'value' => '',
+            'style' => 'font-weight: bold; background: #f0f0f0;'
+        ];
+        
+        // Add remaining attributes alphabetically
+        $otherAttributes = [];
+        foreach ($attribute_data as $attributeCode => $attribute) {
+            // Skip if already in recommended list
+            if (in_array($attributeCode, $this->recommendedAttributes)) {
+                continue;
+            }
+            $otherAttributes[] = $this->formatAttributeOption($attribute);
+        }
+        
+        // Sort other attributes by label
+        usort($otherAttributes, function($a, $b) {
+            return strcmp($a['label'], $b['label']);
+        });
+        
+        $attributeOptions = array_merge($attributeOptions, $otherAttributes);
+        
         return $attributeOptions;
+    }
+    
+    /**
+     * Format a single attribute as an option array item
+     *
+     * @param array $attribute
+     * @return array
+     */
+    protected function formatAttributeOption($attribute)
+    {
+        $attributeCode = $attribute['attribute_code'];
+        $coveoFieldName = $this->getCoveoFieldName($attributeCode);
+        
+        // Use frontend_label if available, otherwise use attribute_code
+        $label = !empty($attribute['frontend_label']) 
+            ? $attribute['frontend_label'] 
+            : ucwords(str_replace('_', ' ', $attributeCode));
+        
+        // Format: "Attribute Label (coveo_field_name)"
+        if ($coveoFieldName) {
+            $label .= ' (' . $coveoFieldName . ')';
+        }
+        
+        return [
+            'label' => $label,
+            'value' => $attributeCode
+        ];
     }
     
     /**
