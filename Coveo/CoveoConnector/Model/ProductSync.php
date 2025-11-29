@@ -607,6 +607,9 @@ class ProductSync extends AbstractModel
     public function getMergeParentChildData($parentProductArray, $childProductArray, $tableName, $deltaSync = null, $sharedCatalogPrice = null)
     {
         try {
+            // Check if variants should be used - when false, treat all products as independent products
+            $useProductVariants = $this->dataHelper->getUseProductVariants();
+            
             if ($deltaSync) {
                 $parentChildArray = $parentProductArray;
 
@@ -702,6 +705,12 @@ class ProductSync extends AbstractModel
             }
             foreach ($parentChildArray as $key => $productData) {
                 if (count($productData) <= 2) continue;
+                
+                // If useProductVariants is false, force all products to be treated as Product (not Variant)
+                if (!$useProductVariants) {
+                    $productData[Data::OBJECTTYPE] = Data::PRODUCT;
+                }
+                
                 if ($productData[Data::OBJECTTYPE] == Data::VARIANT) {
                     $documentId = explode('?', $productData[Data::DOCUMENTID]);
                     $variantId = $productData[Data::EC_SKUS] . '_' . $productData[Data::EC_PARENT_ID];

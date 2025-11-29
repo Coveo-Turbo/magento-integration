@@ -70,6 +70,12 @@
                     <label>Source ID</label>
                     <comment>Coveo Source ID for the catalog</comment>
                 </field>
+                <field id="use_product_variants" translate="label" type="select" sortOrder="10" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Use Product Variants</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When set to No, variants (child products) will be treated as individual products. When set to Yes, variants will be grouped under their parent product.</comment>
+                </field>
             </group>
             <group id="field_configuration_tab" translate="label" type="text" sortOrder="20" showInDefault="1"
                    showInWebsite="1" showInStore="1">

@@ -67,6 +67,7 @@ class Data extends AbstractHelper
     const XML_PATH_PRIMARY_STORE_VIEW = 'coveoconnector/store_sync_tab/primary_store_view';
     const XML_PATH_DICTIONARY_STORES = 'coveoconnector/store_sync_tab/dictionary_stores';
     const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/store_sync_tab/sync_enabled_only';
+    const XML_PATH_USE_PRODUCT_VARIANTS = 'coveoconnector/general/use_product_variants';
     const ENTITY_ID = 'entity_id';
     const PRODUCT_SKU = 'product_sku';
     const RECORD_ID = 'record_id';
@@ -660,6 +661,21 @@ class Data extends AbstractHelper
     {
         return (bool)$this->scopeConfig->getValue(
             self::XML_PATH_SYNC_ENABLED_ONLY,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+    }
+
+    /**
+     * Check if product variants should be used
+     * When false, variants (child products) are treated as individual products
+     * When true, variants are grouped under their parent product
+     *
+     * @return bool
+     */
+    public function getUseProductVariants()
+    {
+        return (bool)$this->scopeConfig->getValue(
+            self::XML_PATH_USE_PRODUCT_VARIANTS,
             ScopeConfigInterface::SCOPE_TYPE_DEFAULT
         );
     }
