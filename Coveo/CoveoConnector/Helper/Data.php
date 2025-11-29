@@ -66,6 +66,7 @@ class Data extends AbstractHelper
     const XML_PATH_DICTIONARY_FIELDS = 'coveoconnector/field_configuration_tab/dictionary_fields';
     const XML_PATH_PRIMARY_STORE_VIEW = 'coveoconnector/store_sync_tab/primary_store_view';
     const XML_PATH_DICTIONARY_STORES = 'coveoconnector/store_sync_tab/dictionary_stores';
+    const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/store_sync_tab/sync_enabled_only';
     const ENTITY_ID = 'entity_id';
     const PRODUCT_SKU = 'product_sku';
     const RECORD_ID = 'record_id';
@@ -650,6 +651,19 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Check if only enabled products should be synced
+     *
+     * @return bool
+     */
+    public function getSyncEnabledOnly()
+    {
+        return (bool)$this->scopeConfig->getValue(
+            self::XML_PATH_SYNC_ENABLED_ONLY,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+    }
+
+    /**
      * Check if an attribute is configured as a dictionary field
      *
      * @param string $attributeCode
@@ -723,6 +737,15 @@ class Data extends AbstractHelper
             if ($storeId) {
                 $collection->addStoreFilter($storeId);
             }
+            
+            // Filter by enabled status if configured
+            if ($this->getSyncEnabledOnly()) {
+                $collection->addAttributeToFilter(
+                    'status',
+                    \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED
+                );
+            }
+            
             // Commerce Cloud uses staging tables with multiple rows per entity_id (different row_id values)
             // We filter for currently active versions where updated_in = 2147483647 (max 32-bit int)
             // This means the version is currently active with no scheduled expiration

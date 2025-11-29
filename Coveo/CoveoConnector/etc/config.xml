@@ -25,6 +25,7 @@
                 <dictionary_fields>price,special_price</dictionary_fields>
             </field_configuration_tab>
             <store_sync_tab>
+                <sync_enabled_only>1</sync_enabled_only>
                 <primary_store_view></primary_store_view>
                 <dictionary_stores></dictionary_stores>
             </store_sync_tab>
