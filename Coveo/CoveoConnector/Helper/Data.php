@@ -688,41 +688,50 @@ class Data extends AbstractHelper
         $dictionary = [];
         $dictionaryStoreIds = $this->getDictionaryStores();
         $primaryStoreId = $this->getPrimaryStoreId();
+        $defaultValue = null;
         
-        foreach ($dictionaryStoreIds as $storeId) {
+        // Ensure primary store is processed first so we have fallback value
+        $sortedStoreIds = array_unique(array_merge([$primaryStoreId], $dictionaryStoreIds));
+        
+        foreach ($sortedStoreIds as $storeId) {
             try {
                 $store = $this->storeManager->getStore($storeId);
-                // Use empty string "" for the primary/default store, store code for others
-                $dictKey = ($storeId == $primaryStoreId) ? '' : $store->getCode();
+                $storeCode = $store->getCode();
                 
-                // Load product in this store's context
-                $storeProduct = $this->productRepository->getById(
-                    $productId,
-                    false,  // editMode
-                    $storeId,
-                    false   // forceReload
-                );
+                $storeProduct = $this->productRepository->getById($productId, false, $storeId, false);
                 
                 // Only include if product is enabled in this store
-                if ($storeProduct->getStatus() == Status::STATUS_ENABLED) {
-                    $value = $storeProduct->getData($attributeCode);
-                    
-                    // Only add numeric values to dictionary (prices should be numeric)
-                    if ($value !== null && $value !== '' && is_numeric($value)) {
-                        // Format price to 2 decimal places
-                        $dictionary[$dictKey] = (float)number_format((float)$value, 2, '.', '');
-                    }
+                if ($storeProduct->getStatus() != Status::STATUS_ENABLED) {
+                    continue;
                 }
+                
+                $value = $storeProduct->getData($attributeCode);
+                $formattedValue = null;
+                
+                if ($value !== null && $value !== '' && is_numeric($value)) {
+                    $formattedValue = (float)number_format((float)$value, 2, '.', '');
+                }
+                
+                if ($storeId == $primaryStoreId) {
+                    // Primary store: capture fallback and add both "" and store code
+                    if ($formattedValue !== null) {
+                        $defaultValue = $formattedValue;
+                        $dictionary[''] = $formattedValue;
+                        $dictionary[$storeCode] = $formattedValue;
+                    }
+                } else {
+                    // Other stores: use explicit value or fallback to default
+                    $dictionary[$storeCode] = $formattedValue ?? $defaultValue;
+                }
+                
             } catch (\Exception $e) {
-                // Product doesn't exist in this store or other error - skip
                 $this->coveoLogger->debug(
                     "Dictionary field {$attributeCode}: Product {$productId} not available in store {$storeId}: " . $e->getMessage()
                 );
-                continue;
             }
         }
         
-        // Return null if no values found (Coveo handles missing fields gracefully)
+        // Return null if no values found
         return !empty($dictionary) ? $dictionary : null;
     }
 
