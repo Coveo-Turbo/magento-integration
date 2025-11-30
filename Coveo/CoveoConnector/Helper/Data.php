@@ -785,6 +785,121 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Build dictionary field value for product URLs across all configured stores
+     * Returns an object with store codes as keys and full product URLs as values
+     *
+     * @param int $productId
+     * @return array|null Dictionary object with full URLs or null if no values found
+     */
+    public function getUrlDictionaryFieldValue($productId)
+    {
+        $dictionary = [];
+        $dictionaryStoreIds = $this->getDictionaryStores();
+        $primaryStoreId = $this->getPrimaryStoreId();
+        $defaultUrl = null;
+        
+        // Ensure primary store is processed first so we have fallback value
+        $sortedStoreIds = array_unique(array_merge([$primaryStoreId], $dictionaryStoreIds));
+        
+        foreach ($sortedStoreIds as $storeId) {
+            try {
+                $store = $this->storeManager->getStore($storeId);
+                $storeCode = $store->getCode();
+                $websiteId = $store->getWebsiteId();
+                
+                $storeProduct = $this->productRepository->getById($productId, false, $storeId, false);
+                
+                // Only include if product is enabled in this store
+                if ($storeProduct->getStatus() != Status::STATUS_ENABLED) {
+                    continue;
+                }
+                
+                // Only include if product is assigned to this store's website
+                $productWebsiteIds = $storeProduct->getWebsiteIds();
+                if (!in_array($websiteId, $productWebsiteIds)) {
+                    continue;
+                }
+                
+                // Get the url_key for this store
+                $urlKey = $storeProduct->getData(self::URL_KEY);
+                $fullUrl = null;
+                
+                if ($urlKey) {
+                    // Build full URL: base_url + url_key + url_suffix
+                    $baseUrl = rtrim($store->getBaseUrl(\Magento\Framework\UrlInterface::URL_TYPE_WEB), '/');
+                    $urlSuffix = $this->scopeConfig->getValue(
+                        'catalog/seo/product_url_suffix',
+                        ScopeInterface::SCOPE_STORE,
+                        $storeId
+                    );
+                    $fullUrl = $baseUrl . '/' . $urlKey . ($urlSuffix ?: '');
+                }
+                
+                if ($storeId == $primaryStoreId) {
+                    $defaultUrl = $fullUrl;
+                    $dictionary[''] = $fullUrl;
+                    $dictionary[$storeCode] = $fullUrl;
+                } else {
+                    $dictionary[$storeCode] = $fullUrl ?? $defaultUrl;
+                }
+                
+            } catch (\Exception $e) {
+                $this->coveoLogger->debug(
+                    "URL Dictionary field: Product {$productId} not available in store {$storeId}: " . $e->getMessage()
+                );
+            }
+        }
+        
+        if (empty($dictionary)) {
+            return null;
+        }
+        
+        // Check if all values are null
+        $hasNonNullValue = false;
+        foreach ($dictionary as $value) {
+            if ($value !== null) {
+                $hasNonNullValue = true;
+                break;
+            }
+        }
+        
+        return $hasNonNullValue ? $dictionary : null;
+    }
+
+    /**
+     * Build SEO-friendly product URL using url_key
+     * Format: base_url + url_key + url_suffix (e.g., https://example.com/my-product.html)
+     *
+     * @param \Magento\Catalog\Model\Product $product
+     * @return string
+     */
+    public function buildProductSeoUrl($product)
+    {
+        $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
+        $urlKey = $product->getData(self::URL_KEY);
+        
+        if (!$urlKey) {
+            // Fallback to standard product URL if no url_key
+            return $this->getProductUrl($product);
+        }
+        
+        try {
+            $store = $this->storeManager->getStore($storeId);
+            $baseUrl = rtrim($store->getBaseUrl(\Magento\Framework\UrlInterface::URL_TYPE_WEB), '/');
+            $urlSuffix = $this->scopeConfig->getValue(
+                'catalog/seo/product_url_suffix',
+                ScopeInterface::SCOPE_STORE,
+                $storeId
+            );
+            
+            return $baseUrl . '/' . $urlKey . ($urlSuffix ?: '');
+        } catch (\Exception $e) {
+            $this->coveoLogger->debug("Failed to build SEO URL for product: " . $e->getMessage());
+            return $this->getProductUrl($product);
+        }
+    }
+
+    /**
      * Get Product collection
      *
      * @param int|null $storeId
@@ -1110,14 +1225,17 @@ class Data extends AbstractHelper
                     } elseif (self::CAT.$productAttribute == self::CAT.self::URL_KEY) {
                         // Check if url_key should be a dictionary field (multi-store values)
                         if ($this->isDictionaryField(self::URL_KEY)) {
-                            $dictionaryValue = $this->getDictionaryFieldValue($product->getEntityId(), self::URL_KEY);
+                            // Build full URLs per store (base_url + url_key + suffix)
+                            $dictionaryValue = $this->getUrlDictionaryFieldValue($product->getEntityId());
                             if ($dictionaryValue !== null) {
                                 $productDataArray[self::CAT.$productAttribute] = $dictionaryValue;
                             } else {
-                                $productDataArray[self::CAT.$productAttribute] = $product->getUrlKey();
+                                // Fallback to current store's SEO URL
+                                $productDataArray[self::CAT.$productAttribute] = $this->buildProductSeoUrl($product);
                             }
                         } else {
-                            $productDataArray[self::CAT.$productAttribute] = $productUrl;
+                            // Not a dictionary field - build SEO-friendly URL with slug
+                            $productDataArray[self::CAT.$productAttribute] = $this->buildProductSeoUrl($product);
                         }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::VISIBILITY) {
                         if (null !== $product->getAttributeText(self::VISIBILITY)) {
