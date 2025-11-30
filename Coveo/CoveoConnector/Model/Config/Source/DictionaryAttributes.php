@@ -19,7 +19,7 @@ use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
 /**
  * Class DictionaryAttributes
  * Provides attribute options suitable for Coveo dictionary fields
- * Dictionary fields are best for numeric attributes (prices) that vary by store
+ * Dictionary fields can be used for any attributes that vary by store
  * @package Coveo\CoveoConnector\Model\Config\Source
  */
 class DictionaryAttributes implements OptionSourceInterface
@@ -30,7 +30,7 @@ class DictionaryAttributes implements OptionSourceInterface
     protected $attributeFactory;
 
     /**
-     * Attributes commonly used as dictionary fields (store-scoped numeric values)
+     * Attributes commonly used as dictionary fields (store-scoped values)
      * @var array
      */
     protected $recommendedAttributes = [
@@ -82,25 +82,24 @@ class DictionaryAttributes implements OptionSourceInterface
                 $attribute = $existingAttributes[$attrCode];
                 $label = $attribute->getFrontendLabel() ?: ucwords(str_replace('_', ' ', $attrCode));
                 $attributeOptions[] = [
-                    'label' => $label . ' (' . $attrCode . ')',
-                    'value' => $attrCode
+                    'label' => $label . ' (cat_' . $attrCode . ')',
+                    'value' => 'cat_' . $attrCode
                 ];
             }
         }
         
         // Add separator
         $attributeOptions[] = [
-            'label' => '-- Other Numeric Attributes --',
+            'label' => '-- Other Store-Scoped Attributes --',
             'value' => ''
         ];
         
-        // Get all product attributes that are numeric/decimal type and store-scoped
+        // Get all product attributes that are store-scoped
         foreach ($existingAttributes as $attributeCode => $attribute) {
-            $backendType = $attribute->getBackendType();
             $isGlobal = $attribute->getIsGlobal();
             
-            // Only include decimal/int attributes that are store-scoped
-            if (!in_array($backendType, ['decimal', 'int']) || $isGlobal == 1) {
+            // Only include attributes that are store-scoped (not global)
+            if ($isGlobal == 1) {
                 continue;
             }
             
@@ -117,8 +116,8 @@ class DictionaryAttributes implements OptionSourceInterface
             $label = $attribute->getFrontendLabel() ?: ucwords(str_replace('_', ' ', $attributeCode));
             
             $attributeOptions[] = [
-                'label' => $label . ' (' . $attributeCode . ')',
-                'value' => $attributeCode
+                'label' => $label . ' (cat_' . $attributeCode . ')',
+                'value' => 'cat_' . $attributeCode
             ];
         }
         
