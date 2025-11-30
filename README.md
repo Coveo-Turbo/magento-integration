@@ -285,4 +285,12 @@ For technical support:
 - Fix issues related to Coveo jobs monitoring
 
 
+### Version 1.3.0
+- Added support and configuration options for dictionary fields
+- Improved product synchronization logic 
+- Enhanced UI/UX for the Product Sync Monitoring
+- Introduced a configuration option to disable refresh schedules
+- Improved error handling
+
+
 **Note**: This extension requires a valid Coveo Cloud Platform subscription and proper API credentials. Contact Coveo for platform access and API key generation.
