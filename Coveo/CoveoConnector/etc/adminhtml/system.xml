@@ -96,7 +96,8 @@
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\DictionaryAttributes</source_model>
                     <comment><![CDATA[Select attributes that should include values from ALL store views as a dictionary.<br/>
                     Example output: <code>{"default": "value1", "store_au": "value2"}</code><br/>
-                    Works with any store-scoped attribute. Requires dictionary-enabled fields in Coveo.]]></comment>
+                    Works with any store-scoped attribute. Requires dictionary-enabled fields in Coveo.<br/>
+                    <strong>Note:</strong> Fields must also be selected in "Fields to map" above to be synced.]]></comment>
                 </field>
             </group>
             <group id="store_sync_tab" translate="label" type="text" sortOrder="25" showInDefault="1"

@@ -72,7 +72,7 @@ class DictionaryAttributes implements OptionSourceInterface
         
         // Add recommended price attributes first (only if they exist)
         $attributeOptions[] = [
-            'label' => '-- Recommended Price Attributes --',
+            'label' => '-- Recommended Price Attributes (Website Scope) --',
             'value' => ''
         ];
         
@@ -88,17 +88,15 @@ class DictionaryAttributes implements OptionSourceInterface
             }
         }
         
-        // Add separator
-        $attributeOptions[] = [
-            'label' => '-- Other Store-Scoped Attributes --',
-            'value' => ''
-        ];
+        // Separate store-scoped and website-scoped attributes
+        $storeScoped = [];
+        $websiteScoped = [];
         
-        // Get all product attributes that are store-scoped
+        // Get all product attributes that are not global
         foreach ($existingAttributes as $attributeCode => $attribute) {
             $isGlobal = $attribute->getIsGlobal();
             
-            // Only include attributes that are store-scoped (not global)
+            // Only include attributes that are store-scoped or website-scoped (not global)
             if ($isGlobal == 1) {
                 continue;
             }
@@ -115,10 +113,34 @@ class DictionaryAttributes implements OptionSourceInterface
             
             $label = $attribute->getFrontendLabel() ?: ucwords(str_replace('_', ' ', $attributeCode));
             
-            $attributeOptions[] = [
+            $option = [
                 'label' => $label . ' (cat_' . $attributeCode . ')',
                 'value' => 'cat_' . $attributeCode
             ];
+            
+            if ($isGlobal == 0) {
+                $storeScoped[] = $option;
+            } else {
+                $websiteScoped[] = $option;
+            }
+        }
+        
+        // Add store-scoped attributes section
+        if (!empty($storeScoped)) {
+            $attributeOptions[] = [
+                'label' => '-- Store View Scoped (varies per store) --',
+                'value' => ''
+            ];
+            $attributeOptions = array_merge($attributeOptions, $storeScoped);
+        }
+        
+        // Add website-scoped attributes section
+        if (!empty($websiteScoped)) {
+            $attributeOptions[] = [
+                'label' => '-- Website Scoped (varies per website) --',
+                'value' => ''
+            ];
+            $attributeOptions = array_merge($attributeOptions, $websiteScoped);
         }
         
         return $attributeOptions;

@@ -681,13 +681,15 @@ class Data extends AbstractHelper
 
     /**
      * Check if an attribute is configured as a dictionary field
+     * Dictionary fields are stored with cat_ prefix in config
      *
-     * @param string $attributeCode
+     * @param string $attributeCode The Magento attribute code (without cat_ prefix)
      * @return bool
      */
     public function isDictionaryField($attributeCode)
     {
-        return in_array($attributeCode, $this->getDictionaryFields());
+        // Dictionary fields are stored with cat_ prefix, so we need to check for cat_attributecode
+        return in_array(self::CAT . $attributeCode, $this->getDictionaryFields());
     }
 
     /**
@@ -737,8 +739,15 @@ class Data extends AbstractHelper
                 $value = $storeProduct->getData($attributeCode);
                 $formattedValue = null;
                 
-                if ($value !== null && $value !== '' && is_numeric($value)) {
-                    $formattedValue = (float)number_format((float)$value, 2, '.', '');
+                // Handle different value types
+                if ($value !== null && $value !== '') {
+                    if (is_numeric($value)) {
+                        // Format numeric values with 2 decimal places
+                        $formattedValue = (float)number_format((float)$value, 2, '.', '');
+                    } else {
+                        // Keep string values as-is
+                        $formattedValue = $value;
+                    }
                 }
                 
                 if ($storeId == $primaryStoreId) {
@@ -815,13 +824,13 @@ class Data extends AbstractHelper
             // Get the first 200 entity IDs and filter by them (getSize() ignores LIMIT)
             // TESTING-------------------------------------------------------------------------
 
-            $testLimit = 100;
-            $idsSelect = clone $collection->getSelect();
-            $idsSelect->reset(\Zend_Db_Select::COLUMNS)->columns('e.entity_id')->limit($testLimit);
-            $productIds = $connection->fetchCol($idsSelect);
-            if (!empty($productIds)) {
-                $collection->addFieldToFilter('entity_id', ['in' => $productIds]);
-            }
+            // $testLimit = 100;
+            // $idsSelect = clone $collection->getSelect();
+            // $idsSelect->reset(\Zend_Db_Select::COLUMNS)->columns('e.entity_id')->limit($testLimit);
+            // $productIds = $connection->fetchCol($idsSelect);
+            // if (!empty($productIds)) {
+            //     $collection->addFieldToFilter('entity_id', ['in' => $productIds]);
+            // }
             
             // TESTING-------------------------------------------------------------------------
             
@@ -1099,7 +1108,17 @@ class Data extends AbstractHelper
                     } elseif (self::CAT.$productAttribute == self::CAT.self::SMALL_IMAGE) {
                         $productDataArray[self::CAT.self::SMALL_IMAGE] = $this->getProductImageUrl($product, self::PRODUCT_SMALL_IMAGE);
                     } elseif (self::CAT.$productAttribute == self::CAT.self::URL_KEY) {
-                        $productDataArray[self::CAT.$productAttribute] = $productUrl;
+                        // Check if url_key should be a dictionary field (multi-store values)
+                        if ($this->isDictionaryField(self::URL_KEY)) {
+                            $dictionaryValue = $this->getDictionaryFieldValue($product->getEntityId(), self::URL_KEY);
+                            if ($dictionaryValue !== null) {
+                                $productDataArray[self::CAT.$productAttribute] = $dictionaryValue;
+                            } else {
+                                $productDataArray[self::CAT.$productAttribute] = $product->getUrlKey();
+                            }
+                        } else {
+                            $productDataArray[self::CAT.$productAttribute] = $productUrl;
+                        }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::VISIBILITY) {
                         if (null !== $product->getAttributeText(self::VISIBILITY)) {
                             $productDataArray[self::CAT.$productAttribute] = $product->getAttributeText(self::VISIBILITY)->getText();
