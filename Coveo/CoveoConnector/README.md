@@ -341,6 +341,21 @@ For technical support:
 - Cache-based progress tracking (2-hour lifetime)
 - Admin UI stop button for user-initiated sync cancellation
 
+### Version 1.2.0
+- Improve batching process
+- Fix issue with CLI command for full sync 
+- Fix issues related to Coveo jobs monitoring
+
+### Version 1.3.0
+- Added support and configuration options for dictionary fields
+- Improved product synchronization logic 
+- Enhanced UI/UX for the Product Sync Monitoring
+- Introduced a configuration option to disable refresh schedules
+- Improved error handling
+
+
+
+
 
 ---
 

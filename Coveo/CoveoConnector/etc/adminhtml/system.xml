@@ -31,8 +31,8 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>To Enabled/Disable Module</comment>
                 </field>
-                <field id="api_key" translate="label" type="obscure" sortOrder="2" showInDefault="0" showInWebsite="0"
-                       showInStore="1">
+                <field id="api_key" translate="label" type="obscure" sortOrder="2" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
                     <label>API Key</label>
                     <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
                     <comment>Catalog source API Key</comment>
@@ -65,13 +65,19 @@
                     <label>Organization ID</label>
                     <comment>Coveo Organization ID</comment>
                 </field>
-                <field id="source_id" translate="label" type="text" sortOrder="9" showInDefault="0" showInWebsite="0"
-                       showInStore="1">
+                <field id="source_id" translate="label" type="text" sortOrder="9" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
                     <label>Source ID</label>
-                    <comment>This is the default Coveo Source ID</comment>
+                    <comment>Coveo Source ID for the catalog</comment>
+                </field>
+                <field id="use_product_variants" translate="label" type="select" sortOrder="10" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Use Product Variants</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When set to No, variants (child products) will be treated as individual products. When set to Yes, variants will be grouped under their parent product.</comment>
                 </field>
             </group>
-            <group id="field_configuration_tab" translate="label" type="text" sortOrder="10" showInDefault="1"
+            <group id="field_configuration_tab" translate="label" type="text" sortOrder="20" showInDefault="1"
                    showInWebsite="1" showInStore="1">
                 <label>Field Configuration</label>
                 <!--<field id="field_creation" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="1" showInStore="1">
@@ -84,8 +90,41 @@
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\ProductAttributes</source_model>
                     <comment>Selected attributes will be used to sync product data</comment>
                 </field>
+                <field id="dictionary_fields" translate="label" type="multiselect" sortOrder="3" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Dictionary Fields (Multi-Store)</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\DictionaryAttributes</source_model>
+                    <comment><![CDATA[Select attributes that should include values from ALL store views as a dictionary.<br/>
+                    Example output: <code>{"default": "value1", "store_au": "value2"}</code><br/>
+                    Works with any store-scoped attribute. Requires dictionary-enabled fields in Coveo.<br/>
+                    <strong>Note:</strong> Fields must also be selected in "Fields to map" above to be synced.]]></comment>
+                </field>
             </group>
-            <group id="data_index_tab" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1"
+            <group id="store_sync_tab" translate="label" type="text" sortOrder="25" showInDefault="1"
+                   showInWebsite="0" showInStore="0">
+                <label>Multi-Store Sync Settings</label>
+                <field id="sync_enabled_only" translate="label" type="select" sortOrder="0" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Sync Enabled Products Only</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When enabled, only products with status "Enabled" will be synced to Coveo. Disabled products will be excluded.</comment>
+                </field>
+                <field id="primary_store_view" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Primary Store View for Sync</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\StoreViews</source_model>
+                    <comment><![CDATA[Products will be synced from this store view only.<br/>
+                    Dictionary fields will pull values from all selected stores below.]]></comment>
+                </field>
+                <field id="dictionary_stores" translate="label" type="multiselect" sortOrder="2" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Store Views for Dictionary Values</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\StoreViews</source_model>
+                    <comment><![CDATA[Select which store views to include in dictionary field values.<br/>
+                    Leave empty to include all store views. Store code will be used as the dictionary key.]]></comment>
+                </field>
+            </group>
+            <group id="data_index_tab" translate="label" type="text" sortOrder="30" showInDefault="1" showInWebsite="1"
                    showInStore="1">
                 <label>Data Index</label>
                 <field id="enable_product_data_index" translate="label" type="select" sortOrder="1" showInDefault="1"
@@ -95,16 +134,16 @@
                 </field>
                 <field id="full_sync_store_level_batch" translate="label" type="text" sortOrder="2" showInDefault="1" showInWebsite="0"
                        showInStore="0">
-                    <label>Full Sync Store Level Batch</label>
+                    <label>Full Sync Batch Size</label>
                     <comment>Number of products to send in a batch</comment>
                 </field>
                 <field id="full_sync_store_level_frequency" translate="label" type="select" sortOrder="3" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Full Sync Store Level Frequency</label>
+                    <label>Full Sync Frequency</label>
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
                     <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
                 </field>
                 <field id="full_sync_store_level_time" translate="label comment" sortOrder="4" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Full Sync Store Level Start Time</label>
+                    <label>Full Sync Start Time</label>
                 </field>
                 <field id="full_sync_sharedcatalog_level_batch" translate="label" type="text" sortOrder="5" showInDefault="1" showInWebsite="0"
                        showInStore="0">
@@ -121,16 +160,16 @@
                 </field>
                 <field id="delta_sync_store_level_batch" translate="label" type="text" sortOrder="8" showInDefault="1" showInWebsite="0"
                        showInStore="0">
-                    <label>Delta Sync Store Level Batch</label>
+                    <label>Delta Sync Batch Size</label>
                     <comment>Number of products to send in a batch</comment>
                 </field>
                 <field id="delta_sync_store_level_frequency" translate="label" type="select" sortOrder="9" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Delta Sync Store Level Frequency</label>
+                    <label>Delta Sync Frequency</label>
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
                     <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
                 </field>
                 <field id="delta_sync_store_level_time" translate="label comment" sortOrder="10" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Delta Sync Store Level Start Time</label>
+                    <label>Delta Sync Start Time</label>
                 </field>
                 <field id="delta_sync_sharedcatalog_level_batch" translate="label" type="text" sortOrder="11" showInDefault="1" showInWebsite="0"
                        showInStore="0">

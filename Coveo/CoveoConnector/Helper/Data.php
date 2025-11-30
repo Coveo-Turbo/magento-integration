@@ -35,6 +35,8 @@ use Magento\GroupedProduct\Model\ResourceModel\Product\Link;
 use Magento\Framework\Pricing\Helper\Data as PriceHelper;
 use Magento\Framework\Mail\Template\TransportBuilder;
 use Magento\Framework\Translate\Inline\StateInterface;
+use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
@@ -61,6 +63,11 @@ class Data extends AbstractHelper
     const XML_PATH_EMAIL_SENDER_NAME = 'coveoconnector/debug_tab/sender_name';
     const XML_PATH_EMAIL_SENDER_EMAIL = 'coveoconnector/debug_tab/sender_email';
     const XML_PATH_EMAIL_RECEIVER_EMAIL = 'coveoconnector/debug_tab/receiver_email';
+    const XML_PATH_DICTIONARY_FIELDS = 'coveoconnector/field_configuration_tab/dictionary_fields';
+    const XML_PATH_PRIMARY_STORE_VIEW = 'coveoconnector/store_sync_tab/primary_store_view';
+    const XML_PATH_DICTIONARY_STORES = 'coveoconnector/store_sync_tab/dictionary_stores';
+    const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/store_sync_tab/sync_enabled_only';
+    const XML_PATH_USE_PRODUCT_VARIANTS = 'coveoconnector/general/use_product_variants';
     const ENTITY_ID = 'entity_id';
     const PRODUCT_SKU = 'product_sku';
     const RECORD_ID = 'record_id';
@@ -76,6 +83,7 @@ class Data extends AbstractHelper
     const EC_IMAGES = 'ec_images';
     const EC_THUMBNAILS = 'ec_thumbnails';
     const EC_PARENT_ID = 'ec_parent_id';
+    const EC_VARIANT_ID = 'ec_variant_id';
     const STORE_ID = 'store_id';
     const OBJECTTYPE = 'objecttype';
     const PRODUCT = 'Product';
@@ -254,6 +262,11 @@ class Data extends AbstractHelper
     protected $coveoLogger;
 
     /**
+     * @var ProductRepositoryInterface
+     */
+    protected $productRepository;
+
+    /**
      * @param Context $context
      * @param DateTime $dateTime
      * @param ScopeConfigInterface $scopeConfig
@@ -275,6 +288,7 @@ class Data extends AbstractHelper
      * @param TransportBuilder $transportBuilder
      * @param StateInterface $inlineTranslation
      * @param CoveoLogger $coveoLogger
+     * @param ProductRepositoryInterface $productRepository
      */
     public function __construct(
         Context $context,
@@ -297,7 +311,8 @@ class Data extends AbstractHelper
         PriceHelper $priceHelper,
         TransportBuilder $transportBuilder,
         StateInterface $inlineTranslation,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        ProductRepositoryInterface $productRepository
     )
     {
         parent::__construct($context);
@@ -321,6 +336,7 @@ class Data extends AbstractHelper
         $this->transportBuilder = $transportBuilder;
         $this->inlineTranslation = $inlineTranslation;
         $this->coveoLogger = $coveoLogger;
+        $this->productRepository = $productRepository;
     }
 
     /**
@@ -384,11 +400,9 @@ class Data extends AbstractHelper
      * @param int|null $storeId
      * @return string
      */
-    public function getSourceId($storeId = null){
+    public function getSourceId(){
         return $this->scopeConfig->getValue(
-            self::XML_PATH_SOURCE_ID,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
+            self::XML_PATH_SOURCE_ID
         );
     }
 
@@ -398,11 +412,9 @@ class Data extends AbstractHelper
      * @param int|null $storeId
      * @return string
      */
-    public function getApiKey($storeId = null){
+    public function getApiKey(){
         $apiKey = $this->scopeConfig->getValue(
-            self::XML_PATH_API_KEY,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
+            self::XML_PATH_API_KEY
         );
         return $this->encryptor->decrypt($apiKey);
     }
@@ -574,6 +586,320 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Get Primary Store View ID for sync
+     * This is the store from which products will be synced
+     *
+     * @return int|null
+     */
+    public function getPrimaryStoreId()
+    {
+        $storeId = $this->scopeConfig->getValue(
+            self::XML_PATH_PRIMARY_STORE_VIEW,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+        
+        // If not configured, return first non-admin store
+        if (empty($storeId)) {
+            foreach ($this->storeManager->getStores() as $store) {
+                return $store->getId();
+            }
+        }
+        
+        return $storeId ? (int)$storeId : null;
+    }
+
+    /**
+     * Get Dictionary Fields - attributes that should include values from all stores
+     *
+     * @return array
+     */
+    public function getDictionaryFields()
+    {
+        $fields = $this->scopeConfig->getValue(
+            self::XML_PATH_DICTIONARY_FIELDS,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+        
+        if (empty($fields)) {
+            return [];
+        }
+        
+        return array_map('trim', explode(',', $fields));
+    }
+
+    /**
+     * Get Store Views to include in dictionary field values
+     *
+     * @return array Array of store IDs, empty means all stores
+     */
+    public function getDictionaryStores()
+    {
+        $stores = $this->scopeConfig->getValue(
+            self::XML_PATH_DICTIONARY_STORES,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+        
+        if (empty($stores)) {
+            // Return all store IDs if not configured
+            $allStoreIds = [];
+            foreach ($this->storeManager->getStores() as $store) {
+                $allStoreIds[] = $store->getId();
+            }
+            return $allStoreIds;
+        }
+        
+        return array_filter(array_map('trim', explode(',', $stores)));
+    }
+
+    /**
+     * Check if only enabled products should be synced
+     *
+     * @return bool
+     */
+    public function getSyncEnabledOnly()
+    {
+        return (bool)$this->scopeConfig->getValue(
+            self::XML_PATH_SYNC_ENABLED_ONLY,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+    }
+
+    /**
+     * Check if product variants should be used
+     * When false, variants (child products) are treated as individual products
+     * When true, variants are grouped under their parent product
+     *
+     * @return bool
+     */
+    public function getUseProductVariants()
+    {
+        return (bool)$this->scopeConfig->getValue(
+            self::XML_PATH_USE_PRODUCT_VARIANTS,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+    }
+
+    /**
+     * Check if an attribute is configured as a dictionary field
+     * Dictionary fields are stored with cat_ prefix in config
+     *
+     * @param string $attributeCode The Magento attribute code (without cat_ prefix)
+     * @return bool
+     */
+    public function isDictionaryField($attributeCode)
+    {
+        // Dictionary fields are stored with cat_ prefix, so we need to check for cat_attributecode
+        return in_array(self::CAT . $attributeCode, $this->getDictionaryFields());
+    }
+
+    /**
+     * Build dictionary field value for a product attribute across all configured stores
+     * Returns an object with store codes as keys and attribute values as values
+     *
+     * @todo Consider adding product caching to reduce database queries when multiple
+     *       dictionary fields are configured. Current approach loads product per store
+     *       per attribute, which prioritizes correctness over performance.
+     *
+     * @param int $productId
+     * @param string $attributeCode
+     * @return array|null Dictionary object or null if no values found
+     */
+    public function getDictionaryFieldValue($productId, $attributeCode)
+    {
+        $dictionary = [];
+        $dictionaryStoreIds = $this->getDictionaryStores();
+        $primaryStoreId = $this->getPrimaryStoreId();
+        $defaultValue = null;
+        
+        // Ensure primary store is processed first so we have fallback value
+        $sortedStoreIds = array_unique(array_merge([$primaryStoreId], $dictionaryStoreIds));
+        
+        foreach ($sortedStoreIds as $storeId) {
+            try {
+                $store = $this->storeManager->getStore($storeId);
+                $storeCode = $store->getCode();
+                $websiteId = $store->getWebsiteId();
+                
+                $storeProduct = $this->productRepository->getById($productId, false, $storeId, false);
+                
+                // Only include if product is enabled in this store
+                if ($storeProduct->getStatus() != Status::STATUS_ENABLED) {
+                    continue;
+                }
+                
+                // Only include if product is assigned to this store's website
+                $productWebsiteIds = $storeProduct->getWebsiteIds();
+                if (!in_array($websiteId, $productWebsiteIds)) {
+                    $this->coveoLogger->debug(
+                        "Dictionary field {$attributeCode}: Product {$productId} not assigned to website {$websiteId} (store {$storeCode})"
+                    );
+                    continue;
+                }
+                
+                $value = $storeProduct->getData($attributeCode);
+                $formattedValue = null;
+                
+                // Handle different value types
+                if ($value !== null && $value !== '') {
+                    if (is_numeric($value)) {
+                        // Format numeric values with 2 decimal places
+                        $formattedValue = (float)number_format((float)$value, 2, '.', '');
+                    } else {
+                        // Keep string values as-is
+                        $formattedValue = $value;
+                    }
+                }
+                
+                if ($storeId == $primaryStoreId) {
+                    // Primary store: capture fallback and always add both "" and store code
+                    $defaultValue = $formattedValue;
+                    $dictionary[''] = $formattedValue;
+                    $dictionary[$storeCode] = $formattedValue;
+                } else {
+                    // Other stores: use explicit value or fallback to default
+                    $dictionary[$storeCode] = $formattedValue ?? $defaultValue;
+                }
+                
+            } catch (\Exception $e) {
+                $this->coveoLogger->debug(
+                    "Dictionary field {$attributeCode}: Product {$productId} not available in store {$storeId}: " . $e->getMessage()
+                );
+            }
+        }
+        
+        // Return null if no values found or all values are null
+        if (empty($dictionary)) {
+            return null;
+        }
+        
+        // Check if all values are null - if so, don't include the field
+        $hasNonNullValue = false;
+        foreach ($dictionary as $value) {
+            if ($value !== null) {
+                $hasNonNullValue = true;
+                break;
+            }
+        }
+        
+        return $hasNonNullValue ? $dictionary : null;
+    }
+
+    /**
+     * Build dictionary field value for product URLs across all configured stores
+     * Returns an object with store codes as keys and full product URLs as values
+     *
+     * @param int $productId
+     * @return array|null Dictionary object with full URLs or null if no values found
+     */
+    public function getUrlDictionaryFieldValue($productId)
+    {
+        $dictionary = [];
+        $dictionaryStoreIds = $this->getDictionaryStores();
+        $primaryStoreId = $this->getPrimaryStoreId();
+        $defaultUrl = null;
+        
+        // Ensure primary store is processed first so we have fallback value
+        $sortedStoreIds = array_unique(array_merge([$primaryStoreId], $dictionaryStoreIds));
+        
+        foreach ($sortedStoreIds as $storeId) {
+            try {
+                $store = $this->storeManager->getStore($storeId);
+                $storeCode = $store->getCode();
+                $websiteId = $store->getWebsiteId();
+                
+                $storeProduct = $this->productRepository->getById($productId, false, $storeId, false);
+                
+                // Only include if product is enabled in this store
+                if ($storeProduct->getStatus() != Status::STATUS_ENABLED) {
+                    continue;
+                }
+                
+                // Only include if product is assigned to this store's website
+                $productWebsiteIds = $storeProduct->getWebsiteIds();
+                if (!in_array($websiteId, $productWebsiteIds)) {
+                    continue;
+                }
+                
+                // Get the url_key for this store
+                $urlKey = $storeProduct->getData(self::URL_KEY);
+                $fullUrl = null;
+                
+                if ($urlKey) {
+                    // Build full URL: base_url + url_key + url_suffix
+                    $baseUrl = rtrim($store->getBaseUrl(\Magento\Framework\UrlInterface::URL_TYPE_WEB), '/');
+                    $urlSuffix = $this->scopeConfig->getValue(
+                        'catalog/seo/product_url_suffix',
+                        ScopeInterface::SCOPE_STORE,
+                        $storeId
+                    );
+                    $fullUrl = $baseUrl . '/' . $urlKey . ($urlSuffix ?: '');
+                }
+                
+                if ($storeId == $primaryStoreId) {
+                    $defaultUrl = $fullUrl;
+                    $dictionary[''] = $fullUrl;
+                    $dictionary[$storeCode] = $fullUrl;
+                } else {
+                    $dictionary[$storeCode] = $fullUrl ?? $defaultUrl;
+                }
+                
+            } catch (\Exception $e) {
+                $this->coveoLogger->debug(
+                    "URL Dictionary field: Product {$productId} not available in store {$storeId}: " . $e->getMessage()
+                );
+            }
+        }
+        
+        if (empty($dictionary)) {
+            return null;
+        }
+        
+        // Check if all values are null
+        $hasNonNullValue = false;
+        foreach ($dictionary as $value) {
+            if ($value !== null) {
+                $hasNonNullValue = true;
+                break;
+            }
+        }
+        
+        return $hasNonNullValue ? $dictionary : null;
+    }
+
+    /**
+     * Build SEO-friendly product URL using url_key
+     * Format: base_url + url_key + url_suffix (e.g., https://example.com/my-product.html)
+     *
+     * @param \Magento\Catalog\Model\Product $product
+     * @return string
+     */
+    public function buildProductSeoUrl($product)
+    {
+        $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
+        $urlKey = $product->getData(self::URL_KEY);
+        
+        if (!$urlKey) {
+            // Fallback to standard product URL if no url_key
+            return $this->getProductUrl($product);
+        }
+        
+        try {
+            $store = $this->storeManager->getStore($storeId);
+            $baseUrl = rtrim($store->getBaseUrl(\Magento\Framework\UrlInterface::URL_TYPE_WEB), '/');
+            $urlSuffix = $this->scopeConfig->getValue(
+                'catalog/seo/product_url_suffix',
+                ScopeInterface::SCOPE_STORE,
+                $storeId
+            );
+            
+            return $baseUrl . '/' . $urlKey . ($urlSuffix ?: '');
+        } catch (\Exception $e) {
+            $this->coveoLogger->debug("Failed to build SEO URL for product: " . $e->getMessage());
+            return $this->getProductUrl($product);
+        }
+    }
+
+    /**
      * Get Product collection
      *
      * @param int|null $storeId
@@ -587,6 +913,15 @@ class Data extends AbstractHelper
             if ($storeId) {
                 $collection->addStoreFilter($storeId);
             }
+            
+            // Filter by enabled status if configured
+            if ($this->getSyncEnabledOnly()) {
+                $collection->addAttributeToFilter(
+                    'status',
+                    \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED
+                );
+            }
+            
             // Commerce Cloud uses staging tables with multiple rows per entity_id (different row_id values)
             // We filter for currently active versions where updated_in = 2147483647 (max 32-bit int)
             // This means the version is currently active with no scheduled expiration
@@ -598,6 +933,22 @@ class Data extends AbstractHelper
             if ($connection->tableColumnExists($tableName, 'updated_in')) {
                 $collection->getSelect()->where('e.updated_in = ?', 2147483647);
             }
+            
+            // TESTING-------------------------------------------------------------------------
+            // Limit to first 200 products - REMOVE THIS FOR PRODUCTION
+            // Get the first 200 entity IDs and filter by them (getSize() ignores LIMIT)
+            // TESTING-------------------------------------------------------------------------
+
+            // $testLimit = 100;
+            // $idsSelect = clone $collection->getSelect();
+            // $idsSelect->reset(\Zend_Db_Select::COLUMNS)->columns('e.entity_id')->limit($testLimit);
+            // $productIds = $connection->fetchCol($idsSelect);
+            // if (!empty($productIds)) {
+            //     $collection->addFieldToFilter('entity_id', ['in' => $productIds]);
+            // }
+            
+            // TESTING-------------------------------------------------------------------------
+            
             return $collection;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
@@ -833,12 +1184,30 @@ class Data extends AbstractHelper
                     } elseif ($productAttribute == self::SHORT_DESCRIPTION) {
                         $productDataArray[self::EC_SHORTDESC] = $product->getShortDescription();
                     } elseif ($productAttribute == self::PRICE) {
-                        if ($product->getPrice()) {
-                            $productPrice = $this->priceHelper->currency(number_format($product->getPrice(),2),false,false);
-                        }else {
-                            $productPrice = 0;
+                        // Check if price should be a dictionary field (multi-store values)
+                        if ($this->isDictionaryField(self::PRICE)) {
+                            $dictionaryValue = $this->getDictionaryFieldValue($product->getEntityId(), self::PRICE);
+                            if ($dictionaryValue !== null) {
+                                // Use ec_price as dictionary field with "" key for default store
+                                $productDataArray[self::EC_PRICE] = $dictionaryValue;
+                            } else {
+                                // Fallback to single value if dictionary is empty
+                                if ($product->getPrice()) {
+                                    $productPrice = $this->priceHelper->currency(number_format($product->getPrice(),2),false,false);
+                                } else {
+                                    $productPrice = 0;
+                                }
+                                $productDataArray[self::EC_PRICE] = $productPrice;
+                            }
+                        } else {
+                            // Not a dictionary field - use single value
+                            if ($product->getPrice()) {
+                                $productPrice = $this->priceHelper->currency(number_format($product->getPrice(),2),false,false);
+                            } else {
+                                $productPrice = 0;
+                            }
+                            $productDataArray[self::EC_PRICE] = $productPrice;
                         }
-                        $productDataArray[self::EC_PRICE] = $productPrice;
                     } elseif ($productAttribute == self::CATEGORY_IDS) {
                         $productDataArray[self::EC_CATEGORY] = $cateoryLevel1.'; '.$cateoryLevel2.'; '.$cateoryLevel3;
                         $productDataArray[self::CAT_CATEGORY_LEVEL_1_NAME] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_1_NAME], JSON_UNESCAPED_SLASHES);
@@ -854,10 +1223,25 @@ class Data extends AbstractHelper
                     } elseif (self::CAT.$productAttribute == self::CAT.self::SMALL_IMAGE) {
                         $productDataArray[self::CAT.self::SMALL_IMAGE] = $this->getProductImageUrl($product, self::PRODUCT_SMALL_IMAGE);
                     } elseif (self::CAT.$productAttribute == self::CAT.self::URL_KEY) {
-                        $productDataArray[self::CAT.$productAttribute] = $productUrl;
+                        // Check if url_key should be a dictionary field (multi-store values)
+                        if ($this->isDictionaryField(self::URL_KEY)) {
+                            // Build full URLs per store (base_url + url_key + suffix)
+                            $dictionaryValue = $this->getUrlDictionaryFieldValue($product->getEntityId());
+                            if ($dictionaryValue !== null) {
+                                $productDataArray[self::CAT.$productAttribute] = $dictionaryValue;
+                            } else {
+                                // Fallback to current store's SEO URL
+                                $productDataArray[self::CAT.$productAttribute] = $this->buildProductSeoUrl($product);
+                            }
+                        } else {
+                            // Not a dictionary field - build SEO-friendly URL with slug
+                            $productDataArray[self::CAT.$productAttribute] = $this->buildProductSeoUrl($product);
+                        }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::VISIBILITY) {
                         if (null !== $product->getAttributeText(self::VISIBILITY)) {
-                            $productDataArray[self::CAT.$productAttribute] = $product->getAttributeText(self::VISIBILITY)->getText();
+                            // Replace comma with semicolon for Coveo multi-value field format
+                            $visibilityText = $product->getAttributeText(self::VISIBILITY)->getText();
+                            $productDataArray[self::CAT.$productAttribute] = str_replace(', ', '; ', $visibilityText);
                         }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::STATUS) {
                         $productDataArray[self::CAT.$productAttribute] = $product->getStatus();
@@ -872,15 +1256,32 @@ class Data extends AbstractHelper
                     } elseif (self::CAT.$productAttribute == self::CAT.self::META_DESCRIPTION) {
                         $productDataArray[self::CAT.$productAttribute] = $product->getMetaDescription();
                     } else {
-                        // Try to get the attribute value - use getData() for most attributes
-                        $attributeValue = $product->getData($productAttribute);
-                        
-                        // If getData() returns null, try getAttributeText() for select/multiselect attributes
-                        if ($attributeValue === null || $attributeValue === '') {
-                            $attributeValue = $product->getAttributeText($productAttribute);
+                        // Check if this attribute should be a dictionary field (multi-store values)
+                        if ($this->isDictionaryField($productAttribute)) {
+                            $dictionaryValue = $this->getDictionaryFieldValue($product->getEntityId(), $productAttribute);
+                            if ($dictionaryValue !== null) {
+                                // Use original field name (cat_attributecode) as dictionary field with "" key for default
+                                $productDataArray[self::CAT.$productAttribute] = $dictionaryValue;
+                            } else {
+                                // Fallback to single value if dictionary is empty
+                                $attributeValue = $product->getData($productAttribute);
+                                if ($attributeValue === null || $attributeValue === '') {
+                                    $attributeValue = $product->getAttributeText($productAttribute);
+                                }
+                                $productDataArray[self::CAT.$productAttribute] = $attributeValue;
+                            }
+                        } else {
+                            // Not a dictionary field - use single value
+                            // Try to get the attribute value - use getData() for most attributes
+                            $attributeValue = $product->getData($productAttribute);
+                            
+                            // If getData() returns null, try getAttributeText() for select/multiselect attributes
+                            if ($attributeValue === null || $attributeValue === '') {
+                                $attributeValue = $product->getAttributeText($productAttribute);
+                            }
+                            
+                            $productDataArray[self::CAT.$productAttribute] = $attributeValue;
                         }
-                        
-                        $productDataArray[self::CAT.$productAttribute] = $attributeValue;
                     }
                 }
             }

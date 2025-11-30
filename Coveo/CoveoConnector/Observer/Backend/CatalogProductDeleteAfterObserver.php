@@ -76,8 +76,8 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
                 if ($sku) {
                     foreach ($this->storeRepository->getList() as $store) {
                         if ($store->getId() == 0) continue;
-                        $apiKey = $this->dataHelper->getApiKey($store->getId());
-                        $sourceId = $this->dataHelper->getSourceId($store->getId());
+                        $apiKey = $this->dataHelper->getApiKey();
+                        $sourceId = $this->dataHelper->getSourceId();
                         $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
                         if (!empty($apiKey) && !empty($sourceId)) {
                             $this->productSync->setDisableProduct($tableName, $sku);

@@ -119,15 +119,30 @@ class ProductSync extends AbstractModel
             $debugMode = $this->dataHelper->getDebugMode();
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
-                foreach ($this->storeRepository->getList() as $store) {
-                    if ($store->getId() == 0) continue;
-                    $dataIndex = $this->dataHelper->getDataIndex($store->getId());
-                    if ($dataIndex) {
-                        $apiKey = $this->dataHelper->getApiKey($store->getId());
-                        $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
-                        $sourceId = $this->dataHelper->getSourceId($store->getId());
-                        $organizationId = $this->dataHelper->getOrganizationId($store->getId());
-                        $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
+                // Get the primary store ID from configuration
+                $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+                
+                if (empty($primaryStoreId)) {
+                    $this->coveoLogger->error("No primary store configured for Coveo sync. Please configure 'Primary Store View for Sync' in admin.");
+                    return false;
+                }
+                
+                try {
+                    $store = $this->storeRepository->getById($primaryStoreId);
+                } catch (\Exception $e) {
+                    $this->coveoLogger->error("Invalid primary store ID {$primaryStoreId}: " . $e->getMessage());
+                    return false;
+                }
+                
+                $this->coveoLogger->info("Using primary store '{$store->getCode()}' (ID: {$store->getId()}) for full sync with dictionary fields");
+                
+                $dataIndex = $this->dataHelper->getDataIndex($store->getId());
+                if ($dataIndex) {
+                    $apiKey = $this->dataHelper->getApiKey();
+                    $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
+                    $sourceId = $this->dataHelper->getSourceId();
+                    $organizationId = $this->dataHelper->getOrganizationId($store->getId());
+                    $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
                         
                         if (!empty($apiKey) && !empty($sourceId)) {
                             // IMPROVEMENT: Get batch size from configuration (default 500)
@@ -355,7 +370,6 @@ class ProductSync extends AbstractModel
                         $message = __('Please enable product data index from backend configuration.');
                         $this->coveoLogger->info($message);
                     }
-                }
             } else {
                 $message = __('Please enable module from backend configuration');
                 $this->coveoLogger->info($message);
@@ -423,6 +437,7 @@ class ProductSync extends AbstractModel
                                     $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key] = $parentProductArray[Data::PARENT_PRODUCT_ARRAY][$keyArray[0]];
                                     $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::OBJECTTYPE] = Data::VARIANT;
                                     $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_PARENT_ID] = $keyArray[1];
+                                    $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_VARIANT_ID] = $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_SKUS] . '_' . $keyArray[1];
                                 }
                             }
                         }
@@ -592,6 +607,9 @@ class ProductSync extends AbstractModel
     public function getMergeParentChildData($parentProductArray, $childProductArray, $tableName, $deltaSync = null, $sharedCatalogPrice = null)
     {
         try {
+            // Check if variants should be used - when false, treat all products as independent products
+            $useProductVariants = $this->dataHelper->getUseProductVariants();
+            
             if ($deltaSync) {
                 $parentChildArray = $parentProductArray;
 
@@ -620,9 +638,11 @@ class ProductSync extends AbstractModel
                         if (!empty($tableRecord)) {
                             $productDataDecodeArray = (array)json_decode($tableRecord[Data::JSON_STRING]);
                             $documentId = explode('?', $productDataDecodeArray[Data::DOCUMENTID]);
-                            $productDataDecodeArray[Data::DOCUMENTID] = $documentId[0] . '?' . Data::VARIANT . '=' . $productDataDecodeArray[Data::EC_SKUS] . '_' . $keyArray[1];
+                            $variantId = $productDataDecodeArray[Data::EC_SKUS] . '_' . $keyArray[1];
+                            $productDataDecodeArray[Data::DOCUMENTID] = $documentId[0] . '?' . Data::VARIANT . '=' . $variantId;
                             $productDataDecodeArray[Data::OBJECTTYPE] = Data::VARIANT;
                             $productDataDecodeArray[Data::EC_PARENT_ID] = $keyArray[1];
+                            $productDataDecodeArray[Data::EC_VARIANT_ID] = $variantId;
                             if ($sharedCatalogPrice) {
                                 $productDataDecodeArray[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                             }
@@ -660,9 +680,11 @@ class ProductSync extends AbstractModel
 
                         } else {
                             $childProductData = $this->dataHelper->getParentProducts($productData);
-                            $childProductData[Data::DOCUMENTID] = $childProductData[Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $childProductData[Data::EC_SKUS] . '_' . $keyArray[1];
+                            $variantId = $childProductData[Data::EC_SKUS] . '_' . $keyArray[1];
+                            $childProductData[Data::DOCUMENTID] = $childProductData[Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $variantId;
                             $childProductData[Data::OBJECTTYPE] = Data::VARIANT;
                             $childProductData[Data::EC_PARENT_ID] = $keyArray[1];
+                            $childProductData[Data::EC_VARIANT_ID] = $variantId;
                             $childProductData[Data::NEW_RECORD] = 1;
                             if ($sharedCatalogPrice) {
                                 $childProductData[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
@@ -683,9 +705,17 @@ class ProductSync extends AbstractModel
             }
             foreach ($parentChildArray as $key => $productData) {
                 if (count($productData) <= 2) continue;
+                
+                // If useProductVariants is false, force all products to be treated as Product (not Variant)
+                if (!$useProductVariants) {
+                    $productData[Data::OBJECTTYPE] = Data::PRODUCT;
+                }
+                
                 if ($productData[Data::OBJECTTYPE] == Data::VARIANT) {
                     $documentId = explode('?', $productData[Data::DOCUMENTID]);
-                    $productData[Data::DOCUMENTID] = $documentId[0] . '?' . Data::VARIANT . '=' . $productData[Data::EC_SKUS] . '_' . $productData[Data::EC_PARENT_ID];
+                    $variantId = $productData[Data::EC_SKUS] . '_' . $productData[Data::EC_PARENT_ID];
+                    $productData[Data::DOCUMENTID] = $documentId[0] . '?' . Data::VARIANT . '=' . $variantId;
+                    $productData[Data::EC_VARIANT_ID] = $variantId;
                 }
                 if ($sharedCatalogPrice) {
                     $productData[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
@@ -1202,8 +1232,8 @@ class ProductSync extends AbstractModel
         try {
             foreach ($this->storeRepository->getList() as $store) {
                 if ($store->getId() == 0) continue;
-                $apiKey = $this->dataHelper->getApiKey($store->getId());
-                $sourceId = $this->dataHelper->getSourceId($store->getId());
+                $apiKey = $this->dataHelper->getApiKey();
+                $sourceId = $this->dataHelper->getSourceId();
                 $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
                 $organizationId = $this->dataHelper->getOrganizationId($store->getId());
                 $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
@@ -1296,6 +1326,7 @@ class ProductSync extends AbstractModel
                             $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key] = $parentProductArray[Data::PARENT_PRODUCT_ARRAY][$keyArray[0]];
                             $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::OBJECTTYPE] = Data::VARIANT;
                             $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_PARENT_ID] = $keyArray[1];
+                            $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_VARIANT_ID] = $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_SKUS] . '_' . $keyArray[1];
                         }
                     }
                 }
@@ -1314,7 +1345,9 @@ class ProductSync extends AbstractModel
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                     $productDataArray[$sku . '_' . $parentId][Data::OBJECTTYPE] = Data::VARIANT;
                     $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID] = $parentId;
-                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $variantId = $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $variantId;
+                    $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
                 }
             }
             $productBundleIDS = $this->dataHelper->getBundleParentIds($productId);
@@ -1324,7 +1357,9 @@ class ProductSync extends AbstractModel
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                     $productDataArray[$sku . '_' . $parentId][Data::OBJECTTYPE] = Data::VARIANT;
                     $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID] = $parentId;
-                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $variantId = $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $variantId;
+                    $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
                 }
             }
             $productGroupIDS = $this->dataHelper->getGroupedParentIds($productId);
@@ -1334,7 +1369,9 @@ class ProductSync extends AbstractModel
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                     $productDataArray[$sku . '_' . $parentId][Data::OBJECTTYPE] = Data::VARIANT;
                     $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID] = $parentId;
-                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $variantId = $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
+                    $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] = $productDataArray[$sku . '_' . $parentId][Data::DOCUMENTID] . '?' . Data::VARIANT . '=' . $variantId;
+                    $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
                 }
             }
             if (!empty($unsetArray)) {
@@ -1440,8 +1477,8 @@ class ProductSync extends AbstractModel
                     if ($store->getId() == 0) continue;
                     $dataIndex = $this->dataHelper->getDataIndex($store->getId());
                     if ($dataIndex) {
-                        $apiKey = $this->dataHelper->getApiKey($store->getId());
-                        $sourceId = $this->dataHelper->getSourceId($store->getId());
+                        $apiKey = $this->dataHelper->getApiKey();
+                        $sourceId = $this->dataHelper->getSourceId();
                         $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
                         $organizationId = $this->dataHelper->getOrganizationId($store->getId());
                         $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
@@ -1705,8 +1742,8 @@ class ProductSync extends AbstractModel
                     if ($store->getId() == 0) continue;
                     $dataIndex = $this->dataHelper->getDataIndex($store->getId());
                     if ($dataIndex) {
-                        $apiKey = $this->dataHelper->getApiKey($store->getId());
-                        $sourceId = $this->dataHelper->getSourceId($store->getId());
+                        $apiKey = $this->dataHelper->getApiKey();
+                        $sourceId = $this->dataHelper->getSourceId();
                         $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
                         $organizationId = $this->dataHelper->getOrganizationId($store->getId());
                         $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();

@@ -1,11 +1,11 @@
 <?php
 /**
- * Coveo Connector Product Full Sync button on product grid page
+ * Coveo Connector Product Full Sync button
  *
  * @category: Magento
  * @package: Coveo/CoveoConnector
  * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
- * SSee COPYING.txt for license details.
+ * See COPYING.txt for license details.
  * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
  */
@@ -63,10 +63,10 @@ class FullSyncButton extends GenericButton implements ButtonProviderInterface
     {
         $data = [];
         $isEnabled = $this->dataHelper->isActive();
-        $message = __('Do you want Sync All Product Catalogs to Coveo ?');
+        $message = __('Do you want to sync products to Coveo?');
         if ($isEnabled) {
             $data = [
-                'label' => __('Sync All Product Catalogs to Coveo'),
+                'label' => __('Sync Products to Coveo'),
                 'on_click' => "confirmSetLocation('{$message}', '{$this->getFullSyncUrl()}')",
                 'class' => 'action-secondary',
                 'sort_order' => 40,

@@ -42,7 +42,7 @@ class Index extends Action
     {
         $resultPage = $this->resultPageFactory->create();
         $resultPage->setActiveMenu('Coveo_CoveoConnector::config');
-        $resultPage->getConfig()->getTitle()->prepend(__('Coveo Sync Monitor'));
+        $resultPage->getConfig()->getTitle()->prepend(__('Coveo Product Sync'));
         
         return $resultPage;
     }
