@@ -1239,7 +1239,9 @@ class Data extends AbstractHelper
                         }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::VISIBILITY) {
                         if (null !== $product->getAttributeText(self::VISIBILITY)) {
-                            $productDataArray[self::CAT.$productAttribute] = $product->getAttributeText(self::VISIBILITY)->getText();
+                            // Replace comma with semicolon for Coveo multi-value field format
+                            $visibilityText = $product->getAttributeText(self::VISIBILITY)->getText();
+                            $productDataArray[self::CAT.$productAttribute] = str_replace(', ', '; ', $visibilityText);
                         }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::STATUS) {
                         $productDataArray[self::CAT.$productAttribute] = $product->getStatus();
