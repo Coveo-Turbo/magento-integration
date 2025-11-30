@@ -1,11 +1,11 @@
 <?php
 /**
- * Coveo Connector Product Full Sync button on product grid page
+ * Coveo Connector Product Full Sync button
  *
  * @category: Magento
  * @package: Coveo/CoveoConnector
  * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
- * SSee COPYING.txt for license details.
+ * See COPYING.txt for license details.
  * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
  */

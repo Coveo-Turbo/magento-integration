@@ -14,7 +14,7 @@
              resource="Coveo_CoveoConnector::config" 
              parent="Coveo_CoveoConnector::coveo"/>
         <add id="Coveo_CoveoConnector::monitor" 
-             title="Sync Monitor" 
+             title="Product Sync" 
              module="Coveo_CoveoConnector" 
              sortOrder="20" 
              action="coveo/monitor/index" 
