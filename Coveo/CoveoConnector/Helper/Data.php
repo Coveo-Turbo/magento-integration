@@ -68,6 +68,10 @@ class Data extends AbstractHelper
     const XML_PATH_DICTIONARY_STORES = 'coveoconnector/store_sync_tab/dictionary_stores';
     const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/store_sync_tab/sync_enabled_only';
     const XML_PATH_USE_PRODUCT_VARIANTS = 'coveoconnector/general/use_product_variants';
+    const XML_PATH_CATEGORY_FILTER_ENABLED = 'coveoconnector/category_filter_tab/category_filter_enabled';
+    const XML_PATH_CATEGORY_FILTER_ACTION = 'coveoconnector/category_filter_tab/category_filter_action';
+    const XML_PATH_CATEGORY_FILTER_ATTRIBUTE = 'coveoconnector/category_filter_tab/category_filter_attribute';
+    const XML_PATH_CATEGORY_FILTER_CONDITION = 'coveoconnector/category_filter_tab/category_filter_condition';
     const ENTITY_ID = 'entity_id';
     const PRODUCT_SKU = 'product_sku';
     const RECORD_ID = 'record_id';
@@ -680,6 +684,103 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Check if category filtering is enabled
+     *
+     * @return bool
+     */
+    public function isCategoryFilterEnabled()
+    {
+        return (bool)$this->scopeConfig->getValue(
+            self::XML_PATH_CATEGORY_FILTER_ENABLED,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+    }
+
+    /**
+     * Get the category attribute to filter by
+     *
+     * @return string|null
+     */
+    public function getCategoryFilterAttribute()
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_CATEGORY_FILTER_ATTRIBUTE,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+    }
+
+    /**
+     * Get the category filter action (include or exclude)
+     *
+     * @return string|null Returns 'include' or 'exclude'
+     */
+    public function getCategoryFilterAction()
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_CATEGORY_FILTER_ACTION,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+    }
+
+    /**
+     * Get the category filter condition value
+     * Returns: '1' or '0' representing the attribute value to match
+     *
+     * @return string|null
+     */
+    public function getCategoryFilterCondition()
+    {
+        return $this->scopeConfig->getValue(
+            self::XML_PATH_CATEGORY_FILTER_CONDITION,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+    }
+
+    /**
+     * Check if a category should be included based on the configured filter rules
+     *
+     * @param \Magento\Catalog\Model\Category $category
+     * @return bool True if category should be included, false if it should be excluded
+     */
+    public function shouldIncludeCategory($category)
+    {
+        // If filtering is disabled, include all categories (that pass is_active check elsewhere)
+        if (!$this->isCategoryFilterEnabled()) {
+            return true;
+        }
+
+        $filterAction = $this->getCategoryFilterAction();
+        $filterAttribute = $this->getCategoryFilterAttribute();
+        $filterCondition = $this->getCategoryFilterCondition();
+
+        // If not fully configured, include all
+        if (empty($filterAction) || empty($filterAttribute) || $filterCondition === null || $filterCondition === '') {
+            return true;
+        }
+
+        // Get the attribute value from the category
+        $attributeValue = $category->getData($filterAttribute);
+        
+        // Normalize to boolean-like comparison (handle null, '', 0, 1, '0', '1')
+        $isValueTrue = ($attributeValue == 1 || $attributeValue === '1' || $attributeValue === true);
+        $isTargetTrue = ($filterCondition === '1');
+        
+        // Check if the category's attribute value matches the target condition
+        $matchesCondition = ($isValueTrue === $isTargetTrue);
+
+        // Apply the action
+        if ($filterAction === 'include') {
+            // Include only if value matches target
+            return $matchesCondition;
+        } elseif ($filterAction === 'exclude') {
+            // Exclude if value matches target (so include if it doesn't match)
+            return !$matchesCondition;
+        }
+
+        return true; // Default to include
+    }
+
+    /**
      * Check if an attribute is configured as a dictionary field
      * Dictionary fields are stored with cat_ prefix in config
      *
@@ -939,7 +1040,7 @@ class Data extends AbstractHelper
             // Get the first 200 entity IDs and filter by them (getSize() ignores LIMIT)
             // TESTING-------------------------------------------------------------------------
 
-            // $testLimit = 100;
+            // $testLimit = 1000;
             // $idsSelect = clone $collection->getSelect();
             // $idsSelect->reset(\Zend_Db_Select::COLUMNS)->columns('e.entity_id')->limit($testLimit);
             // $productIds = $connection->fetchCol($idsSelect);
@@ -1024,6 +1125,10 @@ class Data extends AbstractHelper
                 $collection->addAttributeToSelect('*');
                 $collection->addUrlRewriteToResult();
                 $collection->addIsActiveFilter();
+                
+                // Apply configurable category filter if enabled
+                // Note: Additional filtering via shouldIncludeCategory() is applied per-category below
+                // for more complex conditions that can't be done at collection level
                 $categories = $collection->addAttributeToFilter(self::ENTITY_ID, $categoryIds);
                 $categoryArray = array();
                 $categoryUrlArray = array();
@@ -1032,15 +1137,25 @@ class Data extends AbstractHelper
                     $initialEnvironment = $this->appEmulation->startEnvironmentEmulation($storeId, \Magento\Framework\App\Area::AREA_FRONTEND, true);
                     foreach ($categories as $category) {
                         if ($category->getEntityId() == 0 || $category->getEntityId() == 1 || $category->getEntityId() == 2) continue;
+                        
+                        // Apply configurable category filter
+                        if (!$this->shouldIncludeCategory($category)) {
+                            continue;
+                        }
+                        
                         $parentCategories = $category->getParentIds();
                         $urlCreator = $this->urlFactory->create();
                         $url = $urlCreator->getDirectUrl($category->getRequestPath());
                         $categoryName = '';
                         $categoryUrl = '';
                         if (count($parentCategories) > 0) {
-                            foreach ($parentCategories as $categories) {
-                                if ($categories == 0 || $categories == 1 || $categories == 2) continue;
-                                $categoryData = $this->categoryRepository->get($categories);
+                            foreach ($parentCategories as $parentCatId) {
+                                if ($parentCatId == 0 || $parentCatId == 1 || $parentCatId == 2) continue;
+                                $categoryData = $this->categoryRepository->get($parentCatId, $storeId);
+                                // Skip parent categories that are not active or don't pass the filter
+                                if (!$categoryData->getIsActive() || !$this->shouldIncludeCategory($categoryData)) {
+                                    continue;
+                                }
                                 if ($categoryName) {
                                     $categoryName = $categoryName . '|' . $categoryData->getName();
                                     $categoryUrl = $categoryUrl . '|' .  $categoryData->getUrl();

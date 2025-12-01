@@ -32,6 +32,12 @@
                 <primary_store_view></primary_store_view>
                 <dictionary_stores></dictionary_stores>
             </store_sync_tab>
+            <category_filter_tab>
+                <category_filter_enabled>0</category_filter_enabled>
+                <category_filter_action>exclude</category_filter_action>
+                <category_filter_attribute>am_exclude_from_filter</category_filter_attribute>
+                <category_filter_condition>1</category_filter_condition>
+            </category_filter_tab>
         </coveoconnector>
     </default>
 </config>
