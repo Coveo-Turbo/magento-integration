@@ -739,6 +739,12 @@ class Data extends AbstractHelper
     /**
      * Check if a category should be included based on the configured filter rules
      *
+     * Note: This method assumes the category has the filter attribute loaded.
+     * Categories from collections with addAttributeToSelect('*') will have all attributes.
+     * Categories loaded via CategoryRepository::get() also load all attributes for the store context.
+     * If the filter attribute is not loaded (returns null), the category will be treated as
+     * not matching the condition (attribute value = false/0).
+     *
      * @param \Magento\Catalog\Model\Category $category
      * @return bool True if category should be included, false if it should be excluded
      */
@@ -754,14 +760,17 @@ class Data extends AbstractHelper
         $filterCondition = $this->getCategoryFilterCondition();
 
         // If not fully configured, include all
-        if (empty($filterAction) || empty($filterAttribute) || $filterCondition === null || $filterCondition === '') {
+        // Note: $filterCondition can be '0' (No) or '1' (Yes), both are valid values
+        if (empty($filterAction) || empty($filterAttribute) || $filterCondition === null) {
             return true;
         }
 
         // Get the attribute value from the category
+        // Note: If attribute is not loaded, getData() returns null which is treated as false/0
         $attributeValue = $category->getData($filterAttribute);
         
         // Normalize to boolean-like comparison (handle null, '', 0, 1, '0', '1')
+        // null or empty string is treated as false (attribute not set or not loaded)
         $isValueTrue = ($attributeValue == 1 || $attributeValue === '1' || $attributeValue === true);
         $isTargetTrue = ($filterCondition === '1');
         
@@ -1135,6 +1144,36 @@ class Data extends AbstractHelper
                 if ($categories->count() > 0) {
                     $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
                     $initialEnvironment = $this->appEmulation->startEnvironmentEmulation($storeId, \Magento\Framework\App\Area::AREA_FRONTEND, true);
+                    
+                    // Batch load all parent categories to avoid N+1 query performance issues
+                    // First, collect all unique parent category IDs
+                    $allParentIds = [];
+                    foreach ($categories as $category) {
+                        $parentIds = $category->getParentIds();
+                        if (!empty($parentIds)) {
+                            foreach ($parentIds as $parentId) {
+                                // Skip root categories
+                                if ($parentId > 2) {
+                                    $allParentIds[$parentId] = $parentId;
+                                }
+                            }
+                        }
+                    }
+                    
+                    // Load all parent categories in a single query
+                    $parentCategoriesMap = [];
+                    if (!empty($allParentIds)) {
+                        $parentCollection = $this->categoryCollectionFactory->create();
+                        $parentCollection->addAttributeToSelect('*');
+                        $parentCollection->addUrlRewriteToResult();
+                        $parentCollection->setStoreId($storeId);
+                        $parentCollection->addAttributeToFilter(self::ENTITY_ID, ['in' => array_values($allParentIds)]);
+                        
+                        foreach ($parentCollection as $parentCat) {
+                            $parentCategoriesMap[$parentCat->getId()] = $parentCat;
+                        }
+                    }
+                    
                     foreach ($categories as $category) {
                         if ($category->getEntityId() == 0 || $category->getEntityId() == 1 || $category->getEntityId() == 2) continue;
                         
@@ -1151,7 +1190,14 @@ class Data extends AbstractHelper
                         if (count($parentCategories) > 0) {
                             foreach ($parentCategories as $parentCatId) {
                                 if ($parentCatId == 0 || $parentCatId == 1 || $parentCatId == 2) continue;
-                                $categoryData = $this->categoryRepository->get($parentCatId, $storeId);
+                                
+                                // Use pre-loaded parent category from batch query
+                                if (!isset($parentCategoriesMap[$parentCatId])) {
+                                    // Parent category not found in batch load (may not exist)
+                                    continue;
+                                }
+                                $categoryData = $parentCategoriesMap[$parentCatId];
+                                
                                 // Skip parent categories that are not active or don't pass the filter
                                 if (!$categoryData->getIsActive() || !$this->shouldIncludeCategory($categoryData)) {
                                     continue;
