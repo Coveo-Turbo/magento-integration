@@ -760,8 +760,10 @@ class Data extends AbstractHelper
         $filterCondition = $this->getCategoryFilterCondition();
 
         // If not fully configured, include all
-        // Note: $filterCondition can be '0' (No) or '1' (Yes), both are valid values
-        if (empty($filterAction) || empty($filterAttribute) || $filterCondition === null) {
+        // Note: Using explicit null/empty string checks instead of empty() to avoid treating '0' as empty
+        if ($filterAction === null || $filterAction === '' || 
+            $filterAttribute === null || $filterAttribute === '' || 
+            $filterCondition === null) {
             return true;
         }
 
@@ -769,9 +771,9 @@ class Data extends AbstractHelper
         // Note: If attribute is not loaded, getData() returns null which is treated as false/0
         $attributeValue = $category->getData($filterAttribute);
         
-        // Normalize to boolean-like comparison (handle null, '', 0, 1, '0', '1')
-        // null or empty string is treated as false (attribute not set or not loaded)
-        $isValueTrue = ($attributeValue == 1 || $attributeValue === '1' || $attributeValue === true);
+        // Normalize to boolean-like comparison using strict type checking
+        // Accepts: 1, '1', true as truthy values; all others (null, '', 0, '0', false) as falsy
+        $isValueTrue = in_array($attributeValue, [1, '1', true], true);
         $isTargetTrue = ($filterCondition === '1');
         
         // Check if the category's attribute value matches the target condition

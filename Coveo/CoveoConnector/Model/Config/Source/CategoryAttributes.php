@@ -15,6 +15,7 @@ namespace Coveo\CoveoConnector\Model\Config\Source;
 
 use Magento\Framework\Data\OptionSourceInterface;
 use Magento\Eav\Model\Config as EavConfig;
+use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
  * Class CategoryAttributes
@@ -27,6 +28,11 @@ class CategoryAttributes implements OptionSourceInterface
      * @var EavConfig
      */
     protected $eavConfig;
+
+    /**
+     * @var CoveoLogger
+     */
+    protected $coveoLogger;
 
     /**
      * Commonly used category attributes for filtering - shown first
@@ -43,11 +49,14 @@ class CategoryAttributes implements OptionSourceInterface
      * Constructor
      *
      * @param EavConfig $eavConfig
+     * @param CoveoLogger $coveoLogger
      */
     public function __construct(
-        EavConfig $eavConfig
+        EavConfig $eavConfig,
+        CoveoLogger $coveoLogger
     ) {
         $this->eavConfig = $eavConfig;
+        $this->coveoLogger = $coveoLogger;
     }
 
     /**
@@ -76,8 +85,11 @@ class CategoryAttributes implements OptionSourceInterface
                         'label' => __($label)
                     ];
                 }
-            } catch (\Exception $e) {
-                // Attribute doesn't exist, skip it
+            } catch (\Magento\Framework\Exception\LocalizedException $e) {
+                // Attribute doesn't exist or can't be loaded, log and skip
+                $this->coveoLogger->debug(
+                    'Category attribute "' . $code . '" not available: ' . $e->getMessage()
+                );
                 continue;
             }
         }
@@ -112,7 +124,10 @@ class CategoryAttributes implements OptionSourceInterface
                 }
             }
         } catch (\Exception $e) {
-            // If we can't load attributes, just return recommended ones
+            // Log the exception so administrators can diagnose why attributes aren't loading
+            $this->coveoLogger->error(
+                'Failed to load category attributes for filter configuration: ' . $e->getMessage()
+            );
         }
 
         return $options;
