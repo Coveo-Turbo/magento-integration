@@ -76,6 +76,12 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>When set to No, variants (child products) will be treated as individual products. When set to Yes, variants will be grouped under their parent product.</comment>
                 </field>
+                <field id="sync_enabled_only" translate="label" type="select" sortOrder="11" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Sync Enabled Products Only</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When enabled, only products with status "Enabled" will be synced to Coveo. Disabled products will be excluded.</comment>
+                </field>
             </group>
             <group id="field_configuration_tab" translate="label" type="text" sortOrder="20" showInDefault="1"
                    showInWebsite="1" showInStore="1">
@@ -103,12 +109,6 @@
             <group id="store_sync_tab" translate="label" type="text" sortOrder="25" showInDefault="1"
                    showInWebsite="0" showInStore="0">
                 <label>Multi-Store Sync Settings</label>
-                <field id="sync_enabled_only" translate="label" type="select" sortOrder="0" showInDefault="1"
-                       showInWebsite="0" showInStore="0">
-                    <label>Sync Enabled Products Only</label>
-                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>When enabled, only products with status "Enabled" will be synced to Coveo. Disabled products will be excluded.</comment>
-                </field>
                 <field id="primary_store_view" translate="label" type="select" sortOrder="1" showInDefault="1"
                        showInWebsite="0" showInStore="0">
                     <label>Primary Store View for Sync</label>
