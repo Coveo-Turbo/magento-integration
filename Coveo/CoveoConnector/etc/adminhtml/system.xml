@@ -295,6 +295,12 @@
                     <label>Receiver Email</label>
                     <comment>Receiver Email Address, For Multiple receiver add email address with comma(,).</comment>
                 </field>
+                <field id="test_product_limit" translate="label" type="text" sortOrder="14" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Test Product Limit</label>
+                    <comment><![CDATA[<strong>FOR TESTING ONLY:</strong> Limit the number of products synced. Leave empty or 0 to sync all products. Set to a number (e.g., 100) to limit products for testing purposes.]]></comment>
+                    <validate>validate-digits</validate>
+                </field>
             </group>
         </section>
     </system>

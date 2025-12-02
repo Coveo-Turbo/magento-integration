@@ -85,7 +85,7 @@ class CategoryAttributes implements OptionSourceInterface
                         'label' => __($label)
                     ];
                 }
-            } catch (\Magento\Framework\Exception\LocalizedException $e) {
+            } catch (\Exception $e) {
                 // Attribute doesn't exist or can't be loaded, log and skip
                 $this->coveoLogger->debug(
                     'Category attribute "' . $code . '" not available: ' . $e->getMessage()
