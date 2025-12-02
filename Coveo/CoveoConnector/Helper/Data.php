@@ -66,7 +66,7 @@ class Data extends AbstractHelper
     const XML_PATH_DICTIONARY_FIELDS = 'coveoconnector/field_configuration_tab/dictionary_fields';
     const XML_PATH_PRIMARY_STORE_VIEW = 'coveoconnector/store_sync_tab/primary_store_view';
     const XML_PATH_DICTIONARY_STORES = 'coveoconnector/store_sync_tab/dictionary_stores';
-    const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/store_sync_tab/sync_enabled_only';
+    const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/general/sync_enabled_only';
     const XML_PATH_USE_PRODUCT_VARIANTS = 'coveoconnector/general/use_product_variants';
     const XML_PATH_CATEGORY_FILTER_ENABLED = 'coveoconnector/category_filter_tab/category_filter_enabled';
     const XML_PATH_CATEGORY_FILTER_ACTION = 'coveoconnector/category_filter_tab/category_filter_action';
@@ -146,7 +146,12 @@ class Data extends AbstractHelper
     const CAT_CATEGORY_LEVEL_1_URL = 'cat_category_level_1_url';
     const CAT_CATEGORY_LEVEL_2_URL = 'cat_category_level_2_url';
     const CAT_CATEGORY_LEVEL_3_URL = 'cat_category_level_3_url';
-    const MAX_CATEGORY_DEPTH = 10; // Maximum category nesting depth to prevent infinite loops
+    /**
+     * Maximum category nesting depth to prevent infinite loops.
+     * 10 levels is generous for most Magento catalogs (typically 3-5 levels).
+     * This constant is used for pre-allocating arrays and limiting recursion.
+     */
+    const MAX_CATEGORY_DEPTH = 10;
     const OPERATOR = 'operator';
     const FIELD = 'field';
     const VALUE = 'value';
@@ -1148,15 +1153,8 @@ class Data extends AbstractHelper
                 $categoryLevelUrls[$i] = [];
             }
             
-            // Initialize result array with backward-compatible keys for levels 1-3
-            // Plus dynamic keys for deeper levels
+            // Initialize result array - populated dynamically below
             $categoryLevel = [];
-            $categoryLevel[self::CAT_CATEGORY_LEVEL_1_NAME] = array();
-            $categoryLevel[self::CAT_CATEGORY_LEVEL_2_NAME] = array();
-            $categoryLevel[self::CAT_CATEGORY_LEVEL_3_NAME] = array();
-            $categoryLevel[self::CAT_CATEGORY_LEVEL_1_URL] = array();
-            $categoryLevel[self::CAT_CATEGORY_LEVEL_2_URL] = array();
-            $categoryLevel[self::CAT_CATEGORY_LEVEL_3_URL] = array();
             if (count($categoryIds) > 0) {
                 $collection = $this->categoryCollectionFactory->create();
                 $collection->addAttributeToSelect('*');
@@ -1235,9 +1233,9 @@ class Data extends AbstractHelper
                                 }
                                 $categoryData = $parentCategoriesMap[$parentCatId];
                                 
-                                // If any ancestor is not active or excluded by filter, skip this entire category
+                                // If any ancestor is excluded by filter, skip this entire category
                                 // This prevents incomplete category paths (e.g., "Grandparent|Child" when Parent is excluded)
-                                if (!$categoryData->getIsActive() || !$this->shouldIncludeCategory($categoryData)) {
+                                if (!$this->shouldIncludeCategory($categoryData)) {
                                     $skipCategory = true;
                                     break;
                                 }
@@ -1376,7 +1374,7 @@ class Data extends AbstractHelper
     {
         try {
             $productUrl = $this->getProductUrl($product);
-            $cateoryLevelArray = $this->getCategoryName($product);
+            $categoryLevelArray = $this->getCategoryName($product);
             
             // Build category level strings for all available levels (dynamic)
             // Collect all category level strings for ec_category field
@@ -1385,17 +1383,16 @@ class Data extends AbstractHelper
                 $key = ($level <= 3) 
                     ? constant('self::CAT_CATEGORY_LEVEL_' . $level . '_NAME')
                     : 'cat_category_level_' . $level . '_name';
-                if (isset($cateoryLevelArray[$key]) && !empty($cateoryLevelArray[$key])) {
-                    $allCategoryLevels[$level] = implode(";", $cateoryLevelArray[$key]);
-                } else {
-                    break; // Stop at first empty level
+                if (isset($categoryLevelArray[$key]) && !empty($categoryLevelArray[$key])) {
+                    $allCategoryLevels[$level] = implode(";", $categoryLevelArray[$key]);
                 }
+                // Note: using implicit continue to handle potential gaps in category levels
             }
             
             // Backward compatibility: ensure level 1-3 variables exist
-            $cateoryLevel1 = $allCategoryLevels[1] ?? '';
-            $cateoryLevel2 = $allCategoryLevels[2] ?? '';
-            $cateoryLevel3 = $allCategoryLevels[3] ?? '';
+            $categoryLevel1 = $allCategoryLevels[1] ?? '';
+            $categoryLevel2 = $allCategoryLevels[2] ?? '';
+            $categoryLevel3 = $allCategoryLevels[3] ?? '';
             $productDataArray[self::DOCUMENTID] = $productUrl;
             $productDataArray[self::PARMANENTID] = $product->getEntityId();
             $productDataArray[self::EC_PARENT_ID] = $product->getEntityId();
@@ -1446,23 +1443,22 @@ class Data extends AbstractHelper
                         
                         // Output category level name/url fields for all available levels
                         // Levels 1-3 use constant keys for backward compatibility
-                        $productDataArray[self::CAT_CATEGORY_LEVEL_1_NAME] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_1_NAME] ?? [], JSON_UNESCAPED_SLASHES);
-                        $productDataArray[self::CAT_CATEGORY_LEVEL_2_NAME] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_2_NAME] ?? [], JSON_UNESCAPED_SLASHES);
-                        $productDataArray[self::CAT_CATEGORY_LEVEL_3_NAME] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_3_NAME] ?? [], JSON_UNESCAPED_SLASHES);
-                        $productDataArray[self::CAT_CATEGORY_LEVEL_1_URL] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_1_URL] ?? [], JSON_UNESCAPED_SLASHES);
-                        $productDataArray[self::CAT_CATEGORY_LEVEL_2_URL] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_2_URL] ?? [], JSON_UNESCAPED_SLASHES);
-                        $productDataArray[self::CAT_CATEGORY_LEVEL_3_URL] = json_encode($cateoryLevelArray[self::CAT_CATEGORY_LEVEL_3_URL] ?? [], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_1_NAME] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_1_NAME] ?? [], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_2_NAME] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_2_NAME] ?? [], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_3_NAME] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_3_NAME] ?? [], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_1_URL] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_1_URL] ?? [], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_2_URL] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_2_URL] ?? [], JSON_UNESCAPED_SLASHES);
+                        $productDataArray[self::CAT_CATEGORY_LEVEL_3_URL] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_3_URL] ?? [], JSON_UNESCAPED_SLASHES);
                         
                         // Output dynamic fields for levels 4 and beyond
                         for ($level = 4; $level <= self::MAX_CATEGORY_DEPTH; $level++) {
                             $nameKey = 'cat_category_level_' . $level . '_name';
                             $urlKey = 'cat_category_level_' . $level . '_url';
-                            if (isset($cateoryLevelArray[$nameKey]) && !empty($cateoryLevelArray[$nameKey])) {
-                                $productDataArray[$nameKey] = json_encode($cateoryLevelArray[$nameKey], JSON_UNESCAPED_SLASHES);
-                                $productDataArray[$urlKey] = json_encode($cateoryLevelArray[$urlKey] ?? [], JSON_UNESCAPED_SLASHES);
-                            } else {
-                                break; // Stop at first empty level
+                            if (isset($categoryLevelArray[$nameKey]) && !empty($categoryLevelArray[$nameKey])) {
+                                $productDataArray[$nameKey] = json_encode($categoryLevelArray[$nameKey], JSON_UNESCAPED_SLASHES);
+                                $productDataArray[$urlKey] = json_encode($categoryLevelArray[$urlKey] ?? [], JSON_UNESCAPED_SLASHES);
                             }
+                            // Note: using implicit continue to handle potential gaps in category levels
                         }
                     } elseif ($productAttribute == self::IMAGE) {
                         $productDataArray[self::EC_IMAGES] = $this->getProductImageUrl($product, self::PRODUCT_BASE_IMAGE);
