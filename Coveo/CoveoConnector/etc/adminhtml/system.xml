@@ -76,6 +76,12 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>When set to No, variants (child products) will be treated as individual products. When set to Yes, variants will be grouped under their parent product.</comment>
                 </field>
+                <field id="sync_enabled_only" translate="label" type="select" sortOrder="11" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Sync Enabled Products Only</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When enabled, only products with status "Enabled" will be synced to Coveo. Disabled products will be excluded.</comment>
+                </field>
             </group>
             <group id="field_configuration_tab" translate="label" type="text" sortOrder="20" showInDefault="1"
                    showInWebsite="1" showInStore="1">
@@ -103,12 +109,6 @@
             <group id="store_sync_tab" translate="label" type="text" sortOrder="25" showInDefault="1"
                    showInWebsite="0" showInStore="0">
                 <label>Multi-Store Sync Settings</label>
-                <field id="sync_enabled_only" translate="label" type="select" sortOrder="0" showInDefault="1"
-                       showInWebsite="0" showInStore="0">
-                    <label>Sync Enabled Products Only</label>
-                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <comment>When enabled, only products with status "Enabled" will be synced to Coveo. Disabled products will be excluded.</comment>
-                </field>
                 <field id="primary_store_view" translate="label" type="select" sortOrder="1" showInDefault="1"
                        showInWebsite="0" showInStore="0">
                     <label>Primary Store View for Sync</label>
@@ -122,6 +122,61 @@
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\StoreViews</source_model>
                     <comment><![CDATA[Select which store views to include in dictionary field values.<br/>
                     Leave empty to include all store views. Store code will be used as the dictionary key.]]></comment>
+                </field>
+            </group>
+            <group id="category_filter_tab" translate="label" type="text" sortOrder="27" showInDefault="1"
+                   showInWebsite="0" showInStore="0">
+                <label>Category Filter Settings</label>
+                <comment><![CDATA[Configure which categories to include/exclude from the ec_category field sent to Coveo.<br/>
+                Categories are always filtered by <strong>Enable Category (is_active) = Yes</strong>. Use the rules below to add additional filtering.]]></comment>
+                <field id="category_filter_enabled" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Enable Category Filtering</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When enabled, additional category filtering rules will be applied.</comment>
+                </field>
+                <field id="category_filter_action" translate="label" type="select" sortOrder="2" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Filter Action</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\CategoryFilterAction</source_model>
+                    <depends>
+                        <field id="category_filter_enabled">1</field>
+                    </depends>
+                </field>
+                <field id="category_filter_attribute" translate="label" type="select" sortOrder="3" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Category Attribute</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\CategoryAttributes</source_model>
+                    <comment><![CDATA[Common: <strong>include_in_menu</strong>, <strong>am_exclude_from_filter</strong> (Amasty)]]></comment>
+                    <depends>
+                        <field id="category_filter_enabled">1</field>
+                    </depends>
+                </field>
+                <field id="category_filter_condition" translate="label" type="select" sortOrder="4" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Attribute Value</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\CategoryFilterValue</source_model>
+                    <depends>
+                        <field id="category_filter_enabled">1</field>
+                    </depends>
+                </field>
+                <field id="category_filter_preview" translate="label" type="note" sortOrder="5" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Examples</label>
+                    <comment><![CDATA[
+                        <div style="background: #f5f5f5; padding: 10px; border-radius: 4px; margin-top: 5px;">
+                        <strong>Common configurations:</strong><br/><br/>
+                        • <strong>Only show menu categories:</strong><br/>
+                        &nbsp;&nbsp;Include categories where <code>include_in_menu</code> = Yes<br/><br/>
+                        • <strong>Exclude Amasty filtered categories:</strong><br/>
+                        &nbsp;&nbsp;Exclude categories where <code>am_exclude_from_filter</code> = Yes<br/><br/>
+                        • <strong>Only include anchor categories:</strong><br/>
+                        &nbsp;&nbsp;Include categories where <code>is_anchor</code> = Yes
+                        </div>
+                    ]]></comment>
+                    <depends>
+                        <field id="category_filter_enabled">1</field>
+                    </depends>
                 </field>
             </group>
             <group id="data_index_tab" translate="label" type="text" sortOrder="30" showInDefault="1" showInWebsite="1"
@@ -239,6 +294,12 @@
                        showInStore="1">
                     <label>Receiver Email</label>
                     <comment>Receiver Email Address, For Multiple receiver add email address with comma(,).</comment>
+                </field>
+                <field id="test_product_limit" translate="label" type="text" sortOrder="14" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Test Product Limit</label>
+                    <comment><![CDATA[<strong>FOR TESTING ONLY:</strong> Limit the number of products synced. Leave empty or 0 to sync all products. Set to a number (e.g., 100) to limit products for testing purposes.]]></comment>
+                    <validate>validate-digits</validate>
                 </field>
             </group>
         </section>
