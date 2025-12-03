@@ -1212,10 +1212,6 @@ class Data extends AbstractHelper
             }
             
             // Query each backend type table for each store
-            // Track primary store values for fallback (keyed by productId:attributeCode)
-            $primaryValues = [];
-            $primaryStoreCode = $storeCodeMap[$primaryStoreId] ?? null;
-            
             foreach ($sortedStoreIds as $storeId) {
                 $storeCode = $storeCodeMap[$storeId] ?? null;
                 if (!$storeCode) continue;
@@ -1229,7 +1225,7 @@ class Data extends AbstractHelper
                     $attributeIds = array_column($attrs, 'attribute_id');
                     $attributeCodeMap = array_column($attrs, 'attribute_code', 'attribute_id');
                     
-                    // Query with COALESCE for store-specific values falling back to default (store_id=0)
+                    // Query with COALESCE for store-specific values falling back to admin (store_id=0)
                     $select = $connection->select()
                         ->from(
                             ['def' => $valueTable],
@@ -1287,15 +1283,12 @@ class Data extends AbstractHelper
                             }
                         }
                         
+                        // Add to dictionary cache - SQL COALESCE already handled fallback to admin (store_id=0)
+                        $this->dictionaryCache[$productId][$attributeCode][$storeCode] = $formattedValue;
+                        
+                        // For primary store, also add "" key for compatibility
                         if ($isPrimaryStore) {
-                            // Primary store: capture value for fallback, add both "" and store code
-                            $primaryValues["{$productId}:{$attributeCode}"] = $formattedValue;
                             $this->dictionaryCache[$productId][$attributeCode][''] = $formattedValue;
-                            $this->dictionaryCache[$productId][$attributeCode][$storeCode] = $formattedValue;
-                        } else {
-                            // Non-primary store: use value or fallback to primary store value
-                            $fallback = $primaryValues["{$productId}:{$attributeCode}"] ?? null;
-                            $this->dictionaryCache[$productId][$attributeCode][$storeCode] = $formattedValue ?? $fallback;
                         }
                     }
                 }
