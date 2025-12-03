@@ -210,6 +210,12 @@ class ProductSync extends AbstractModel
                                         }
                                         
                                         if ($batchCount > 0) {
+                                            // PERFORMANCE: Pre-load dictionary field values for the batch
+                                            // This replaces N×M×K productRepository calls with bulk SQL queries
+                                            // Use getAllIds() to avoid loading full product objects into memory
+                                            $batchProductIds = $batchCollection->getAllIds();
+                                            $this->dataHelper->preloadDictionaryValues($batchProductIds);
+                                            
                                             try {
                                                 $productCollectionArray = $this->getParentChildData($batchCollection);
                                             } catch (\Exception $e) {
@@ -337,6 +343,9 @@ class ProductSync extends AbstractModel
                                         // Clear memory after each batch
                                         $batchCollection->clear();
                                         unset($batchCollection, $productCollectionArray, $productDataArray);
+                                        
+                                        // Clear dictionary cache to free memory
+                                        $this->dataHelper->clearDictionaryCache();
                                         
                                         // Force garbage collection to free memory
                                         if (function_exists('gc_collect_cycles')) {

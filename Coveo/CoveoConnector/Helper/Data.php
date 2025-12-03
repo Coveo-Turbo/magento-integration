@@ -92,6 +92,7 @@ class Data extends AbstractHelper
     const EC_VARIANT_SKUS = 'ec_variant_skus';
     const STORE_ID = 'store_id';
     const OBJECTTYPE = 'objecttype';
+    const TYPE_ID = 'type_id';
     const PRODUCT = 'Product';
     const VARIANT = 'Variant';
     const VISIBILITY = 'visibility';
@@ -277,6 +278,19 @@ class Data extends AbstractHelper
      * @var ProductRepositoryInterface
      */
     protected $productRepository;
+
+    /**
+     * Dictionary field values cache for bulk loading optimization
+     * Structure: [productId => [attributeCode => [storeCode => value, '' => defaultValue]]]
+     * @var array
+     */
+    protected $dictionaryCache = [];
+
+    /**
+     * Flag to indicate if dictionary cache is populated for current batch
+     * @var bool
+     */
+    protected $dictionaryCacheLoaded = false;
 
     /**
      * @param Context $context
@@ -887,7 +901,7 @@ class Data extends AbstractHelper
                     }
                 }
                 
-                if ($storeId == $primaryStoreId) {
+                if ($storeId === $primaryStoreId) {
                     // Primary store: capture fallback and always add both "" and store code
                     $defaultValue = $formattedValue;
                     $dictionary[''] = $formattedValue;
@@ -972,7 +986,7 @@ class Data extends AbstractHelper
                     $fullUrl = $baseUrl . '/' . $urlKey . ($urlSuffix ?: '');
                 }
                 
-                if ($storeId == $primaryStoreId) {
+                if ($storeId === $primaryStoreId) {
                     $defaultUrl = $fullUrl;
                     $dictionary[''] = $fullUrl;
                     $dictionary[$storeCode] = $fullUrl;
@@ -1001,6 +1015,349 @@ class Data extends AbstractHelper
         }
         
         return $hasNonNullValue ? $dictionary : null;
+    }
+
+    /**
+     * Bulk preload dictionary field values for a batch of products (PERFORMANCE OPTIMIZATION)
+     * This replaces N×M×K individual productRepository calls with bulk SQL queries
+     * where N=products, M=stores, K=dictionary fields
+     * 
+     * @param array $productIds Array of product entity IDs to load dictionary values for
+     * @return void
+     */
+    public function preloadDictionaryValues(array $productIds)
+    {
+        $startTime = microtime(true);
+        
+        // Get dictionary fields (strip cat_ prefix for attribute lookup)
+        $dictionaryFieldsWithPrefix = $this->getDictionaryFields();
+        if (empty($dictionaryFieldsWithPrefix) || empty($productIds)) {
+            $this->dictionaryCacheLoaded = true;
+            return;
+        }
+        
+        // Strip cat_ prefix to get actual attribute codes
+        $dictionaryFields = [];
+        foreach ($dictionaryFieldsWithPrefix as $field) {
+            if (strpos($field, self::CAT) === 0) {
+                $dictionaryFields[] = substr($field, strlen(self::CAT));
+            } else {
+                $dictionaryFields[] = $field;
+            }
+        }
+        
+        $dictionaryStoreIds = $this->getDictionaryStores();
+        $primaryStoreId = $this->getPrimaryStoreId();
+        $sortedStoreIds = array_unique(array_merge([$primaryStoreId], $dictionaryStoreIds));
+        
+        // Clear previous cache
+        $this->dictionaryCache = [];
+        
+        // Build store code map
+        $storeCodeMap = [];
+        foreach ($sortedStoreIds as $storeId) {
+            try {
+                $store = $this->storeManager->getStore($storeId);
+                $storeCodeMap[$storeId] = $store->getCode();
+            } catch (\Exception $e) {
+                continue;
+            }
+        }
+        
+        // Wrap database operations in try-catch for resilience
+        // If bulk loading fails, the cached getter will fall back to the original per-product method
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            
+            // Detect link field (row_id for Commerce Cloud, entity_id for Open Source)
+            $linkField = 'entity_id';
+            try {
+                $productTable = $connection->getTableName('catalog_product_entity');
+                $columns = $connection->describeTable($productTable);
+                if (isset($columns['row_id'])) {
+                    $linkField = 'row_id';
+                }
+            } catch (\Exception $e) {
+                $linkField = 'entity_id';
+            }
+            
+            // If using row_id, map entity_id to row_id
+            $entityToRowMap = [];
+            $queryProductIds = $productIds;
+            if ($linkField === 'row_id') {
+                $productTable = $connection->getTableName('catalog_product_entity');
+                $select = $connection->select()
+                    ->from($productTable, ['entity_id', 'row_id'])
+                    ->where('entity_id IN (?)', $productIds);
+                $results = $connection->fetchAll($select);
+                foreach ($results as $row) {
+                    $entityToRowMap[$row['entity_id']] = $row['row_id'];
+                }
+                $queryProductIds = array_values($entityToRowMap);
+                if (empty($queryProductIds)) {
+                    $this->dictionaryCacheLoaded = true;
+                    return;
+                }
+            }
+            
+            // Get attribute metadata
+            $attributeTable = $connection->getTableName('eav_attribute');
+            $entityTypeTable = $connection->getTableName('eav_entity_type');
+            
+            $attributeSelect = $connection->select()
+                ->from(['a' => $attributeTable], ['attribute_id', 'attribute_code', 'backend_type'])
+                ->join(['et' => $entityTypeTable], 'a.entity_type_id = et.entity_type_id', [])
+                ->where('et.entity_type_code = ?', 'catalog_product')
+                ->where('a.attribute_code IN (?)', $dictionaryFields);
+            
+            $attributes = $connection->fetchAll($attributeSelect);
+            
+            if (empty($attributes)) {
+                $this->dictionaryCacheLoaded = true;
+                return;
+            }
+            
+            // Group attributes by backend type
+            $attributesByType = [];
+            foreach ($attributes as $attr) {
+                $backendType = $attr['backend_type'];
+                if (!in_array($backendType, ['varchar', 'int', 'decimal', 'text', 'datetime'])) {
+                    continue;
+                }
+                $attributesByType[$backendType][] = $attr;
+            }
+            
+            // Early return if no attributes have supported backend types
+            if (empty($attributesByType)) {
+                $this->dictionaryCacheLoaded = true;
+                return;
+            }
+            
+            // Initialize cache structure
+            foreach ($productIds as $productId) {
+                $this->dictionaryCache[$productId] = [];
+                foreach ($dictionaryFields as $field) {
+                    $this->dictionaryCache[$productId][$field] = [];
+                }
+            }
+            
+            // Create reverse mapping for row_id to entity_id (needed for multiple sections)
+            $rowToEntityMap = ($linkField === 'row_id') ? array_flip($entityToRowMap) : [];
+            
+            // Bulk load product-website assignments for filtering
+            $productWebsiteTable = $connection->getTableName('catalog_product_website');
+            $productWebsiteSelect = $connection->select()
+                ->from($productWebsiteTable, ['product_id', 'website_id'])
+                ->where('product_id IN (?)', $productIds);
+            $productWebsiteResults = $connection->fetchAll($productWebsiteSelect);
+            
+            $productWebsites = [];
+            foreach ($productWebsiteResults as $row) {
+                $productWebsites[$row['product_id']][] = (int)$row['website_id'];
+            }
+            
+            // Build store-to-website map
+            $storeWebsiteMap = [];
+            foreach ($sortedStoreIds as $storeId) {
+                try {
+                    $store = $this->storeManager->getStore($storeId);
+                    $storeWebsiteMap[$storeId] = (int)$store->getWebsiteId();
+                } catch (\Exception $e) {
+                    continue;
+                }
+            }
+            
+            // Bulk load product status per store (status attribute_id is typically 97, but we'll look it up)
+            $statusAttributeSelect = $connection->select()
+                ->from(['a' => $connection->getTableName('eav_attribute')], ['attribute_id'])
+                ->join(
+                    ['et' => $connection->getTableName('eav_entity_type')],
+                    'a.entity_type_id = et.entity_type_id',
+                    []
+                )
+                ->where('et.entity_type_code = ?', 'catalog_product')
+                ->where('a.attribute_code = ?', 'status');
+            $statusAttributeId = $connection->fetchOne($statusAttributeSelect);
+            
+            // Load status values per product per store (with fallback to admin scope)
+            $productStatusByStore = [];
+            if ($statusAttributeId) {
+                $statusTable = $connection->getTableName('catalog_product_entity_int');
+                foreach ($sortedStoreIds as $storeId) {
+                    $statusSelect = $connection->select()
+                        ->from(
+                            ['def' => $statusTable],
+                            [
+                                'link_id' => 'def.' . $linkField,
+                                'status' => new \Zend_Db_Expr('COALESCE(store.value, def.value)')
+                            ]
+                        )
+                        ->joinLeft(
+                            ['store' => $statusTable],
+                            "def.{$linkField} = store.{$linkField} AND store.attribute_id = " . (int)$statusAttributeId . " AND store.store_id = " . (int)$storeId,
+                            []
+                        )
+                        ->where('def.store_id = 0')
+                        ->where('def.attribute_id = ?', $statusAttributeId)
+                        ->where("def.{$linkField} IN (?)", $queryProductIds);
+                    
+                    $statusResults = $connection->fetchAll($statusSelect);
+                    foreach ($statusResults as $row) {
+                        $linkId = $row['link_id'];
+                        $productId = ($linkField === 'row_id') ? ($rowToEntityMap[$linkId] ?? null) : $linkId;
+                        if ($productId !== null) {
+                            $productStatusByStore[$productId][$storeId] = (int)$row['status'];
+                        }
+                    }
+                }
+            }
+            
+            // Query each backend type table for each store
+            foreach ($sortedStoreIds as $storeId) {
+                $storeCode = $storeCodeMap[$storeId] ?? null;
+                if (!$storeCode) continue;
+                
+                $websiteId = $storeWebsiteMap[$storeId] ?? null;
+                $isPrimaryStore = ($storeId === $primaryStoreId);
+                
+                foreach ($attributesByType as $backendType => $attrs) {
+                    $valueTable = $connection->getTableName('catalog_product_entity_' . $backendType);
+                    
+                    $attributeIds = array_column($attrs, 'attribute_id');
+                    $attributeCodeMap = array_column($attrs, 'attribute_code', 'attribute_id');
+                    
+                    // Query with COALESCE for store-specific values falling back to admin (store_id=0)
+                    $select = $connection->select()
+                        ->from(
+                            ['def' => $valueTable],
+                            [
+                                'link_id' => 'def.' . $linkField,
+                                'attribute_id' => 'def.attribute_id',
+                                'value' => new \Zend_Db_Expr('COALESCE(store.value, def.value)')
+                            ]
+                        )
+                        ->joinLeft(
+                            ['store' => $valueTable],
+                            "def.{$linkField} = store.{$linkField} AND def.attribute_id = store.attribute_id AND store.store_id = " . (int)$storeId,
+                            []
+                        )
+                        ->where('def.store_id = 0')
+                        ->where("def.{$linkField} IN (?)", $queryProductIds)
+                        ->where('def.attribute_id IN (?)', $attributeIds);
+                    
+                    $results = $connection->fetchAll($select);
+                    
+                    foreach ($results as $row) {
+                        $linkId = $row['link_id'];
+                        // Convert row_id back to entity_id if needed
+                        $productId = ($linkField === 'row_id') ? ($rowToEntityMap[$linkId] ?? null) : $linkId;
+                        if ($productId === null) continue;
+                        
+                        $attributeCode = $attributeCodeMap[$row['attribute_id']] ?? null;
+                        $value = $row['value'];
+                        
+                        if (!$attributeCode || !isset($this->dictionaryCache[$productId][$attributeCode])) {
+                            continue;
+                        }
+                        
+                        // Skip if product is not enabled in this store (status != 1)
+                        $productStatus = $productStatusByStore[$productId][$storeId] ?? null;
+                        if ($productStatus !== null && $productStatus !== \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED) {
+                            continue;
+                        }
+                        
+                        // Skip if product is not assigned to this store's website
+                        if ($websiteId !== null) {
+                            $assignedWebsites = $productWebsites[$productId] ?? [];
+                            if (!in_array($websiteId, $assignedWebsites)) {
+                                continue;
+                            }
+                        }
+                        
+                        // Format value
+                        $formattedValue = null;
+                        if ($value !== null && $value !== '') {
+                            if (is_numeric($value)) {
+                                $formattedValue = (float)number_format((float)$value, 2, '.', '');
+                            } else {
+                                $formattedValue = $value;
+                            }
+                        }
+                        
+                        // Add to dictionary cache - SQL COALESCE already handled fallback to admin (store_id=0)
+                        $this->dictionaryCache[$productId][$attributeCode][$storeCode] = $formattedValue;
+                        
+                        // For primary store, also add "" key for compatibility
+                        if ($isPrimaryStore) {
+                            $this->dictionaryCache[$productId][$attributeCode][''] = $formattedValue;
+                        }
+                    }
+                }
+            }
+            
+            $this->dictionaryCacheLoaded = true;
+            
+            $elapsed = round((microtime(true) - $startTime) * 1000);
+            $this->coveoLogger->info(
+                "[PERF] preloadDictionaryValues: Loaded " . count($dictionaryFields) . " fields for " . 
+                count($productIds) . " products across " . count($sortedStoreIds) . " stores in {$elapsed}ms"
+            );
+            
+        } catch (\Exception $e) {
+            // Log error and ensure fallback to original method
+            $this->coveoLogger->error(
+                "Failed to preload dictionary values: " . $e->getMessage() . 
+                " - falling back to per-product lookups"
+            );
+            $this->dictionaryCache = [];
+            $this->dictionaryCacheLoaded = false;
+            return;
+        }
+    }
+
+    /**
+     * Get dictionary field value from cache (for use after preloadDictionaryValues)
+     * Falls back to original getDictionaryFieldValue if cache not loaded
+     *
+     * @param int $productId
+     * @param string $attributeCode
+     * @return array|null
+     */
+    public function getDictionaryFieldValueCached($productId, $attributeCode)
+    {
+        // If cache is loaded, use it
+        if ($this->dictionaryCacheLoaded && isset($this->dictionaryCache[$productId][$attributeCode])) {
+            $dictionary = $this->dictionaryCache[$productId][$attributeCode];
+            
+            // Return null if empty or all values are null
+            if (empty($dictionary)) {
+                return null;
+            }
+            
+            $hasNonNullValue = false;
+            foreach ($dictionary as $value) {
+                if ($value !== null) {
+                    $hasNonNullValue = true;
+                    break;
+                }
+            }
+            
+            return $hasNonNullValue ? $dictionary : null;
+        }
+        
+        // Fall back to original method if cache not loaded
+        return $this->getDictionaryFieldValue($productId, $attributeCode);
+    }
+
+    /**
+     * Clear the dictionary cache (call between batches if store changes)
+     *
+     * @return void
+     */
+    public function clearDictionaryCache()
+    {
+        $this->dictionaryCache = [];
+        $this->dictionaryCacheLoaded = false;
     }
 
     /**
@@ -1400,6 +1757,7 @@ class Data extends AbstractHelper
             $productDataArray[self::EC_IN_STOCK] = $this->getStockStatus($product->getEntityId());
             $productDataArray[self::STORE_ID] = $product->getStoreId();
             $productDataArray[self::OBJECTTYPE] = self::PRODUCT;
+            $productDataArray[self::TYPE_ID] = $product->getTypeId();
 
             if ($this->getProductAttributes()) {
                 $productAttributesArray = explode(',', $this->getProductAttributes());
@@ -1415,7 +1773,8 @@ class Data extends AbstractHelper
                     } elseif ($productAttribute == self::PRICE) {
                         // Check if price should be a dictionary field (multi-store values)
                         if ($this->isDictionaryField(self::PRICE)) {
-                            $dictionaryValue = $this->getDictionaryFieldValue($product->getEntityId(), self::PRICE);
+                            // PERFORMANCE: Use cached dictionary value (bulk-loaded)
+                            $dictionaryValue = $this->getDictionaryFieldValueCached($product->getEntityId(), self::PRICE);
                             if ($dictionaryValue !== null) {
                                 // Use ec_price as dictionary field with "" key for default store
                                 $productDataArray[self::EC_PRICE] = $dictionaryValue;
@@ -1503,7 +1862,8 @@ class Data extends AbstractHelper
                     } else {
                         // Check if this attribute should be a dictionary field (multi-store values)
                         if ($this->isDictionaryField($productAttribute)) {
-                            $dictionaryValue = $this->getDictionaryFieldValue($product->getEntityId(), $productAttribute);
+                            // PERFORMANCE: Use cached dictionary value (bulk-loaded)
+                            $dictionaryValue = $this->getDictionaryFieldValueCached($product->getEntityId(), $productAttribute);
                             if ($dictionaryValue !== null) {
                                 // Use original field name (cat_attributecode) as dictionary field with "" key for default
                                 $productDataArray[self::CAT.$productAttribute] = $dictionaryValue;
