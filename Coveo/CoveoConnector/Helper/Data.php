@@ -89,6 +89,7 @@ class Data extends AbstractHelper
     const EC_THUMBNAILS = 'ec_thumbnails';
     const EC_PARENT_ID = 'ec_parent_id';
     const EC_VARIANT_ID = 'ec_variant_id';
+    const EC_VARIANT_SKUS = 'ec_variant_skus';
     const STORE_ID = 'store_id';
     const OBJECTTYPE = 'objecttype';
     const PRODUCT = 'Product';
