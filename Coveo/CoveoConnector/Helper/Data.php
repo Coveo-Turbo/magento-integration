@@ -1512,7 +1512,7 @@ class Data extends AbstractHelper
                                 if ($attributeValue === null || $attributeValue === '') {
                                     $attributeValue = $product->getAttributeText($productAttribute);
                                 }
-                                $productDataArray[self::CAT.$productAttribute] = $attributeValue;
+                                $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeSourceValue($product, $productAttribute, $attributeValue);
                             }
                         } else {
                             // Not a dictionary field - use single value
@@ -1524,7 +1524,7 @@ class Data extends AbstractHelper
                                 $attributeValue = $product->getAttributeText($productAttribute);
                             }
                             
-                            $productDataArray[self::CAT.$productAttribute] = $attributeValue;
+                            $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeSourceValue($product, $productAttribute, $attributeValue);
                         }
                     }
                 }
@@ -1535,6 +1535,29 @@ class Data extends AbstractHelper
             $this->getSendEmail($e->getMessage(),self::ERROR, null);
         }
     }
+
+    /**
+     * Convert stored attribute values that use a source model into their text labels.
+     *
+     * @param \Magento\Catalog\Model\Product $product
+     * @param string $attributeCode
+     * @param mixed $value
+     * @return mixed
+     */
+    private function formatAttributeSourceValue($product, $attributeCode, $value)
+    {
+        if ($value === null || $value === '') {
+            return $value;
+        }
+        $attribute = $product->getResource()->getAttribute($attributeCode);
+        $frontendInput = $attribute ? $attribute->getFrontendInput() : null;
+        if ($attribute && $attribute->usesSource() && in_array($frontendInput, ['select', 'multiselect'], true)) {
+            $formatted = $attribute->getSource()->getOptionText($value);
+            return $formatted !== null ? $formatted : $value;
+        }
+        return $value;
+    }
+
 
     /**
      * Get Store Config value
