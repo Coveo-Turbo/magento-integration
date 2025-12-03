@@ -1212,11 +1212,16 @@ class Data extends AbstractHelper
             }
             
             // Query each backend type table for each store
+            // Track primary store values for fallback (keyed by productId:attributeCode)
+            $primaryValues = [];
+            $primaryStoreCode = $storeCodeMap[$primaryStoreId] ?? null;
+            
             foreach ($sortedStoreIds as $storeId) {
                 $storeCode = $storeCodeMap[$storeId] ?? null;
                 if (!$storeCode) continue;
                 
                 $websiteId = $storeWebsiteMap[$storeId] ?? null;
+                $isPrimaryStore = ($storeId === $primaryStoreId);
                 
                 foreach ($attributesByType as $backendType => $attrs) {
                     $valueTable = $connection->getTableName('catalog_product_entity_' . $backendType);
@@ -1260,7 +1265,7 @@ class Data extends AbstractHelper
                         
                         // Skip if product is not enabled in this store (status != 1)
                         $productStatus = $productStatusByStore[$productId][$storeId] ?? null;
-                        if ($productStatus !== null && $productStatus != \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED) {
+                        if ($productStatus !== null && $productStatus !== \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED) {
                             continue;
                         }
                         
@@ -1282,12 +1287,15 @@ class Data extends AbstractHelper
                             }
                         }
                         
-                        // Add to dictionary cache - SQL COALESCE already handled store-scope fallback to admin (store_id=0)
-                        $this->dictionaryCache[$productId][$attributeCode][$storeCode] = $formattedValue;
-                        
-                        // Also set primary store key for getDictionaryFieldValueCached() compatibility
-                        if ($storeId === $primaryStoreId) {
+                        if ($isPrimaryStore) {
+                            // Primary store: capture value for fallback, add both "" and store code
+                            $primaryValues["{$productId}:{$attributeCode}"] = $formattedValue;
                             $this->dictionaryCache[$productId][$attributeCode][''] = $formattedValue;
+                            $this->dictionaryCache[$productId][$attributeCode][$storeCode] = $formattedValue;
+                        } else {
+                            // Non-primary store: use value or fallback to primary store value
+                            $fallback = $primaryValues["{$productId}:{$attributeCode}"] ?? null;
+                            $this->dictionaryCache[$productId][$attributeCode][$storeCode] = $formattedValue ?? $fallback;
                         }
                     }
                 }

@@ -212,10 +212,8 @@ class ProductSync extends AbstractModel
                                         if ($batchCount > 0) {
                                             // PERFORMANCE: Pre-load dictionary field values for the batch
                                             // This replaces N×M×K productRepository calls with bulk SQL queries
-                                            $batchProductIds = [];
-                                            foreach ($batchCollection as $product) {
-                                                $batchProductIds[] = $product->getEntityId();
-                                            }
+                                            // Use getAllIds() to avoid loading full product objects into memory
+                                            $batchProductIds = $batchCollection->getAllIds();
                                             $this->dataHelper->preloadDictionaryValues($batchProductIds);
                                             
                                             try {
