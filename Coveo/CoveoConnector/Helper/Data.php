@@ -1552,8 +1552,12 @@ class Data extends AbstractHelper
         $attribute = $product->getResource()->getAttribute($attributeCode);
         $frontendInput = $attribute ? $attribute->getFrontendInput() : null;
         if ($attribute && $attribute->usesSource() && in_array($frontendInput, ['select', 'multiselect'], true)) {
-            $formatted = $attribute->getSource()->getOptionText($value);
-            return $formatted !== null ? $formatted : $value;
+            try {
+                $formatted = $attribute->getSource()->getOptionText($value);
+                return $formatted !== null ? $formatted : $value;
+            } catch (\Exception $e) {
+                return $value;
+            }
         }
         return $value;
     }
