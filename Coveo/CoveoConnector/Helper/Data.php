@@ -92,6 +92,7 @@ class Data extends AbstractHelper
     const EC_VARIANT_SKUS = 'ec_variant_skus';
     const STORE_ID = 'store_id';
     const OBJECTTYPE = 'objecttype';
+    const TYPE_ID = 'type_id';
     const PRODUCT = 'Product';
     const VARIANT = 'Variant';
     const VISIBILITY = 'visibility';
@@ -1756,6 +1757,7 @@ class Data extends AbstractHelper
             $productDataArray[self::EC_IN_STOCK] = $this->getStockStatus($product->getEntityId());
             $productDataArray[self::STORE_ID] = $product->getStoreId();
             $productDataArray[self::OBJECTTYPE] = self::PRODUCT;
+            $productDataArray[self::TYPE_ID] = $product->getTypeId();
 
             if ($this->getProductAttributes()) {
                 $productAttributesArray = explode(',', $this->getProductAttributes());
