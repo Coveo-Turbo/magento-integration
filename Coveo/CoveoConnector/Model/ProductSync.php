@@ -531,6 +531,8 @@ class ProductSync extends AbstractModel
         $childProductArray = array();
         $unsetChildArray = array();
         $failedProductCount = 0;
+        // Track child SKUs per parent for ec_variant_skus field
+        $parentChildSkus = array();
         
         foreach ($productCollection as $product) {
             try {
@@ -543,6 +545,8 @@ class ProductSync extends AbstractModel
                         $parentProductArray[$child->getId()][Data::EC_PARENT_ID] = $product->getEntityId();
                         $childProductArray[$child->getId() . '_' . $product->getEntityId()] = $parentProductArray[$child->getId()];
                         $unsetChildArray[$child->getId()] = $child->getId();
+                        // Collect child SKU for this parent
+                        $parentChildSkus[$product->getEntityId()][] = $child->getSku();
                     }
                 }
                 if ($product->getTypeId() == Data::CONFIGURABLE) {
@@ -553,6 +557,8 @@ class ProductSync extends AbstractModel
                             $parentProductArray[$child->getId()][Data::EC_PARENT_ID] = $product->getEntityId();
                             $childProductArray[$child->getId() . '_' . $product->getEntityId()] = $parentProductArray[$child->getId()];
                             $unsetChildArray[$child->getId()] = $child->getId();
+                            // Collect child SKU for this parent
+                            $parentChildSkus[$product->getEntityId()][] = $child->getSku();
                         }
                     }
                 }
@@ -565,6 +571,8 @@ class ProductSync extends AbstractModel
                             $parentProductArray[$child->getEntityId()][Data::EC_PARENT_ID] = $product->getEntityId();
                             $childProductArray[$child->getEntityId() . '_' . $product->getEntityId()] = $parentProductArray[$child->getEntityId()];
                             $unsetChildArray[$child->getEntityId()] = $child->getEntityId();
+                            // Collect child SKU for this parent
+                            $parentChildSkus[$product->getEntityId()][] = $child->getSku();
                         }
                     } else {
                         $typeInstance = $product->getTypeInstance();
@@ -575,6 +583,10 @@ class ProductSync extends AbstractModel
                                 $parentProductArray[$value][Data::EC_PARENT_ID] = $product->getEntityId();
                                 $childProductArray[$value . '_' . $product->getEntityId()] = $parentProductArray[$value];
                                 $unsetChildArray[$value] = $value;
+                                // For bundle children loaded by ID, get SKU from parent array if available
+                                if (isset($parentProductArray[$value][Data::EC_SKUS])) {
+                                    $parentChildSkus[$product->getEntityId()][] = $parentProductArray[$value][Data::EC_SKUS];
+                                }
                             }
                         }
                     }
@@ -584,6 +596,13 @@ class ProductSync extends AbstractModel
                 $this->coveoLogger->error("Error processing product ID {$product->getEntityId()} (SKU: {$product->getSku()}): " . $e->getMessage());
                 // Continue processing other products in the batch
                 continue;
+            }
+        }
+        
+        // Add child SKUs to parent products as semicolon-separated string
+        foreach ($parentChildSkus as $parentId => $childSkus) {
+            if (isset($parentProductArray[$parentId]) && !empty($childSkus)) {
+                $parentProductArray[$parentId][Data::EC_VARIANT_SKUS] = implode(';', array_unique($childSkus));
             }
         }
         
