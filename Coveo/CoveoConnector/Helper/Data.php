@@ -1750,12 +1750,25 @@ class Data extends AbstractHelper
                         'source_model' => $attrData['source_model']
                     ];
                     
-                    if ($usesSource && empty($attrData['source_model'])) {
-                        // Standard EAV options (not custom source model)
+                    // Determine if this attribute uses EAV option tables
+                    // Include: no source_model OR Source\Table (both use eav_attribute_option tables)
+                    $sourceModel = $attrData['source_model'] ?? '';
+                    $usesEavOptionTables = empty($sourceModel) || 
+                        strpos($sourceModel, 'Source\\Table') !== false ||
+                        $sourceModel === 'Magento\Eav\Model\Entity\Attribute\Source\Table';
+                    
+                    if ($usesSource && $usesEavOptionTables) {
+                        // Standard EAV options OR Source\Table (both use eav_attribute_option tables)
                         $selectAttributes[$attributeCode] = $attrData['attribute_id'];
-                    } elseif ($usesSource) {
-                        // Log attributes with custom source models (not cacheable)
-                        $this->coveoLogger->debug("Attr {$attributeCode} has source_model: {$attrData['source_model']} - using fallback");
+                    } elseif ($usesSource && !empty($sourceModel)) {
+                        // Cache well-known source model options statically
+                        $sourceModelOptions = $this->getWellKnownSourceModelOptions($sourceModel);
+                        if ($sourceModelOptions !== null) {
+                            $this->attributeOptionsCache[$attributeCode] = $sourceModelOptions;
+                        } else {
+                            // Log uncached source models so we know which ones to add
+                            $this->coveoLogger->info("ATTR FALLBACK: '$attributeCode' has uncached source_model: $sourceModel");
+                        }
                     }
                 }
             }
@@ -1822,6 +1835,8 @@ class Data extends AbstractHelper
      */
     public function getAttributeTextCached($product, $attributeCode, $value)
     {
+        static $fallbackCounts = [];
+        
         if ($value === null || $value === '') {
             return $value;
         }
@@ -1858,11 +1873,22 @@ class Data extends AbstractHelper
             
             // Has custom source model - fall back to standard method
             if (!empty($metadata['source_model'])) {
+                // Track fallback for logging
+                if (!isset($fallbackCounts[$attributeCode])) {
+                    $fallbackCounts[$attributeCode] = 0;
+                    $this->coveoLogger->info("ATTR FALLBACK: '$attributeCode' has uncached source_model: " . $metadata['source_model']);
+                }
+                $fallbackCounts[$attributeCode]++;
                 return $product->getAttributeText($attributeCode);
             }
         }
         
-        // Fall back to standard Magento method
+        // Fall back to standard Magento method (no metadata cached)
+        if (!isset($fallbackCounts[$attributeCode])) {
+            $fallbackCounts[$attributeCode] = 0;
+            $this->coveoLogger->info("ATTR FALLBACK: '$attributeCode' not in metadata cache");
+        }
+        $fallbackCounts[$attributeCode]++;
         return $product->getAttributeText($attributeCode);
     }
 
@@ -1876,21 +1902,57 @@ class Data extends AbstractHelper
      */
     public function formatAttributeValueCached($product, $attributeCode, $value)
     {
+        static $internalTiming = ['total_calls' => 0, 'null_check' => 0, 'cache_hit' => 0, 'uses_source_no' => 0, 'uses_source_yes' => 0, 'cache_miss' => 0, 'getAttrText' => 0];
+        $internalTiming['total_calls']++;
+        
+        $t0 = microtime(true);
         if ($value === null || $value === '') {
+            $internalTiming['null_check'] += (microtime(true) - $t0);
             return $value;
         }
         
         // Check if we have cached metadata for this attribute
+        $t1 = microtime(true);
         if (isset($this->attributeMetadataCache[$attributeCode])) {
+            $internalTiming['cache_hit'] += (microtime(true) - $t1);
             $metadata = $this->attributeMetadataCache[$attributeCode];
             
             // If it's not a select/multiselect, return raw value
             if (!$metadata['uses_source']) {
+                $internalTiming['uses_source_no']++;
                 return $value;
             }
             
             // Use cached option lookup
-            return $this->getAttributeTextCached($product, $attributeCode, $value);
+            $internalTiming['uses_source_yes']++;
+            $t2 = microtime(true);
+            $result = $this->getAttributeTextCached($product, $attributeCode, $value);
+            $internalTiming['getAttrText'] += (microtime(true) - $t2);
+            
+            // Log every 5000 calls
+            if ($internalTiming['total_calls'] % 5000 === 0) {
+                $this->coveoLogger->info(sprintf(
+                    "[formatAttr INTERNAL] calls=%d | null_check=%.1fms | cache_hit=%.1fms | uses_src_no=%d | uses_src_yes=%d | getAttrText=%.1fms",
+                    $internalTiming['total_calls'],
+                    $internalTiming['null_check'] * 1000,
+                    $internalTiming['cache_hit'] * 1000,
+                    $internalTiming['uses_source_no'],
+                    $internalTiming['uses_source_yes'],
+                    $internalTiming['getAttrText'] * 1000
+                ));
+            }
+            return $result;
+        }
+        $internalTiming['cache_miss'] += (microtime(true) - $t1);
+        
+        // Track cache misses for debugging
+        static $cacheMisses = [];
+        if (!isset($cacheMisses[$attributeCode])) {
+            $cacheMisses[$attributeCode] = 0;
+        }
+        $cacheMisses[$attributeCode]++;
+        if ($cacheMisses[$attributeCode] <= 1) {
+            $this->coveoLogger->info("ATTR CACHE MISS: '$attributeCode' (not in metadata cache of " . count($this->attributeMetadataCache) . " attrs)");
         }
         
         // Fall back to original method
@@ -1907,6 +1969,52 @@ class Data extends AbstractHelper
         $this->attributeOptionsCache = [];
         $this->attributeMetadataCache = [];
         $this->attributeCacheLoaded = false;
+    }
+
+    /**
+     * Get static option mappings for well-known Magento source models
+     * These are standard Magento options that don't change, so we can hardcode them
+     *
+     * @param string $sourceModel The source model class name
+     * @return array|null Array of option_id => label, or null if not a known source model
+     */
+    protected function getWellKnownSourceModelOptions($sourceModel)
+    {
+        // Static mappings for common Magento source models
+        // These option IDs are standard Magento values
+        $knownSourceModels = [
+            // Product Status
+            'Magento\Catalog\Model\Product\Attribute\Source\Status' => [
+                1 => 'Enabled',
+                2 => 'Disabled'
+            ],
+            // Product Visibility
+            'Magento\Catalog\Model\Product\Visibility' => [
+                1 => 'Not Visible Individually',
+                2 => 'Catalog',
+                3 => 'Search',
+                4 => 'Catalog, Search'
+            ],
+            // Tax Class
+            'Magento\Tax\Model\TaxClass\Source\Product' => [
+                0 => 'None',
+                2 => 'Taxable Goods'
+            ],
+            // Boolean (Yes/No)
+            'Magento\Eav\Model\Entity\Attribute\Source\Boolean' => [
+                0 => 'No',
+                1 => 'Yes'
+            ],
+            // Stock Status (for quantity_and_stock_status)
+            'Magento\CatalogInventory\Model\Source\Stock' => [
+                0 => 'Out of Stock',
+                1 => 'In Stock'
+            ],
+            // Country of Manufacture
+            'Magento\Catalog\Model\Product\Attribute\Source\Countryofmanufacture' => null, // Too many options, let it fall back
+        ];
+        
+        return $knownSourceModels[$sourceModel] ?? null;
     }
 
     /**
