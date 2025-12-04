@@ -1273,7 +1273,7 @@ class Data extends AbstractHelper
                     $adminStatus = $rawStatus[$productId][0] ?? null; // store_id=0 is admin
                     foreach ($sortedStoreIds as $storeId) {
                         $storeStatus = $rawStatus[$productId][$storeId] ?? null;
-                        $productStatusByStore[$productId][$storeId] = $storeStatus ?? $adminStatus;
+                        $productStatusByStore[$productId][$storeId] = $storeStatus !== null ? $storeStatus : $adminStatus;
                     }
                 }
             }
@@ -2010,13 +2010,16 @@ class Data extends AbstractHelper
             
             $results = $connection->fetchAll($select);
             
-            // Build cache - default to false for products not found
-            foreach ($productIds as $productId) {
-                $this->stockStatusCache[$productId] = false;
-            }
-            
+            // Build cache: set stock status for products found in results
             foreach ($results as $row) {
                 $this->stockStatusCache[$row['product_id']] = (bool)$row['stock_status'];
+            }
+            
+            // Only set default for products not found in results
+            foreach ($productIds as $productId) {
+                if (!isset($this->stockStatusCache[$productId])) {
+                    $this->stockStatusCache[$productId] = false;
+                }
             }
             
             $this->stockCacheLoaded = true;
@@ -2369,13 +2372,9 @@ class Data extends AbstractHelper
                     continue;
                 }
                 
-                if ($level <= 3) {
-                    $nameKey = constant('self::CAT_CATEGORY_LEVEL_' . $level . '_NAME');
-                    $urlKey = constant('self::CAT_CATEGORY_LEVEL_' . $level . '_URL');
-                } else {
-                    $nameKey = 'cat_category_level_' . $level . '_name';
-                    $urlKey = 'cat_category_level_' . $level . '_url';
-                }
+                // Use consistent string format for all levels
+                $nameKey = 'cat_category_level_' . $level . '_name';
+                $urlKey = 'cat_category_level_' . $level . '_url';
                 
                 $categoryLevel[$nameKey] = array_values(array_unique($categoryLevelNames[$level]));
                 $categoryLevel[$urlKey] = array_values(array_unique($categoryLevelUrls[$level]));
@@ -2561,7 +2560,7 @@ class Data extends AbstractHelper
                         $visText = $this->getAttributeTextCached($product, self::VISIBILITY, $product->getData(self::VISIBILITY));
                         if (null !== $visText && $visText !== '') {
                             // Replace comma with semicolon for Coveo multi-value field format
-                            $visibilityText = is_object($visText) ? $visText->getText() : $visText;
+                            $visibilityText = (string)$visText;
                             $productDataArray[self::CAT.$productAttribute] = str_replace(', ', '; ', $visibilityText);
                         }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::STATUS) {
@@ -2594,6 +2593,11 @@ class Data extends AbstractHelper
                             // Not a dictionary field - use single value
                             // Try to get the attribute value - use getData() for most attributes
                             $attributeValue = $product->getData($productAttribute);
+                            
+                            // Fallback to getAttributeText() if value is null or empty
+                            if ($attributeValue === null || $attributeValue === '') {
+                                $attributeValue = $product->getAttributeText($productAttribute);
+                            }
                             
                             // Use cached attribute formatting (handles select/multiselect efficiently)
                             $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
@@ -2631,6 +2635,7 @@ class Data extends AbstractHelper
             }
             $attribute = $resource->getAttribute($attributeCode);
         } catch (\Exception $e) {
+            $this->coveoLogger->debug("Could not load attribute resource for {$attributeCode}: " . $e->getMessage());
             return $value;
         }
         

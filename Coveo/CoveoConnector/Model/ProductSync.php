@@ -703,7 +703,15 @@ class ProductSync extends AbstractModel
         }
         
         $loopTotal = microtime(true) - $loopStart;
-        $timing['loopOverhead'] = $loopTotal - array_sum(array_diff_key($timing, ['loopOverhead' => 0]));
+        $measuredOperations = [
+            'getParentProducts',
+            'getAssociatedProducts',
+            'getUsedProducts',
+            'bundleGetChildren',
+            'bundleGetChildrenIds'
+        ];
+        $measuredTime = array_sum(array_intersect_key($timing, array_flip($measuredOperations)));
+        $timing['loopOverhead'] = $loopTotal - $measuredTime;
         
         // Time post-loop processing
         $postLoopStart = microtime(true);
