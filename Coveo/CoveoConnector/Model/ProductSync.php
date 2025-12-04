@@ -210,11 +210,16 @@ class ProductSync extends AbstractModel
                                         }
                                         
                                         if ($batchCount > 0) {
+                                            $batchTimings = [];
+                                            $batchStart = microtime(true);
+                                            
                                             // PERFORMANCE: Pre-load dictionary field values for the batch
                                             // This replaces N×M×K productRepository calls with bulk SQL queries
                                             // Use getAllIds() to avoid loading full product objects into memory
                                             $batchProductIds = $batchCollection->getAllIds();
                                             $this->dataHelper->preloadDictionaryValues($batchProductIds);
+                                            $batchTimings['preload_dictionary'] = round((microtime(true) - $batchStart) * 1000);
+                                            $sectionStart = microtime(true);
                                             
                                             try {
                                                 $productCollectionArray = $this->getParentChildData($batchCollection);
@@ -227,6 +232,8 @@ class ProductSync extends AbstractModel
                                                 }
                                                 continue;
                                             }
+                                            $batchTimings['get_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
+                                            $sectionStart = microtime(true);
                                             if (!$productCollectionArray || !isset($productCollectionArray[Data::UNSET_CHILD_ARRAY])) {
                                                 $this->coveoLogger->error("Failed to get parent/child data for batch {$page} - marking as failed");
                                                 if (!$cronRun) {
@@ -251,6 +258,8 @@ class ProductSync extends AbstractModel
                                                 $productCollectionArray[Data::CHILD_PRODUCT_ARRAY], 
                                                 $tableName
                                             );
+                                            $batchTimings['merge_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
+                                            $sectionStart = microtime(true);
                                             
                                             if (!$cronRun) {
                                                 if (count($productDataArray) > 0) {
@@ -317,7 +326,21 @@ class ProductSync extends AbstractModel
                                                     }
                                                     
                                                     if ($uploadUri) {
+                                                        $batchTimings['get_upload_uri'] = round((microtime(true) - $sectionStart) * 1000);
+                                                        $sectionStart = microtime(true);
+                                                        
                                                         $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
+                                                        $batchTimings['coveo_upload'] = round((microtime(true) - $sectionStart) * 1000);
+                                                        
+                                                        // Log batch timing breakdown
+                                                        $totalBatchTime = round((microtime(true) - $batchStart) * 1000);
+                                                        $timingDetails = implode(', ', array_map(
+                                                            fn($k, $v) => "{$k}={$v}ms",
+                                                            array_keys($batchTimings),
+                                                            array_values($batchTimings)
+                                                        ));
+                                                        $this->coveoLogger->info("[PERF] Batch {$page}/{$totalPages}: {$totalBatchTime}ms total - {$timingDetails}");
+                                                        
                                                         $this->coveoLogger->info("Batch {$page}/{$totalPages} synced successfully");
                                                         // Update progress tracking - batch succeeded
                                                         try {

@@ -1067,6 +1067,9 @@ class Data extends AbstractHelper
         // Wrap database operations in try-catch for resilience
         // If bulk loading fails, the cached getter will fall back to the original per-product method
         try {
+            $timings = [];
+            $sectionStart = microtime(true);
+            
             $connection = $this->resourceConnection->getConnection();
             
             // Detect link field (row_id for Commerce Cloud, entity_id for Open Source)
@@ -1099,6 +1102,8 @@ class Data extends AbstractHelper
                     return;
                 }
             }
+            $timings['entity_row_map'] = round((microtime(true) - $sectionStart) * 1000);
+            $sectionStart = microtime(true);
             
             // Get attribute metadata
             $attributeTable = $connection->getTableName('eav_attribute');
@@ -1132,6 +1137,8 @@ class Data extends AbstractHelper
                 $this->dictionaryCacheLoaded = true;
                 return;
             }
+            $timings['attribute_metadata'] = round((microtime(true) - $sectionStart) * 1000);
+            $sectionStart = microtime(true);
             
             // Initialize cache structure
             foreach ($productIds as $productId) {
@@ -1155,6 +1162,8 @@ class Data extends AbstractHelper
             foreach ($productWebsiteResults as $row) {
                 $productWebsites[$row['product_id']][] = (int)$row['website_id'];
             }
+            $timings['website_assignments'] = round((microtime(true) - $sectionStart) * 1000);
+            $sectionStart = microtime(true);
             
             // Build store-to-website map
             $storeWebsiteMap = [];
@@ -1179,40 +1188,48 @@ class Data extends AbstractHelper
                 ->where('a.attribute_code = ?', 'status');
             $statusAttributeId = $connection->fetchOne($statusAttributeSelect);
             
-            // Load status values per product per store (with fallback to admin scope)
+            // Load status values per product per store with single query (instead of N queries per store)
+            // Query all status values (admin + store-specific) in one query, then COALESCE in PHP
             $productStatusByStore = [];
             if ($statusAttributeId) {
                 $statusTable = $connection->getTableName('catalog_product_entity_int');
-                foreach ($sortedStoreIds as $storeId) {
-                    $statusSelect = $connection->select()
-                        ->from(
-                            ['def' => $statusTable],
-                            [
-                                'link_id' => 'def.' . $linkField,
-                                'status' => new \Zend_Db_Expr('COALESCE(store.value, def.value)')
-                            ]
-                        )
-                        ->joinLeft(
-                            ['store' => $statusTable],
-                            "def.{$linkField} = store.{$linkField} AND store.attribute_id = " . (int)$statusAttributeId . " AND store.store_id = " . (int)$storeId,
-                            []
-                        )
-                        ->where('def.store_id = 0')
-                        ->where('def.attribute_id = ?', $statusAttributeId)
-                        ->where("def.{$linkField} IN (?)", $queryProductIds);
-                    
-                    $statusResults = $connection->fetchAll($statusSelect);
-                    foreach ($statusResults as $row) {
-                        $linkId = $row['link_id'];
-                        $productId = ($linkField === 'row_id') ? ($rowToEntityMap[$linkId] ?? null) : $linkId;
-                        if ($productId !== null) {
-                            $productStatusByStore[$productId][$storeId] = (int)$row['status'];
-                        }
+                $allStoreIds = array_merge([0], $sortedStoreIds); // Include admin (0) for fallback
+                
+                $statusSelect = $connection->select()
+                    ->from(
+                        $statusTable,
+                        [$linkField, 'store_id', 'value']
+                    )
+                    ->where('attribute_id = ?', $statusAttributeId)
+                    ->where("{$linkField} IN (?)", $queryProductIds)
+                    ->where('store_id IN (?)', $allStoreIds);
+                
+                $statusResults = $connection->fetchAll($statusSelect);
+                
+                // Build raw status data: [productId][storeId] = value
+                $rawStatus = [];
+                foreach ($statusResults as $row) {
+                    $linkId = $row[$linkField];
+                    $productId = ($linkField === 'row_id') ? ($rowToEntityMap[$linkId] ?? null) : $linkId;
+                    if ($productId !== null) {
+                        $rawStatus[$productId][$row['store_id']] = (int)$row['value'];
+                    }
+                }
+                
+                // Apply COALESCE logic in PHP: store-specific value ?? admin value
+                foreach ($productIds as $productId) {
+                    $adminStatus = $rawStatus[$productId][0] ?? null; // store_id=0 is admin
+                    foreach ($sortedStoreIds as $storeId) {
+                        $storeStatus = $rawStatus[$productId][$storeId] ?? null;
+                        $productStatusByStore[$productId][$storeId] = $storeStatus ?? $adminStatus;
                     }
                 }
             }
+            $timings['status_loading'] = round((microtime(true) - $sectionStart) * 1000);
+            $sectionStart = microtime(true);
             
             // Query each backend type table for each store
+            $attributeQueryCount = 0;
             foreach ($sortedStoreIds as $storeId) {
                 $storeCode = $storeCodeMap[$storeId] ?? null;
                 if (!$storeCode) continue;
@@ -1246,6 +1263,7 @@ class Data extends AbstractHelper
                         ->where('def.attribute_id IN (?)', $attributeIds);
                     
                     $results = $connection->fetchAll($select);
+                    $attributeQueryCount++;
                     
                     foreach ($results as $row) {
                         $linkId = $row['link_id'];
@@ -1294,13 +1312,20 @@ class Data extends AbstractHelper
                     }
                 }
             }
+            $timings['attribute_values'] = round((microtime(true) - $sectionStart) * 1000);
             
             $this->dictionaryCacheLoaded = true;
             
             $elapsed = round((microtime(true) - $startTime) * 1000);
+            $timingDetails = implode(', ', array_map(
+                fn($k, $v) => "{$k}={$v}ms",
+                array_keys($timings),
+                array_values($timings)
+            ));
             $this->coveoLogger->info(
                 "[PERF] preloadDictionaryValues: Loaded " . count($dictionaryFields) . " fields for " . 
-                count($productIds) . " products across " . count($sortedStoreIds) . " stores in {$elapsed}ms"
+                count($productIds) . " products across " . count($sortedStoreIds) . " stores in {$elapsed}ms " .
+                "({$attributeQueryCount} queries) - Breakdown: {$timingDetails}"
             );
             
         } catch (\Exception $e) {
