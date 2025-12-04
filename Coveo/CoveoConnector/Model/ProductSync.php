@@ -221,6 +221,12 @@ class ProductSync extends AbstractModel
                                             $batchTimings['preload_dictionary'] = round((microtime(true) - $batchStart) * 1000);
                                             $sectionStart = microtime(true);
                                             
+                                            // PERFORMANCE: Pre-load all categories for this batch in bulk
+                                            // This eliminates N+1 queries by loading all categories once instead of per-product
+                                            $this->dataHelper->preloadCategoriesForProducts($batchCollection, $store->getId());
+                                            $batchTimings['preload_categories'] = round((microtime(true) - $sectionStart) * 1000);
+                                            $sectionStart = microtime(true);
+                                            
                                             try {
                                                 $productCollectionArray = $this->getParentChildData($batchCollection);
                                             } catch (\Exception $e) {
@@ -367,8 +373,9 @@ class ProductSync extends AbstractModel
                                         $batchCollection->clear();
                                         unset($batchCollection, $productCollectionArray, $productDataArray);
                                         
-                                        // Clear dictionary cache to free memory
+                                        // Clear dictionary and category caches to free memory
                                         $this->dataHelper->clearDictionaryCache();
+                                        $this->dataHelper->clearCategoryCache();
                                         
                                         // Force garbage collection to free memory
                                         if (function_exists('gc_collect_cycles')) {
@@ -415,6 +422,11 @@ class ProductSync extends AbstractModel
 
     /**
      * Shared Catalog Product Data Full Sync
+     *
+     * @todo PERFORMANCE: This method could benefit from bulk category loading optimization
+     *       similar to getFullSync(). Currently processes products one by one via getProductsBySku()
+     *       which causes N+1 queries. If shared catalog sync becomes a performance concern,
+     *       refactor to batch load products and use preloadCategoriesForProducts().
      *
      * @param int $sharedCatalogId
      * @param string|null $cronRun
@@ -568,12 +580,41 @@ class ProductSync extends AbstractModel
         // Track bundle children IDs that need SKU lookup (for fallback case)
         $bundleChildIdsToLookup = array();
         
+        // Granular timing for getParentChildData
+        $timing = [
+            'getParentProducts' => 0,
+            'getAssociatedProducts' => 0,
+            'getUsedProducts' => 0,
+            'bundleGetChildren' => 0,
+            'bundleGetChildrenIds' => 0,
+            'loopOverhead' => 0
+        ];
+        $counts = [
+            'products' => 0,
+            'grouped' => 0,
+            'configurable' => 0,
+            'bundleApi' => 0,
+            'bundleFallback' => 0
+        ];
+        $loopStart = microtime(true);
+        
         foreach ($productCollection as $product) {
             try {
+                $counts['products']++;
+                
+                // Time getParentProducts
+                $t1 = microtime(true);
                 $parentProductArray[$product->getEntityId()] = $this->dataHelper->getParentProducts($product, Data::PRODUCT);
+                $timing['getParentProducts'] += (microtime(true) - $t1);
+                
+                // Time getAssociatedProducts (always called for grouped check)
+                $t2 = microtime(true);
                 $groupChildren = $product->getTypeInstance(true)->getAssociatedProducts($product);
+                $timing['getAssociatedProducts'] += (microtime(true) - $t2);
+                
                 $parentProductArray[$product->getEntityId()][Data::EC_PARENT_ID] = $product->getEntityId();
                 if (count($groupChildren) > 0) {
+                    $counts['grouped']++;
                     foreach ($groupChildren as $child) {
                         $parentProductArray[$child->getId()][Data::OBJECTTYPE] = Data::VARIANT;
                         $parentProductArray[$child->getId()][Data::EC_PARENT_ID] = $product->getEntityId();
@@ -584,7 +625,12 @@ class ProductSync extends AbstractModel
                     }
                 }
                 if ($product->getTypeId() == Data::CONFIGURABLE) {
+                    $counts['configurable']++;
+                    // Time getUsedProducts
+                    $t3 = microtime(true);
                     $configurableChildren = $product->getTypeInstance()->getUsedProducts($product);
+                    $timing['getUsedProducts'] += (microtime(true) - $t3);
+                    
                     if (count($configurableChildren) > 0) {
                         foreach ($configurableChildren as $child) {
                             $parentProductArray[$child->getId()][Data::OBJECTTYPE] = Data::VARIANT;
@@ -597,9 +643,13 @@ class ProductSync extends AbstractModel
                     }
                 }
                 if ($product->getTypeId() == Data::BUNDLE) {
+                    // Time bundle getChildren API
+                    $t4 = microtime(true);
                     $bundleChildren = $this->productLinkManagement->getChildren($product->getSku());
+                    $timing['bundleGetChildren'] += (microtime(true) - $t4);
 
                     if (count($bundleChildren) > 0) {
+                        $counts['bundleApi']++;
                         foreach ($bundleChildren as $child) {
                             $parentProductArray[$child->getEntityId()][Data::OBJECTTYPE] = Data::VARIANT;
                             $parentProductArray[$child->getEntityId()][Data::EC_PARENT_ID] = $product->getEntityId();
@@ -609,8 +659,13 @@ class ProductSync extends AbstractModel
                             $parentChildSkus[$product->getEntityId()][] = $child->getSku();
                         }
                     } else {
+                        $counts['bundleFallback']++;
+                        // Time bundle fallback getChildrenIds
+                        $t5 = microtime(true);
                         $typeInstance = $product->getTypeInstance();
                         $requiredChildrenIds = $typeInstance->getChildrenIds($product->getEntityId(), false);
+                        $timing['bundleGetChildrenIds'] += (microtime(true) - $t5);
+                        
                         foreach ($requiredChildrenIds as $Childrenkey => $Childrenvalue) {
                             foreach ($Childrenvalue as $key => $value) {
                                 $parentProductArray[$value][Data::OBJECTTYPE] = Data::VARIANT;
@@ -631,6 +686,12 @@ class ProductSync extends AbstractModel
             }
         }
         
+        $loopTotal = microtime(true) - $loopStart;
+        $timing['loopOverhead'] = $loopTotal - array_sum(array_diff_key($timing, ['loopOverhead' => 0]));
+        
+        // Time post-loop processing
+        $postLoopStart = microtime(true);
+        
         // Batch lookup SKUs for bundle children loaded by ID (single query)
         if (!empty($bundleChildIdsToLookup)) {
             $childIds = array_keys($bundleChildIdsToLookup);
@@ -648,6 +709,25 @@ class ProductSync extends AbstractModel
                 $parentProductArray[$parentId][Data::EC_VARIANT_SKUS] = implode(',', array_unique($childSkus));
             }
         }
+        
+        $postLoopTime = microtime(true) - $postLoopStart;
+        
+        // Log granular timing breakdown
+        $this->coveoLogger->info(sprintf(
+            "[getParentChildData TIMING] products=%d | getParentProducts=%.0fms | getAssociatedProducts=%.0fms | getUsedProducts=%.0fms (cfg=%d) | bundleGetChildren=%.0fms (api=%d) | bundleGetChildrenIds=%.0fms (fallback=%d) | loopOverhead=%.0fms | postLoop=%.0fms | grouped=%d",
+            $counts['products'],
+            $timing['getParentProducts'] * 1000,
+            $timing['getAssociatedProducts'] * 1000,
+            $timing['getUsedProducts'] * 1000,
+            $counts['configurable'],
+            $timing['bundleGetChildren'] * 1000,
+            $counts['bundleApi'],
+            $timing['bundleGetChildrenIds'] * 1000,
+            $counts['bundleFallback'],
+            $timing['loopOverhead'] * 1000,
+            $postLoopTime * 1000,
+            $counts['grouped']
+        ));
         
         $productCollectionArray[Data::PARENT_PRODUCT_ARRAY] = $parentProductArray;
         $productCollectionArray[Data::CHILD_PRODUCT_ARRAY] = $childProductArray;

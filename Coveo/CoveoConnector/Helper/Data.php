@@ -175,6 +175,25 @@ class Data extends AbstractHelper
     const MAX_JSON_PAYLOAD_SIZE_IN_MB = 250;
 
     /**
+     * Category cache for bulk loading optimization
+     * Structure: [categoryId => ['name' => string, 'url' => string, 'parent_ids' => array, 'category' => object]]
+     * @var array
+     */
+    protected $categoryCache = [];
+
+    /**
+     * Flag to indicate if category cache is populated for current batch
+     * @var bool
+     */
+    protected $categoryCacheLoaded = false;
+
+    /**
+     * Store ID for which category cache was loaded
+     * @var int|null
+     */
+    protected $categoryCacheStoreId = null;
+
+    /**
      * @var DateTime
      */
     protected $dateTime;
@@ -1517,6 +1536,126 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Preload all categories for a batch of products (PERFORMANCE OPTIMIZATION)
+     * This eliminates N+1 queries by loading all categories and their parents in bulk
+     *
+     * @param \Magento\Catalog\Model\ResourceModel\Product\Collection $productCollection
+     * @param int|null $storeId
+     * @return void
+     */
+    public function preloadCategoriesForProducts($productCollection, $storeId = null)
+    {
+        try {
+            $storeId = $storeId ?: $this->storeManager->getStore()->getId();
+            
+            // Clear previous cache if store changed
+            if ($this->categoryCacheStoreId !== $storeId) {
+                $this->clearCategoryCache();
+            }
+            
+            // Collect all category IDs from all products in the batch
+            $allCategoryIds = [];
+            foreach ($productCollection as $product) {
+                $categoryIds = $product->getCategoryIds();
+                if (!empty($categoryIds)) {
+                    foreach ($categoryIds as $catId) {
+                        $allCategoryIds[$catId] = $catId;
+                    }
+                }
+            }
+            
+            if (empty($allCategoryIds)) {
+                $this->categoryCacheLoaded = true;
+                $this->categoryCacheStoreId = $storeId;
+                return;
+            }
+            
+            // Start store emulation once for the entire batch
+            $initialEnvironment = $this->appEmulation->startEnvironmentEmulation(
+                $storeId, 
+                \Magento\Framework\App\Area::AREA_FRONTEND, 
+                true
+            );
+            
+            // Load all product categories in a single query
+            $categoryCollection = $this->categoryCollectionFactory->create();
+            $categoryCollection->addAttributeToSelect('*');
+            $categoryCollection->addUrlRewriteToResult();
+            $categoryCollection->setStoreId($storeId);
+            $categoryCollection->addIsActiveFilter();
+            $categoryCollection->addAttributeToFilter(self::ENTITY_ID, ['in' => array_values($allCategoryIds)]);
+            
+            // Collect all parent IDs we need to load
+            $allParentIds = [];
+            foreach ($categoryCollection as $category) {
+                $parentIds = $category->getParentIds();
+                if (!empty($parentIds)) {
+                    foreach ($parentIds as $parentId) {
+                        if ($parentId > 2 && !isset($allCategoryIds[$parentId])) {
+                            $allParentIds[$parentId] = $parentId;
+                        }
+                    }
+                }
+                // Cache this category
+                $this->categoryCache[$category->getId()] = [
+                    'name' => $category->getName(),
+                    'url' => $category->getUrl(),
+                    'parent_ids' => $category->getParentIds(),
+                    'category' => $category,
+                    'request_path' => $category->getRequestPath()
+                ];
+            }
+            
+            // Load all parent categories that weren't in the product's direct categories
+            if (!empty($allParentIds)) {
+                $parentCollection = $this->categoryCollectionFactory->create();
+                $parentCollection->addAttributeToSelect('*');
+                $parentCollection->addUrlRewriteToResult();
+                $parentCollection->setStoreId($storeId);
+                $parentCollection->addIsActiveFilter();
+                $parentCollection->addAttributeToFilter(self::ENTITY_ID, ['in' => array_values($allParentIds)]);
+                
+                foreach ($parentCollection as $parentCat) {
+                    $this->categoryCache[$parentCat->getId()] = [
+                        'name' => $parentCat->getName(),
+                        'url' => $parentCat->getUrl(),
+                        'parent_ids' => $parentCat->getParentIds(),
+                        'category' => $parentCat,
+                        'request_path' => $parentCat->getRequestPath()
+                    ];
+                }
+            }
+            
+            $this->appEmulation->stopEnvironmentEmulation($initialEnvironment);
+            
+            $this->categoryCacheLoaded = true;
+            $this->categoryCacheStoreId = $storeId;
+            
+            $this->coveoLogger->info(
+                "Category cache loaded: " . count($this->categoryCache) . " categories for " . 
+                count($allCategoryIds) . " product category assignments"
+            );
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error preloading categories: " . $e->getMessage());
+            // If preload fails, getCategoryName will fall back to individual queries
+            $this->categoryCacheLoaded = false;
+        }
+    }
+
+    /**
+     * Clear the category cache (call between batches if needed)
+     *
+     * @return void
+     */
+    public function clearCategoryCache()
+    {
+        $this->categoryCache = [];
+        $this->categoryCacheLoaded = false;
+        $this->categoryCacheStoreId = null;
+    }
+
+    /**
      * Get category name
      *
      * @param array $product
@@ -1539,6 +1678,24 @@ class Data extends AbstractHelper
             // Initialize result array - populated dynamically below
             $categoryLevel = [];
             if (count($categoryIds) > 0) {
+                $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
+                
+                // Check if we can use the pre-loaded cache (PERFORMANCE PATH)
+                // Use == for loose comparison to handle int/string type differences
+                if ($this->categoryCacheLoaded && $this->categoryCacheStoreId == $storeId) {
+                    return $this->getCategoryNameFromCache($categoryIds, $storeId);
+                }
+                
+                // DEBUG: Log cache miss reason with type info
+                static $cacheMissLogged = 0;
+                if ($cacheMissLogged < 3) {
+                    $this->coveoLogger->warning("Category cache miss: cacheLoaded=" . ($this->categoryCacheLoaded ? 'true' : 'false') . 
+                        ", cacheStoreId=" . var_export($this->categoryCacheStoreId, true) . " (" . gettype($this->categoryCacheStoreId) . ")" .
+                        ", productStoreId=" . var_export($storeId, true) . " (" . gettype($storeId) . ")");
+                    $cacheMissLogged++;
+                }
+                
+                // FALLBACK: Original implementation for when cache is not available
                 $collection = $this->categoryCollectionFactory->create();
                 $collection->addAttributeToSelect('*');
                 $collection->addUrlRewriteToResult();
@@ -1551,7 +1708,6 @@ class Data extends AbstractHelper
                 $categoryArray = array();
                 $categoryUrlArray = array();
                 if ($categories->count() > 0) {
-                    $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
                     $initialEnvironment = $this->appEmulation->startEnvironmentEmulation($storeId, \Magento\Framework\App\Area::AREA_FRONTEND, true);
                     
                     // Batch load all parent categories to avoid N+1 query performance issues
@@ -1708,6 +1864,148 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Get category name using pre-loaded cache (PERFORMANCE OPTIMIZED PATH)
+     * This method is called when categories have been bulk-loaded via preloadCategoriesForProducts()
+     *
+     * @param array $categoryIds
+     * @param int $storeId
+     * @return array
+     */
+    protected function getCategoryNameFromCache($categoryIds, $storeId)
+    {
+        try {
+            // Initialize dynamic category level arrays for names and URLs
+            $categoryLevelNames = [];
+            $categoryLevelUrls = [];
+            for ($i = 1; $i <= self::MAX_CATEGORY_DEPTH; $i++) {
+                $categoryLevelNames[$i] = [];
+                $categoryLevelUrls[$i] = [];
+            }
+            
+            $categoryLevel = [];
+            $categoryArray = [];
+            $categoryUrlArray = [];
+            
+            foreach ($categoryIds as $categoryId) {
+                // Skip if category not in cache (may have been filtered out as inactive)
+                if (!isset($this->categoryCache[$categoryId])) {
+                    continue;
+                }
+                
+                $cachedCategory = $this->categoryCache[$categoryId];
+                $category = $cachedCategory['category'];
+                
+                // Skip root categories
+                if ($categoryId == 0 || $categoryId == 1 || $categoryId == 2) {
+                    continue;
+                }
+                
+                // Apply configurable category filter
+                if (!$this->shouldIncludeCategory($category)) {
+                    continue;
+                }
+                
+                $parentIds = $cachedCategory['parent_ids'] ?? [];
+                $categoryName = '';
+                $categoryUrl = '';
+                $skipCategory = false;
+                
+                // Build category path from cached parents
+                if (!empty($parentIds)) {
+                    foreach ($parentIds as $parentCatId) {
+                        if ($parentCatId == 0 || $parentCatId == 1 || $parentCatId == 2) {
+                            continue;
+                        }
+                        
+                        // Use cached parent category
+                        if (!isset($this->categoryCache[$parentCatId])) {
+                            continue;
+                        }
+                        
+                        $parentCached = $this->categoryCache[$parentCatId];
+                        $parentCategory = $parentCached['category'];
+                        
+                        // If any ancestor is excluded by filter, skip this entire category
+                        if (!$this->shouldIncludeCategory($parentCategory)) {
+                            $skipCategory = true;
+                            break;
+                        }
+                        
+                        if ($categoryName) {
+                            $categoryName = $categoryName . '|' . $parentCached['name'];
+                            $categoryUrl = $categoryUrl . '|' . $parentCached['url'];
+                        } else {
+                            $categoryName = $parentCached['name'];
+                            $categoryUrl = $parentCached['url'];
+                        }
+                    }
+                }
+                
+                // Skip this category if any of its ancestors were excluded
+                if ($skipCategory) {
+                    continue;
+                }
+                
+                if ($categoryName) {
+                    $categoryList = $categoryName . '|' . $cachedCategory['name'];
+                    $categoryUrlList = $categoryUrl . '|' . $cachedCategory['url'];
+                } else {
+                    $categoryList = $cachedCategory['name'];
+                    $categoryUrlList = $cachedCategory['url'];
+                }
+                $categoryArray[] = $categoryList;
+                $categoryUrlArray[] = $categoryUrlList;
+            }
+            
+            // Parse category paths recursively for any depth
+            foreach ($categoryArray as $key => $categoryName) {
+                $catName = explode("|", $categoryName);
+                $catUrl = explode("|", $categoryUrlArray[$key]);
+                $depth = count($catName);
+                
+                // Build cumulative paths for each level
+                for ($level = 1; $level <= min($depth, self::MAX_CATEGORY_DEPTH); $level++) {
+                    $namePath = implode('|', array_slice($catName, 0, $level));
+                    $urlPath = implode('|', array_slice($catUrl, 0, $level));
+                    $categoryLevelNames[$level][] = $namePath;
+                    $categoryLevelUrls[$level][] = $urlPath;
+                }
+            }
+            
+            // De-duplicate and assign to result array for all levels
+            for ($level = 1; $level <= self::MAX_CATEGORY_DEPTH; $level++) {
+                if (empty($categoryLevelNames[$level])) {
+                    continue;
+                }
+                
+                if ($level <= 3) {
+                    $nameKey = constant('self::CAT_CATEGORY_LEVEL_' . $level . '_NAME');
+                    $urlKey = constant('self::CAT_CATEGORY_LEVEL_' . $level . '_URL');
+                } else {
+                    $nameKey = 'cat_category_level_' . $level . '_name';
+                    $urlKey = 'cat_category_level_' . $level . '_url';
+                }
+                
+                $categoryLevel[$nameKey] = array_values(array_unique($categoryLevelNames[$level]));
+                $categoryLevel[$urlKey] = array_values(array_unique($categoryLevelUrls[$level]));
+            }
+            
+            return $categoryLevel;
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error in getCategoryNameFromCache: " . $e->getMessage());
+            return [
+                self::CAT_CATEGORY_LEVEL_1_NAME => [],
+                self::CAT_CATEGORY_LEVEL_2_NAME => [],
+                self::CAT_CATEGORY_LEVEL_3_NAME => [],
+                self::CAT_CATEGORY_LEVEL_1_URL => [],
+                self::CAT_CATEGORY_LEVEL_2_URL => [],
+                self::CAT_CATEGORY_LEVEL_3_URL => []
+            ];
+        }
+    }
+
+    /**
      * Get Image URL
      *
      * @param array $product
@@ -1755,9 +2053,23 @@ class Data extends AbstractHelper
      */
     public function getParentProducts($product)
     {
+        // Granular timing - accumulate across calls
+        static $timing = [
+            'getProductUrl' => 0,
+            'getCategoryName' => 0,
+            'getStockStatus' => 0,
+            'attributeProcessing' => 0,
+            'calls' => 0
+        ];
+        
         try {
+            $t1 = microtime(true);
             $productUrl = $this->getProductUrl($product);
+            $timing['getProductUrl'] += (microtime(true) - $t1);
+            
+            $t2 = microtime(true);
             $categoryLevelArray = $this->getCategoryName($product);
+            $timing['getCategoryName'] += (microtime(true) - $t2);
             
             // Build category level strings for all available levels (dynamic)
             // Collect all category level strings for ec_category field
@@ -1779,10 +2091,16 @@ class Data extends AbstractHelper
             $productDataArray[self::DOCUMENTID] = $productUrl;
             $productDataArray[self::PARMANENTID] = $product->getEntityId();
             $productDataArray[self::EC_PARENT_ID] = $product->getEntityId();
+            
+            $t3 = microtime(true);
             $productDataArray[self::EC_IN_STOCK] = $this->getStockStatus($product->getEntityId());
+            $timing['getStockStatus'] += (microtime(true) - $t3);
+            
             $productDataArray[self::STORE_ID] = $product->getStoreId();
             $productDataArray[self::OBJECTTYPE] = self::PRODUCT;
             $productDataArray[self::TYPE_ID] = $product->getTypeId();
+            
+            $tAttr = microtime(true);
 
             if ($this->getProductAttributes()) {
                 $productAttributesArray = explode(',', $this->getProductAttributes());
@@ -1915,6 +2233,22 @@ class Data extends AbstractHelper
                     }
                 }
             }
+            
+            $timing['attributeProcessing'] += (microtime(true) - $tAttr);
+            $timing['calls']++;
+            
+            // Log every 500 calls
+            if ($timing['calls'] % 500 === 0) {
+                $this->coveoLogger->info(sprintf(
+                    "[getParentProducts TIMING] calls=%d | getProductUrl=%.0fms | getCategoryName=%.0fms | getStockStatus=%.0fms | attributeProcessing=%.0fms",
+                    $timing['calls'],
+                    $timing['getProductUrl'] * 1000,
+                    $timing['getCategoryName'] * 1000,
+                    $timing['getStockStatus'] * 1000,
+                    $timing['attributeProcessing'] * 1000
+                ));
+            }
+            
             return $productDataArray;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
