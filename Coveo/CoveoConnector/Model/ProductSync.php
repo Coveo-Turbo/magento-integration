@@ -169,6 +169,10 @@ class ProductSync extends AbstractModel
                                 if ($openStream != null) {
                                     $openStreamArray = json_decode($openStream);
                                     
+                                    // PERFORMANCE: Pre-load attribute options once per store
+                                    // This caches select/multiselect option labels to avoid repeated lookups
+                                    $this->dataHelper->preloadAttributeOptions($store->getId());
+                                    
                                     // Initialize progress tracking
                                     if (!$cronRun) {
                                         $this->syncProgress->startSync($totalPages, $totalProducts, $store->getCode(), $store->getName());
@@ -387,6 +391,9 @@ class ProductSync extends AbstractModel
                                     $this->coveoStreamApi->getCloseStream(
                                         $apiUrl, $apiKey, $organizationId, $openStreamArray->streamId, $sourceId
                                     );
+                                    
+                                    // Clear attribute cache before moving to next store
+                                    $this->dataHelper->clearAttributeCache();
                                     
                                     // Mark sync as completed
                                     $this->syncProgress->completeSync(true);

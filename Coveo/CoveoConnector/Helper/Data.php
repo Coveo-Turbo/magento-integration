@@ -194,6 +194,26 @@ class Data extends AbstractHelper
     protected $categoryCacheStoreId = null;
 
     /**
+     * Attribute options cache for bulk loading optimization
+     * Structure: [attributeCode => [optionId => optionLabel]]
+     * @var array
+     */
+    protected $attributeOptionsCache = [];
+
+    /**
+     * Attribute metadata cache (frontend_input, usesSource)
+     * Structure: [attributeCode => ['frontend_input' => string, 'uses_source' => bool, 'attribute' => object]]
+     * @var array
+     */
+    protected $attributeMetadataCache = [];
+
+    /**
+     * Flag to indicate if attribute cache is populated
+     * @var bool
+     */
+    protected $attributeCacheLoaded = false;
+
+    /**
      * @var DateTime
      */
     protected $dateTime;
@@ -1656,6 +1676,227 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Preload attribute options for all configured product attributes
+     * This caches attribute metadata and option values to avoid repeated lookups
+     *
+     * @param int|null $storeId
+     * @return void
+     */
+    public function preloadAttributeOptions($storeId = null)
+    {
+        if ($this->attributeCacheLoaded) {
+            return;
+        }
+        
+        try {
+            $storeId = $storeId ?: $this->storeManager->getStore()->getId();
+            $productAttributes = $this->getProductAttributes();
+            
+            if (empty($productAttributes)) {
+                $this->attributeCacheLoaded = true;
+                return;
+            }
+            
+            $attributeCodes = explode(',', $productAttributes);
+            // Add visibility which is always processed
+            $attributeCodes[] = self::VISIBILITY;
+            $attributeCodes = array_unique($attributeCodes);
+            
+            $connection = $this->resourceConnection->getConnection();
+            
+            // Load attribute metadata and identify select/multiselect attributes
+            $selectAttributes = [];
+            foreach ($attributeCodes as $attributeCode) {
+                $attributeCode = trim($attributeCode);
+                if (empty($attributeCode)) {
+                    continue;
+                }
+                
+                // Get attribute metadata from eav_attribute
+                $select = $connection->select()
+                    ->from(
+                        ['ea' => $connection->getTableName('eav_attribute')],
+                        ['attribute_id', 'attribute_code', 'frontend_input', 'source_model']
+                    )
+                    ->join(
+                        ['et' => $connection->getTableName('eav_entity_type')],
+                        'ea.entity_type_id = et.entity_type_id',
+                        []
+                    )
+                    ->where('et.entity_type_code = ?', 'catalog_product')
+                    ->where('ea.attribute_code = ?', $attributeCode);
+                
+                $attrData = $connection->fetchRow($select);
+                
+                if ($attrData) {
+                    $usesSource = in_array($attrData['frontend_input'], ['select', 'multiselect'], true);
+                    $this->attributeMetadataCache[$attributeCode] = [
+                        'attribute_id' => $attrData['attribute_id'],
+                        'frontend_input' => $attrData['frontend_input'],
+                        'uses_source' => $usesSource,
+                        'source_model' => $attrData['source_model']
+                    ];
+                    
+                    if ($usesSource && empty($attrData['source_model'])) {
+                        // Standard EAV options (not custom source model)
+                        $selectAttributes[$attributeCode] = $attrData['attribute_id'];
+                    } elseif ($usesSource) {
+                        // Log attributes with custom source models (not cacheable)
+                        $this->coveoLogger->debug("Attr {$attributeCode} has source_model: {$attrData['source_model']} - using fallback");
+                    }
+                }
+            }
+            
+            // Bulk load option values for select/multiselect attributes
+            if (!empty($selectAttributes)) {
+                $attributeIds = array_values($selectAttributes);
+                
+                // Load option values with store-specific labels
+                $select = $connection->select()
+                    ->from(
+                        ['eao' => $connection->getTableName('eav_attribute_option')],
+                        ['attribute_id', 'option_id']
+                    )
+                    ->joinLeft(
+                        ['eaov_store' => $connection->getTableName('eav_attribute_option_value')],
+                        'eao.option_id = eaov_store.option_id AND eaov_store.store_id = ' . (int)$storeId,
+                        []
+                    )
+                    ->joinLeft(
+                        ['eaov_default' => $connection->getTableName('eav_attribute_option_value')],
+                        'eao.option_id = eaov_default.option_id AND eaov_default.store_id = 0',
+                        []
+                    )
+                    ->columns([
+                        'value' => new \Zend_Db_Expr('COALESCE(eaov_store.value, eaov_default.value)')
+                    ])
+                    ->where('eao.attribute_id IN (?)', $attributeIds);
+                
+                $options = $connection->fetchAll($select);
+                
+                // Build attribute code to option_id => label mapping
+                $attrIdToCode = array_flip($selectAttributes);
+                foreach ($options as $option) {
+                    $attrCode = $attrIdToCode[$option['attribute_id']] ?? null;
+                    if ($attrCode && $option['value'] !== null) {
+                        if (!isset($this->attributeOptionsCache[$attrCode])) {
+                            $this->attributeOptionsCache[$attrCode] = [];
+                        }
+                        $this->attributeOptionsCache[$attrCode][$option['option_id']] = $option['value'];
+                    }
+                }
+            }
+            
+            $this->attributeCacheLoaded = true;
+            $this->coveoLogger->info(
+                "Attribute cache loaded: " . count($this->attributeMetadataCache) . " attributes, " .
+                count($this->attributeOptionsCache) . " with cached options"
+            );
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error preloading attribute options: " . $e->getMessage());
+            $this->attributeCacheLoaded = false;
+        }
+    }
+
+    /**
+     * Get attribute option label from cache (or fall back to standard method)
+     *
+     * @param mixed $product
+     * @param string $attributeCode
+     * @param mixed $value
+     * @return mixed
+     */
+    public function getAttributeTextCached($product, $attributeCode, $value)
+    {
+        if ($value === null || $value === '') {
+            return $value;
+        }
+        
+        // Check if we have cached metadata for this attribute
+        if (isset($this->attributeMetadataCache[$attributeCode])) {
+            $metadata = $this->attributeMetadataCache[$attributeCode];
+            
+            // If it's not a select/multiselect, return raw value
+            if (!$metadata['uses_source']) {
+                return $value;
+            }
+            
+            // Check if we have cached options (standard EAV options)
+            if (isset($this->attributeOptionsCache[$attributeCode])) {
+                // Handle multiselect (comma-separated values)
+                if ($metadata['frontend_input'] === 'multiselect' && strpos($value, ',') !== false) {
+                    $optionIds = explode(',', $value);
+                    $labels = [];
+                    foreach ($optionIds as $optionId) {
+                        $optionId = trim($optionId);
+                        if (isset($this->attributeOptionsCache[$attributeCode][$optionId])) {
+                            $labels[] = $this->attributeOptionsCache[$attributeCode][$optionId];
+                        }
+                    }
+                    return !empty($labels) ? implode(', ', $labels) : $value;
+                }
+                
+                // Single select
+                if (isset($this->attributeOptionsCache[$attributeCode][$value])) {
+                    return $this->attributeOptionsCache[$attributeCode][$value];
+                }
+            }
+            
+            // Has custom source model - fall back to standard method
+            if (!empty($metadata['source_model'])) {
+                return $product->getAttributeText($attributeCode);
+            }
+        }
+        
+        // Fall back to standard Magento method
+        return $product->getAttributeText($attributeCode);
+    }
+
+    /**
+     * Format attribute source value using cache when possible
+     *
+     * @param mixed $product
+     * @param string $attributeCode
+     * @param mixed $value
+     * @return mixed
+     */
+    public function formatAttributeValueCached($product, $attributeCode, $value)
+    {
+        if ($value === null || $value === '') {
+            return $value;
+        }
+        
+        // Check if we have cached metadata for this attribute
+        if (isset($this->attributeMetadataCache[$attributeCode])) {
+            $metadata = $this->attributeMetadataCache[$attributeCode];
+            
+            // If it's not a select/multiselect, return raw value
+            if (!$metadata['uses_source']) {
+                return $value;
+            }
+            
+            // Use cached option lookup
+            return $this->getAttributeTextCached($product, $attributeCode, $value);
+        }
+        
+        // Fall back to original method
+        return $this->formatAttributeSourceValue($product, $attributeCode, $value);
+    }
+
+    /**
+     * Clear the attribute cache
+     *
+     * @return void
+     */
+    public function clearAttributeCache()
+    {
+        $this->attributeOptionsCache = [];
+        $this->attributeMetadataCache = [];
+        $this->attributeCacheLoaded = false;
+    }
+
+    /**
      * Get category name
      *
      * @param array $product
@@ -2061,6 +2302,16 @@ class Data extends AbstractHelper
             'attributeProcessing' => 0,
             'calls' => 0
         ];
+        // Granular attribute timing
+        static $attrTiming = [
+            'isDictionaryField' => 0,
+            'getDictionaryCache' => 0,
+            'getImageUrl' => 0,
+            'formatAttrValue' => 0,
+            'getAttributeText' => 0,
+            'urlDictionary' => 0,
+            'other' => 0
+        ];
         
         try {
             $t1 = microtime(true);
@@ -2115,9 +2366,14 @@ class Data extends AbstractHelper
                         $productDataArray[self::EC_SHORTDESC] = $product->getShortDescription();
                     } elseif ($productAttribute == self::PRICE) {
                         // Check if price should be a dictionary field (multi-store values)
-                        if ($this->isDictionaryField(self::PRICE)) {
+                        $tDict = microtime(true);
+                        $isDict = $this->isDictionaryField(self::PRICE);
+                        $attrTiming['isDictionaryField'] += (microtime(true) - $tDict);
+                        if ($isDict) {
                             // PERFORMANCE: Use cached dictionary value (bulk-loaded)
+                            $tCache = microtime(true);
                             $dictionaryValue = $this->getDictionaryFieldValueCached($product->getEntityId(), self::PRICE);
+                            $attrTiming['getDictionaryCache'] += (microtime(true) - $tCache);
                             if ($dictionaryValue !== null) {
                                 // Use ec_price as dictionary field with "" key for default store
                                 $productDataArray[self::EC_PRICE] = $dictionaryValue;
@@ -2164,16 +2420,27 @@ class Data extends AbstractHelper
                             // Note: using implicit continue to handle potential gaps in category levels
                         }
                     } elseif ($productAttribute == self::IMAGE) {
+                        $tImg = microtime(true);
                         $productDataArray[self::EC_IMAGES] = $this->getProductImageUrl($product, self::PRODUCT_BASE_IMAGE);
+                        $attrTiming['getImageUrl'] += (microtime(true) - $tImg);
                     } elseif ($productAttribute == self::THUMBNAIL) {
+                        $tImg = microtime(true);
                         $productDataArray[self::EC_THUMBNAILS] = $this->getProductImageUrl($product, self::PRODUCT_THUMBNAIL_IMAGE);
+                        $attrTiming['getImageUrl'] += (microtime(true) - $tImg);
                     } elseif (self::CAT.$productAttribute == self::CAT.self::SMALL_IMAGE) {
+                        $tImg = microtime(true);
                         $productDataArray[self::CAT.self::SMALL_IMAGE] = $this->getProductImageUrl($product, self::PRODUCT_SMALL_IMAGE);
+                        $attrTiming['getImageUrl'] += (microtime(true) - $tImg);
                     } elseif (self::CAT.$productAttribute == self::CAT.self::URL_KEY) {
                         // Check if url_key should be a dictionary field (multi-store values)
-                        if ($this->isDictionaryField(self::URL_KEY)) {
+                        $tDict = microtime(true);
+                        $isDict = $this->isDictionaryField(self::URL_KEY);
+                        $attrTiming['isDictionaryField'] += (microtime(true) - $tDict);
+                        if ($isDict) {
                             // Build full URLs per store (base_url + url_key + suffix)
+                            $tUrl = microtime(true);
                             $dictionaryValue = $this->getUrlDictionaryFieldValue($product->getEntityId());
+                            $attrTiming['urlDictionary'] += (microtime(true) - $tUrl);
                             if ($dictionaryValue !== null) {
                                 $productDataArray[self::CAT.$productAttribute] = $dictionaryValue;
                             } else {
@@ -2185,9 +2452,12 @@ class Data extends AbstractHelper
                             $productDataArray[self::CAT.$productAttribute] = $this->buildProductSeoUrl($product);
                         }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::VISIBILITY) {
-                        if (null !== $product->getAttributeText(self::VISIBILITY)) {
+                        $tAttrTxt = microtime(true);
+                        $visText = $this->getAttributeTextCached($product, self::VISIBILITY, $product->getData(self::VISIBILITY));
+                        $attrTiming['getAttributeText'] += (microtime(true) - $tAttrTxt);
+                        if (null !== $visText && $visText !== '') {
                             // Replace comma with semicolon for Coveo multi-value field format
-                            $visibilityText = $product->getAttributeText(self::VISIBILITY)->getText();
+                            $visibilityText = is_object($visText) ? $visText->getText() : $visText;
                             $productDataArray[self::CAT.$productAttribute] = str_replace(', ', '; ', $visibilityText);
                         }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::STATUS) {
@@ -2204,31 +2474,33 @@ class Data extends AbstractHelper
                         $productDataArray[self::CAT.$productAttribute] = $product->getMetaDescription();
                     } else {
                         // Check if this attribute should be a dictionary field (multi-store values)
-                        if ($this->isDictionaryField($productAttribute)) {
+                        $tDict = microtime(true);
+                        $isDict = $this->isDictionaryField($productAttribute);
+                        $attrTiming['isDictionaryField'] += (microtime(true) - $tDict);
+                        if ($isDict) {
                             // PERFORMANCE: Use cached dictionary value (bulk-loaded)
+                            $tCache = microtime(true);
                             $dictionaryValue = $this->getDictionaryFieldValueCached($product->getEntityId(), $productAttribute);
+                            $attrTiming['getDictionaryCache'] += (microtime(true) - $tCache);
                             if ($dictionaryValue !== null) {
                                 // Use original field name (cat_attributecode) as dictionary field with "" key for default
                                 $productDataArray[self::CAT.$productAttribute] = $dictionaryValue;
                             } else {
                                 // Fallback to single value if dictionary is empty
                                 $attributeValue = $product->getData($productAttribute);
-                                if ($attributeValue === null || $attributeValue === '') {
-                                    $attributeValue = $product->getAttributeText($productAttribute);
-                                }
-                                $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeSourceValue($product, $productAttribute, $attributeValue);
+                                $tFmt = microtime(true);
+                                $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
+                                $attrTiming['formatAttrValue'] += (microtime(true) - $tFmt);
                             }
                         } else {
                             // Not a dictionary field - use single value
                             // Try to get the attribute value - use getData() for most attributes
                             $attributeValue = $product->getData($productAttribute);
                             
-                            // If getData() returns null, try getAttributeText() for select/multiselect attributes
-                            if ($attributeValue === null || $attributeValue === '') {
-                                $attributeValue = $product->getAttributeText($productAttribute);
-                            }
-                            
-                            $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeSourceValue($product, $productAttribute, $attributeValue);
+                            // Use cached attribute formatting (handles select/multiselect efficiently)
+                            $tFmt = microtime(true);
+                            $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
+                            $attrTiming['formatAttrValue'] += (microtime(true) - $tFmt);
                         }
                     }
                 }
@@ -2237,7 +2509,7 @@ class Data extends AbstractHelper
             $timing['attributeProcessing'] += (microtime(true) - $tAttr);
             $timing['calls']++;
             
-            // Log every 500 calls
+            // Log every 500 calls with attribute timing breakdown
             if ($timing['calls'] % 500 === 0) {
                 $this->coveoLogger->info(sprintf(
                     "[getParentProducts TIMING] calls=%d | getProductUrl=%.0fms | getCategoryName=%.0fms | getStockStatus=%.0fms | attributeProcessing=%.0fms",
@@ -2246,6 +2518,16 @@ class Data extends AbstractHelper
                     $timing['getCategoryName'] * 1000,
                     $timing['getStockStatus'] * 1000,
                     $timing['attributeProcessing'] * 1000
+                ));
+                $this->coveoLogger->info(sprintf(
+                    "[ATTR TIMING] isDictField=%.0fms | getDictCache=%.0fms | getImageUrl=%.0fms | formatAttr=%.0fms | getAttrText=%.0fms | urlDict=%.0fms | other=%.0fms",
+                    $attrTiming['isDictionaryField'] * 1000,
+                    $attrTiming['getDictionaryCache'] * 1000,
+                    $attrTiming['getImageUrl'] * 1000,
+                    $attrTiming['formatAttrValue'] * 1000,
+                    $attrTiming['getAttributeText'] * 1000,
+                    $attrTiming['urlDictionary'] * 1000,
+                    $attrTiming['other'] * 1000
                 ));
             }
             
