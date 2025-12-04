@@ -1837,6 +1837,12 @@ class Data extends AbstractHelper
             return $value;
         }
         
+        // If value is already an object (e.g., Magento\Framework\Phrase), convert to string
+        // This handles cases like quantity_and_stock_status which returns Phrase objects
+        if (is_object($value)) {
+            return (string)$value;
+        }
+        
         // Check if we have cached metadata for this attribute
         if (isset($this->attributeMetadataCache[$attributeCode])) {
             $metadata = $this->attributeMetadataCache[$attributeCode];
