@@ -219,8 +219,12 @@ class ProductSync extends AbstractModel
                                             
                                             // PERFORMANCE: Pre-load dictionary field values for the batch
                                             // This replaces N×M×K productRepository calls with bulk SQL queries
-                                            // Use getAllIds() to avoid loading full product objects into memory
-                                            $batchProductIds = $batchCollection->getAllIds();
+                                            // Note: Don't use getAllIds() as it ignores pagination and returns ALL IDs
+                                            // Instead, collect IDs from the actual paginated collection
+                                            $batchProductIds = [];
+                                            foreach ($batchCollection as $product) {
+                                                $batchProductIds[] = $product->getEntityId();
+                                            }
                                             $this->dataHelper->preloadDictionaryValues($batchProductIds);
                                             $batchTimings['preload_dictionary'] = round((microtime(true) - $batchStart) * 1000);
                                             $sectionStart = microtime(true);
@@ -230,6 +234,10 @@ class ProductSync extends AbstractModel
                                             $this->dataHelper->preloadCategoriesForProducts($batchCollection, $store->getId());
                                             $batchTimings['preload_categories'] = round((microtime(true) - $sectionStart) * 1000);
                                             $sectionStart = microtime(true);
+                                            
+                                            // PERFORMANCE: Pre-load stock status for all products in batch
+                                            // This eliminates N individual stockRegistry calls
+                                            $this->dataHelper->preloadStockStatus($batchProductIds);
                                             
                                             try {
                                                 $productCollectionArray = $this->getParentChildData($batchCollection);
@@ -377,9 +385,10 @@ class ProductSync extends AbstractModel
                                         $batchCollection->clear();
                                         unset($batchCollection, $productCollectionArray, $productDataArray);
                                         
-                                        // Clear dictionary and category caches to free memory
+                                        // Clear dictionary, category, and stock caches to free memory
                                         $this->dataHelper->clearDictionaryCache();
                                         $this->dataHelper->clearCategoryCache();
+                                        $this->dataHelper->clearStockCache();
                                         
                                         // Force garbage collection to free memory
                                         if (function_exists('gc_collect_cycles')) {

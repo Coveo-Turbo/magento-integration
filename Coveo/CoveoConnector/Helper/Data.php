@@ -214,6 +214,19 @@ class Data extends AbstractHelper
     protected $attributeCacheLoaded = false;
 
     /**
+     * Stock status cache for bulk loading optimization
+     * Structure: [productId => bool (is_in_stock)]
+     * @var array
+     */
+    protected $stockStatusCache = [];
+
+    /**
+     * Flag to indicate if stock cache is populated for current batch
+     * @var bool
+     */
+    protected $stockCacheLoaded = false;
+
+    /**
      * @var DateTime
      */
     protected $dateTime;
@@ -1897,6 +1910,82 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Preload stock status for a batch of products (PERFORMANCE OPTIMIZATION)
+     * This eliminates N individual stockRegistry calls by loading all stock data in bulk
+     *
+     * @param array $productIds Array of product entity IDs
+     * @return void
+     */
+    public function preloadStockStatus(array $productIds)
+    {
+        if (empty($productIds)) {
+            $this->stockCacheLoaded = true;
+            return;
+        }
+        
+        try {
+            // Clear previous cache
+            $this->stockStatusCache = [];
+            
+            $connection = $this->resourceConnection->getConnection();
+            
+            // Query cataloginventory_stock_status table directly for better performance
+            // This table stores the computed stock status (is_in_stock) per product/stock
+            $stockStatusTable = $connection->getTableName('cataloginventory_stock_status');
+            
+            $select = $connection->select()
+                ->from($stockStatusTable, ['product_id', 'stock_status'])
+                ->where('product_id IN (?)', $productIds)
+                ->where('stock_id = ?', 1); // Default stock
+            
+            $results = $connection->fetchAll($select);
+            
+            // Build cache - default to false for products not found
+            foreach ($productIds as $productId) {
+                $this->stockStatusCache[$productId] = false;
+            }
+            
+            foreach ($results as $row) {
+                $this->stockStatusCache[$row['product_id']] = (bool)$row['stock_status'];
+            }
+            
+            $this->stockCacheLoaded = true;
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error preloading stock status: " . $e->getMessage());
+            $this->stockCacheLoaded = false;
+        }
+    }
+
+    /**
+     * Get stock status using cache when available
+     *
+     * @param int $productId
+     * @return bool
+     */
+    public function getStockStatusCached($productId)
+    {
+        // Use cache if available
+        if ($this->stockCacheLoaded && isset($this->stockStatusCache[$productId])) {
+            return $this->stockStatusCache[$productId];
+        }
+        
+        // Fall back to original method
+        return $this->getStockStatus($productId);
+    }
+
+    /**
+     * Clear the stock status cache
+     *
+     * @return void
+     */
+    public function clearStockCache()
+    {
+        $this->stockStatusCache = [];
+        $this->stockCacheLoaded = false;
+    }
+
+    /**
      * Get category name
      *
      * @param array $product
@@ -2344,7 +2433,7 @@ class Data extends AbstractHelper
             $productDataArray[self::EC_PARENT_ID] = $product->getEntityId();
             
             $t3 = microtime(true);
-            $productDataArray[self::EC_IN_STOCK] = $this->getStockStatus($product->getEntityId());
+            $productDataArray[self::EC_IN_STOCK] = $this->getStockStatusCached($product->getEntityId());
             $timing['getStockStatus'] += (microtime(true) - $t3);
             
             $productDataArray[self::STORE_ID] = $product->getStoreId();
