@@ -1960,11 +1960,8 @@ class Data extends AbstractHelper
                 3 => 'Search',
                 4 => 'Catalog, Search'
             ],
-            // Tax Class
-            'Magento\Tax\Model\TaxClass\Source\Product' => [
-                0 => 'None',
-                2 => 'Taxable Goods'
-            ],
+            // Tax Class - IDs are user-defined and vary between installations, so don't hardcode
+            'Magento\Tax\Model\TaxClass\Source\Product' => null,
             // Boolean (Yes/No)
             'Magento\Eav\Model\Entity\Attribute\Source\Boolean' => [
                 0 => 'No',
@@ -2447,33 +2444,9 @@ class Data extends AbstractHelper
      */
     public function getParentProducts($product)
     {
-        // Granular timing - accumulate across calls
-        static $timing = [
-            'getProductUrl' => 0,
-            'getCategoryName' => 0,
-            'getStockStatus' => 0,
-            'attributeProcessing' => 0,
-            'calls' => 0
-        ];
-        // Granular attribute timing
-        static $attrTiming = [
-            'isDictionaryField' => 0,
-            'getDictionaryCache' => 0,
-            'getImageUrl' => 0,
-            'formatAttrValue' => 0,
-            'getAttributeText' => 0,
-            'urlDictionary' => 0,
-            'other' => 0
-        ];
-        
         try {
-            $t1 = microtime(true);
             $productUrl = $this->getProductUrl($product);
-            $timing['getProductUrl'] += (microtime(true) - $t1);
-            
-            $t2 = microtime(true);
             $categoryLevelArray = $this->getCategoryName($product);
-            $timing['getCategoryName'] += (microtime(true) - $t2);
             
             // Build category level strings for all available levels (dynamic)
             // Collect all category level strings for ec_category field
@@ -2495,16 +2468,10 @@ class Data extends AbstractHelper
             $productDataArray[self::DOCUMENTID] = $productUrl;
             $productDataArray[self::PARMANENTID] = $product->getEntityId();
             $productDataArray[self::EC_PARENT_ID] = $product->getEntityId();
-            
-            $t3 = microtime(true);
             $productDataArray[self::EC_IN_STOCK] = $this->getStockStatusCached($product->getEntityId());
-            $timing['getStockStatus'] += (microtime(true) - $t3);
-            
             $productDataArray[self::STORE_ID] = $product->getStoreId();
             $productDataArray[self::OBJECTTYPE] = self::PRODUCT;
             $productDataArray[self::TYPE_ID] = $product->getTypeId();
-            
-            $tAttr = microtime(true);
 
             if ($this->getProductAttributes()) {
                 $productAttributesArray = explode(',', $this->getProductAttributes());
@@ -2519,14 +2486,10 @@ class Data extends AbstractHelper
                         $productDataArray[self::EC_SHORTDESC] = $product->getShortDescription();
                     } elseif ($productAttribute == self::PRICE) {
                         // Check if price should be a dictionary field (multi-store values)
-                        $tDict = microtime(true);
                         $isDict = $this->isDictionaryField(self::PRICE);
-                        $attrTiming['isDictionaryField'] += (microtime(true) - $tDict);
                         if ($isDict) {
                             // PERFORMANCE: Use cached dictionary value (bulk-loaded)
-                            $tCache = microtime(true);
                             $dictionaryValue = $this->getDictionaryFieldValueCached($product->getEntityId(), self::PRICE);
-                            $attrTiming['getDictionaryCache'] += (microtime(true) - $tCache);
                             if ($dictionaryValue !== null) {
                                 // Use ec_price as dictionary field with "" key for default store
                                 $productDataArray[self::EC_PRICE] = $dictionaryValue;
@@ -2573,27 +2536,17 @@ class Data extends AbstractHelper
                             // Note: using implicit continue to handle potential gaps in category levels
                         }
                     } elseif ($productAttribute == self::IMAGE) {
-                        $tImg = microtime(true);
                         $productDataArray[self::EC_IMAGES] = $this->getProductImageUrl($product, self::PRODUCT_BASE_IMAGE);
-                        $attrTiming['getImageUrl'] += (microtime(true) - $tImg);
                     } elseif ($productAttribute == self::THUMBNAIL) {
-                        $tImg = microtime(true);
                         $productDataArray[self::EC_THUMBNAILS] = $this->getProductImageUrl($product, self::PRODUCT_THUMBNAIL_IMAGE);
-                        $attrTiming['getImageUrl'] += (microtime(true) - $tImg);
                     } elseif (self::CAT.$productAttribute == self::CAT.self::SMALL_IMAGE) {
-                        $tImg = microtime(true);
                         $productDataArray[self::CAT.self::SMALL_IMAGE] = $this->getProductImageUrl($product, self::PRODUCT_SMALL_IMAGE);
-                        $attrTiming['getImageUrl'] += (microtime(true) - $tImg);
                     } elseif (self::CAT.$productAttribute == self::CAT.self::URL_KEY) {
                         // Check if url_key should be a dictionary field (multi-store values)
-                        $tDict = microtime(true);
                         $isDict = $this->isDictionaryField(self::URL_KEY);
-                        $attrTiming['isDictionaryField'] += (microtime(true) - $tDict);
                         if ($isDict) {
                             // Build full URLs per store (base_url + url_key + suffix)
-                            $tUrl = microtime(true);
                             $dictionaryValue = $this->getUrlDictionaryFieldValue($product->getEntityId());
-                            $attrTiming['urlDictionary'] += (microtime(true) - $tUrl);
                             if ($dictionaryValue !== null) {
                                 $productDataArray[self::CAT.$productAttribute] = $dictionaryValue;
                             } else {
@@ -2605,9 +2558,7 @@ class Data extends AbstractHelper
                             $productDataArray[self::CAT.$productAttribute] = $this->buildProductSeoUrl($product);
                         }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::VISIBILITY) {
-                        $tAttrTxt = microtime(true);
                         $visText = $this->getAttributeTextCached($product, self::VISIBILITY, $product->getData(self::VISIBILITY));
-                        $attrTiming['getAttributeText'] += (microtime(true) - $tAttrTxt);
                         if (null !== $visText && $visText !== '') {
                             // Replace comma with semicolon for Coveo multi-value field format
                             $visibilityText = is_object($visText) ? $visText->getText() : $visText;
@@ -2627,23 +2578,17 @@ class Data extends AbstractHelper
                         $productDataArray[self::CAT.$productAttribute] = $product->getMetaDescription();
                     } else {
                         // Check if this attribute should be a dictionary field (multi-store values)
-                        $tDict = microtime(true);
                         $isDict = $this->isDictionaryField($productAttribute);
-                        $attrTiming['isDictionaryField'] += (microtime(true) - $tDict);
                         if ($isDict) {
                             // PERFORMANCE: Use cached dictionary value (bulk-loaded)
-                            $tCache = microtime(true);
                             $dictionaryValue = $this->getDictionaryFieldValueCached($product->getEntityId(), $productAttribute);
-                            $attrTiming['getDictionaryCache'] += (microtime(true) - $tCache);
                             if ($dictionaryValue !== null) {
                                 // Use original field name (cat_attributecode) as dictionary field with "" key for default
                                 $productDataArray[self::CAT.$productAttribute] = $dictionaryValue;
                             } else {
                                 // Fallback to single value if dictionary is empty
                                 $attributeValue = $product->getData($productAttribute);
-                                $tFmt = microtime(true);
                                 $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
-                                $attrTiming['formatAttrValue'] += (microtime(true) - $tFmt);
                             }
                         } else {
                             // Not a dictionary field - use single value
@@ -2651,37 +2596,10 @@ class Data extends AbstractHelper
                             $attributeValue = $product->getData($productAttribute);
                             
                             // Use cached attribute formatting (handles select/multiselect efficiently)
-                            $tFmt = microtime(true);
                             $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
-                            $attrTiming['formatAttrValue'] += (microtime(true) - $tFmt);
                         }
                     }
                 }
-            }
-            
-            $timing['attributeProcessing'] += (microtime(true) - $tAttr);
-            $timing['calls']++;
-            
-            // Log every 500 calls with attribute timing breakdown
-            if ($timing['calls'] % 500 === 0) {
-                $this->coveoLogger->info(sprintf(
-                    "[getParentProducts TIMING] calls=%d | getProductUrl=%.0fms | getCategoryName=%.0fms | getStockStatus=%.0fms | attributeProcessing=%.0fms",
-                    $timing['calls'],
-                    $timing['getProductUrl'] * 1000,
-                    $timing['getCategoryName'] * 1000,
-                    $timing['getStockStatus'] * 1000,
-                    $timing['attributeProcessing'] * 1000
-                ));
-                $this->coveoLogger->info(sprintf(
-                    "[ATTR TIMING] isDictField=%.0fms | getDictCache=%.0fms | getImageUrl=%.0fms | formatAttr=%.0fms | getAttrText=%.0fms | urlDict=%.0fms | other=%.0fms",
-                    $attrTiming['isDictionaryField'] * 1000,
-                    $attrTiming['getDictionaryCache'] * 1000,
-                    $attrTiming['getImageUrl'] * 1000,
-                    $attrTiming['formatAttrValue'] * 1000,
-                    $attrTiming['getAttributeText'] * 1000,
-                    $attrTiming['urlDictionary'] * 1000,
-                    $attrTiming['other'] * 1000
-                ));
             }
             
             return $productDataArray;
