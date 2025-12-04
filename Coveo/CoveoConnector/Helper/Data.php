@@ -175,6 +175,58 @@ class Data extends AbstractHelper
     const MAX_JSON_PAYLOAD_SIZE_IN_MB = 250;
 
     /**
+     * Category cache for bulk loading optimization
+     * Structure: [categoryId => ['name' => string, 'url' => string, 'parent_ids' => array, 'category' => object]]
+     * @var array
+     */
+    protected $categoryCache = [];
+
+    /**
+     * Flag to indicate if category cache is populated for current batch
+     * @var bool
+     */
+    protected $categoryCacheLoaded = false;
+
+    /**
+     * Store ID for which category cache was loaded
+     * @var int|null
+     */
+    protected $categoryCacheStoreId = null;
+
+    /**
+     * Attribute options cache for bulk loading optimization
+     * Structure: [attributeCode => [optionId => optionLabel]]
+     * @var array
+     */
+    protected $attributeOptionsCache = [];
+
+    /**
+     * Attribute metadata cache (frontend_input, usesSource)
+     * Structure: [attributeCode => ['frontend_input' => string, 'uses_source' => bool, 'attribute' => object]]
+     * @var array
+     */
+    protected $attributeMetadataCache = [];
+
+    /**
+     * Flag to indicate if attribute cache is populated
+     * @var bool
+     */
+    protected $attributeCacheLoaded = false;
+
+    /**
+     * Stock status cache for bulk loading optimization
+     * Structure: [productId => bool (is_in_stock)]
+     * @var array
+     */
+    protected $stockStatusCache = [];
+
+    /**
+     * Flag to indicate if stock cache is populated for current batch
+     * @var bool
+     */
+    protected $stockCacheLoaded = false;
+
+    /**
      * @var DateTime
      */
     protected $dateTime;
@@ -1067,6 +1119,9 @@ class Data extends AbstractHelper
         // Wrap database operations in try-catch for resilience
         // If bulk loading fails, the cached getter will fall back to the original per-product method
         try {
+            $timings = [];
+            $sectionStart = microtime(true);
+            
             $connection = $this->resourceConnection->getConnection();
             
             // Detect link field (row_id for Commerce Cloud, entity_id for Open Source)
@@ -1099,6 +1154,8 @@ class Data extends AbstractHelper
                     return;
                 }
             }
+            $timings['entity_row_map'] = round((microtime(true) - $sectionStart) * 1000);
+            $sectionStart = microtime(true);
             
             // Get attribute metadata
             $attributeTable = $connection->getTableName('eav_attribute');
@@ -1132,6 +1189,8 @@ class Data extends AbstractHelper
                 $this->dictionaryCacheLoaded = true;
                 return;
             }
+            $timings['attribute_metadata'] = round((microtime(true) - $sectionStart) * 1000);
+            $sectionStart = microtime(true);
             
             // Initialize cache structure
             foreach ($productIds as $productId) {
@@ -1155,6 +1214,8 @@ class Data extends AbstractHelper
             foreach ($productWebsiteResults as $row) {
                 $productWebsites[$row['product_id']][] = (int)$row['website_id'];
             }
+            $timings['website_assignments'] = round((microtime(true) - $sectionStart) * 1000);
+            $sectionStart = microtime(true);
             
             // Build store-to-website map
             $storeWebsiteMap = [];
@@ -1179,40 +1240,48 @@ class Data extends AbstractHelper
                 ->where('a.attribute_code = ?', 'status');
             $statusAttributeId = $connection->fetchOne($statusAttributeSelect);
             
-            // Load status values per product per store (with fallback to admin scope)
+            // Load status values per product per store with single query (instead of N queries per store)
+            // Query all status values (admin + store-specific) in one query, then COALESCE in PHP
             $productStatusByStore = [];
             if ($statusAttributeId) {
                 $statusTable = $connection->getTableName('catalog_product_entity_int');
-                foreach ($sortedStoreIds as $storeId) {
-                    $statusSelect = $connection->select()
-                        ->from(
-                            ['def' => $statusTable],
-                            [
-                                'link_id' => 'def.' . $linkField,
-                                'status' => new \Zend_Db_Expr('COALESCE(store.value, def.value)')
-                            ]
-                        )
-                        ->joinLeft(
-                            ['store' => $statusTable],
-                            "def.{$linkField} = store.{$linkField} AND store.attribute_id = " . (int)$statusAttributeId . " AND store.store_id = " . (int)$storeId,
-                            []
-                        )
-                        ->where('def.store_id = 0')
-                        ->where('def.attribute_id = ?', $statusAttributeId)
-                        ->where("def.{$linkField} IN (?)", $queryProductIds);
-                    
-                    $statusResults = $connection->fetchAll($statusSelect);
-                    foreach ($statusResults as $row) {
-                        $linkId = $row['link_id'];
-                        $productId = ($linkField === 'row_id') ? ($rowToEntityMap[$linkId] ?? null) : $linkId;
-                        if ($productId !== null) {
-                            $productStatusByStore[$productId][$storeId] = (int)$row['status'];
-                        }
+                $allStoreIds = array_merge([0], $sortedStoreIds); // Include admin (0) for fallback
+                
+                $statusSelect = $connection->select()
+                    ->from(
+                        $statusTable,
+                        [$linkField, 'store_id', 'value']
+                    )
+                    ->where('attribute_id = ?', $statusAttributeId)
+                    ->where("{$linkField} IN (?)", $queryProductIds)
+                    ->where('store_id IN (?)', $allStoreIds);
+                
+                $statusResults = $connection->fetchAll($statusSelect);
+                
+                // Build raw status data: [productId][storeId] = value
+                $rawStatus = [];
+                foreach ($statusResults as $row) {
+                    $linkId = $row[$linkField];
+                    $productId = ($linkField === 'row_id') ? ($rowToEntityMap[$linkId] ?? null) : $linkId;
+                    if ($productId !== null) {
+                        $rawStatus[$productId][$row['store_id']] = (int)$row['value'];
+                    }
+                }
+                
+                // Apply COALESCE logic in PHP: store-specific value ?? admin value
+                foreach ($productIds as $productId) {
+                    $adminStatus = $rawStatus[$productId][0] ?? null; // store_id=0 is admin
+                    foreach ($sortedStoreIds as $storeId) {
+                        $storeStatus = $rawStatus[$productId][$storeId] ?? null;
+                        $productStatusByStore[$productId][$storeId] = $storeStatus !== null ? $storeStatus : $adminStatus;
                     }
                 }
             }
+            $timings['status_loading'] = round((microtime(true) - $sectionStart) * 1000);
+            $sectionStart = microtime(true);
             
             // Query each backend type table for each store
+            $attributeQueryCount = 0;
             foreach ($sortedStoreIds as $storeId) {
                 $storeCode = $storeCodeMap[$storeId] ?? null;
                 if (!$storeCode) continue;
@@ -1246,6 +1315,7 @@ class Data extends AbstractHelper
                         ->where('def.attribute_id IN (?)', $attributeIds);
                     
                     $results = $connection->fetchAll($select);
+                    $attributeQueryCount++;
                     
                     foreach ($results as $row) {
                         $linkId = $row['link_id'];
@@ -1294,13 +1364,20 @@ class Data extends AbstractHelper
                     }
                 }
             }
+            $timings['attribute_values'] = round((microtime(true) - $sectionStart) * 1000);
             
             $this->dictionaryCacheLoaded = true;
             
             $elapsed = round((microtime(true) - $startTime) * 1000);
+            $timingDetails = implode(', ', array_map(
+                fn($k, $v) => "{$k}={$v}ms",
+                array_keys($timings),
+                array_values($timings)
+            ));
             $this->coveoLogger->info(
                 "[PERF] preloadDictionaryValues: Loaded " . count($dictionaryFields) . " fields for " . 
-                count($productIds) . " products across " . count($sortedStoreIds) . " stores in {$elapsed}ms"
+                count($productIds) . " products across " . count($sortedStoreIds) . " stores in {$elapsed}ms " .
+                "({$attributeQueryCount} queries) - Breakdown: {$timingDetails}"
             );
             
         } catch (\Exception $e) {
@@ -1492,6 +1569,502 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Preload all categories for a batch of products (PERFORMANCE OPTIMIZATION)
+     * This eliminates N+1 queries by loading all categories and their parents in bulk
+     *
+     * @param \Magento\Catalog\Model\ResourceModel\Product\Collection $productCollection
+     * @param int|null $storeId
+     * @return void
+     */
+    public function preloadCategoriesForProducts($productCollection, $storeId = null)
+    {
+        try {
+            $storeId = $storeId ?: $this->storeManager->getStore()->getId();
+            
+            // Clear previous cache if store changed
+            if ($this->categoryCacheStoreId !== $storeId) {
+                $this->clearCategoryCache();
+            }
+            
+            // Collect all category IDs from all products in the batch
+            $allCategoryIds = [];
+            foreach ($productCollection as $product) {
+                $categoryIds = $product->getCategoryIds();
+                if (!empty($categoryIds)) {
+                    foreach ($categoryIds as $catId) {
+                        $allCategoryIds[$catId] = $catId;
+                    }
+                }
+            }
+            
+            if (empty($allCategoryIds)) {
+                $this->categoryCacheLoaded = true;
+                $this->categoryCacheStoreId = $storeId;
+                return;
+            }
+            
+            // Start store emulation once for the entire batch
+            $initialEnvironment = $this->appEmulation->startEnvironmentEmulation(
+                $storeId, 
+                \Magento\Framework\App\Area::AREA_FRONTEND, 
+                true
+            );
+            
+            // Load all product categories in a single query
+            $categoryCollection = $this->categoryCollectionFactory->create();
+            $categoryCollection->addAttributeToSelect('*');
+            $categoryCollection->addUrlRewriteToResult();
+            $categoryCollection->setStoreId($storeId);
+            $categoryCollection->addIsActiveFilter();
+            $categoryCollection->addAttributeToFilter(self::ENTITY_ID, ['in' => array_values($allCategoryIds)]);
+            
+            // Collect all parent IDs we need to load
+            $allParentIds = [];
+            foreach ($categoryCollection as $category) {
+                $parentIds = $category->getParentIds();
+                if (!empty($parentIds)) {
+                    foreach ($parentIds as $parentId) {
+                        if ($parentId > 2 && !isset($allCategoryIds[$parentId])) {
+                            $allParentIds[$parentId] = $parentId;
+                        }
+                    }
+                }
+                // Cache this category
+                $this->categoryCache[$category->getId()] = [
+                    'name' => $category->getName(),
+                    'url' => $category->getUrl(),
+                    'parent_ids' => $category->getParentIds(),
+                    'category' => $category,
+                    'request_path' => $category->getRequestPath()
+                ];
+            }
+            
+            // Load all parent categories that weren't in the product's direct categories
+            if (!empty($allParentIds)) {
+                $parentCollection = $this->categoryCollectionFactory->create();
+                $parentCollection->addAttributeToSelect('*');
+                $parentCollection->addUrlRewriteToResult();
+                $parentCollection->setStoreId($storeId);
+                $parentCollection->addIsActiveFilter();
+                $parentCollection->addAttributeToFilter(self::ENTITY_ID, ['in' => array_values($allParentIds)]);
+                
+                foreach ($parentCollection as $parentCat) {
+                    $this->categoryCache[$parentCat->getId()] = [
+                        'name' => $parentCat->getName(),
+                        'url' => $parentCat->getUrl(),
+                        'parent_ids' => $parentCat->getParentIds(),
+                        'category' => $parentCat,
+                        'request_path' => $parentCat->getRequestPath()
+                    ];
+                }
+            }
+            
+            $this->appEmulation->stopEnvironmentEmulation($initialEnvironment);
+            
+            $this->categoryCacheLoaded = true;
+            $this->categoryCacheStoreId = $storeId;
+            
+            $this->coveoLogger->info(
+                "Category cache loaded: " . count($this->categoryCache) . " categories for " . 
+                count($allCategoryIds) . " product category assignments"
+            );
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error preloading categories: " . $e->getMessage());
+            // If preload fails, getCategoryName will fall back to individual queries
+            $this->categoryCacheLoaded = false;
+        }
+    }
+
+    /**
+     * Clear the category cache (call between batches if needed)
+     *
+     * @return void
+     */
+    public function clearCategoryCache()
+    {
+        $this->categoryCache = [];
+        $this->categoryCacheLoaded = false;
+        $this->categoryCacheStoreId = null;
+    }
+
+    /**
+     * Preload attribute options for all configured product attributes
+     * This caches attribute metadata and option values to avoid repeated lookups
+     *
+     * @param int|null $storeId
+     * @return void
+     */
+    public function preloadAttributeOptions($storeId = null)
+    {
+        if ($this->attributeCacheLoaded) {
+            return;
+        }
+        
+        try {
+            $storeId = $storeId ?: $this->storeManager->getStore()->getId();
+            $productAttributes = $this->getProductAttributes();
+            
+            if (empty($productAttributes)) {
+                $this->attributeCacheLoaded = true;
+                return;
+            }
+            
+            $attributeCodes = explode(',', $productAttributes);
+            // Add visibility which is always processed
+            $attributeCodes[] = self::VISIBILITY;
+            $attributeCodes = array_unique($attributeCodes);
+            
+            $connection = $this->resourceConnection->getConnection();
+            
+            // Load attribute metadata and identify select/multiselect attributes
+            $selectAttributes = [];
+            foreach ($attributeCodes as $attributeCode) {
+                $attributeCode = trim($attributeCode);
+                if (empty($attributeCode)) {
+                    continue;
+                }
+                
+                // Get attribute metadata from eav_attribute
+                $select = $connection->select()
+                    ->from(
+                        ['ea' => $connection->getTableName('eav_attribute')],
+                        ['attribute_id', 'attribute_code', 'frontend_input', 'source_model']
+                    )
+                    ->join(
+                        ['et' => $connection->getTableName('eav_entity_type')],
+                        'ea.entity_type_id = et.entity_type_id',
+                        []
+                    )
+                    ->where('et.entity_type_code = ?', 'catalog_product')
+                    ->where('ea.attribute_code = ?', $attributeCode);
+                
+                $attrData = $connection->fetchRow($select);
+                
+                if ($attrData) {
+                    $usesSource = in_array($attrData['frontend_input'], ['select', 'multiselect'], true);
+                    $this->attributeMetadataCache[$attributeCode] = [
+                        'attribute_id' => $attrData['attribute_id'],
+                        'frontend_input' => $attrData['frontend_input'],
+                        'uses_source' => $usesSource,
+                        'source_model' => $attrData['source_model']
+                    ];
+                    
+                    // Determine if this attribute uses EAV option tables
+                    // Include: no source_model OR Source\Table (both use eav_attribute_option tables)
+                    $sourceModel = $attrData['source_model'] ?? '';
+                    $usesEavOptionTables = empty($sourceModel) || 
+                        strpos($sourceModel, 'Source\\Table') !== false ||
+                        $sourceModel === 'Magento\Eav\Model\Entity\Attribute\Source\Table';
+                    
+                    if ($usesSource && $usesEavOptionTables) {
+                        // Standard EAV options OR Source\Table (both use eav_attribute_option tables)
+                        $selectAttributes[$attributeCode] = $attrData['attribute_id'];
+                    } elseif ($usesSource && !empty($sourceModel)) {
+                        // Cache well-known source model options statically
+                        $sourceModelOptions = $this->getWellKnownSourceModelOptions($sourceModel);
+                        if ($sourceModelOptions !== null) {
+                            $this->attributeOptionsCache[$attributeCode] = $sourceModelOptions;
+                        }
+                        // Note: Attributes with uncached source_model will fall back to getAttributeText()
+                    }
+                }
+            }
+            
+            // Bulk load option values for select/multiselect attributes
+            if (!empty($selectAttributes)) {
+                $attributeIds = array_values($selectAttributes);
+                
+                // Load option values with store-specific labels
+                $select = $connection->select()
+                    ->from(
+                        ['eao' => $connection->getTableName('eav_attribute_option')],
+                        ['attribute_id', 'option_id']
+                    )
+                    ->joinLeft(
+                        ['eaov_store' => $connection->getTableName('eav_attribute_option_value')],
+                        'eao.option_id = eaov_store.option_id AND eaov_store.store_id = ' . (int)$storeId,
+                        []
+                    )
+                    ->joinLeft(
+                        ['eaov_default' => $connection->getTableName('eav_attribute_option_value')],
+                        'eao.option_id = eaov_default.option_id AND eaov_default.store_id = 0',
+                        []
+                    )
+                    ->columns([
+                        'value' => new \Zend_Db_Expr('COALESCE(eaov_store.value, eaov_default.value)')
+                    ])
+                    ->where('eao.attribute_id IN (?)', $attributeIds);
+                
+                $options = $connection->fetchAll($select);
+                
+                // Build attribute code to option_id => label mapping
+                $attrIdToCode = array_flip($selectAttributes);
+                foreach ($options as $option) {
+                    $attrCode = $attrIdToCode[$option['attribute_id']] ?? null;
+                    if ($attrCode && $option['value'] !== null) {
+                        if (!isset($this->attributeOptionsCache[$attrCode])) {
+                            $this->attributeOptionsCache[$attrCode] = [];
+                        }
+                        $this->attributeOptionsCache[$attrCode][$option['option_id']] = $option['value'];
+                    }
+                }
+            }
+            
+            $this->attributeCacheLoaded = true;
+            $this->coveoLogger->info(
+                "Attribute cache loaded: " . count($this->attributeMetadataCache) . " attributes, " .
+                count($this->attributeOptionsCache) . " with cached options"
+            );
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error preloading attribute options: " . $e->getMessage());
+            $this->attributeCacheLoaded = false;
+        }
+    }
+
+    /**
+     * Get attribute option label from cache (or fall back to standard method)
+     *
+     * @param mixed $product
+     * @param string $attributeCode
+     * @param mixed $value
+     * @return mixed
+     */
+    public function getAttributeTextCached($product, $attributeCode, $value)
+    {
+        if ($value === null || $value === '') {
+            return $value;
+        }
+        
+        // If value is already an object (e.g., Magento\Framework\Phrase), convert to string
+        // This handles cases like quantity_and_stock_status which returns Phrase objects
+        if (is_object($value)) {
+            return (string)$value;
+        }
+        
+        // Check if we have cached metadata for this attribute
+        if (isset($this->attributeMetadataCache[$attributeCode])) {
+            $metadata = $this->attributeMetadataCache[$attributeCode];
+            
+            // If it's not a select/multiselect, return raw value
+            if (!$metadata['uses_source']) {
+                return $value;
+            }
+            
+            // Check if we have cached options (standard EAV options)
+            if (isset($this->attributeOptionsCache[$attributeCode])) {
+                // Handle multiselect (comma-separated values)
+                if ($metadata['frontend_input'] === 'multiselect' && strpos($value, ',') !== false) {
+                    $optionIds = explode(',', $value);
+                    $labels = [];
+                    foreach ($optionIds as $optionId) {
+                        $optionId = trim($optionId);
+                        if (isset($this->attributeOptionsCache[$attributeCode][$optionId])) {
+                            $labels[] = $this->attributeOptionsCache[$attributeCode][$optionId];
+                        }
+                    }
+                    return !empty($labels) ? implode(', ', $labels) : $value;
+                }
+                
+                // Single select
+                if (isset($this->attributeOptionsCache[$attributeCode][$value])) {
+                    return $this->attributeOptionsCache[$attributeCode][$value];
+                }
+            }
+            
+            // Has custom source model - try standard method but handle errors
+            if (!empty($metadata['source_model'])) {
+                try {
+                    if (method_exists($product, 'getAttributeText')) {
+                        $text = $product->getAttributeText($attributeCode);
+                        return $text !== false ? $text : $value;
+                    }
+                } catch (\Exception $e) {
+                    // Fall through to return raw value
+                }
+                return $value;
+            }
+        }
+        
+        // Fall back to standard Magento method (no metadata cached)
+        try {
+            if (method_exists($product, 'getAttributeText')) {
+                $text = $product->getAttributeText($attributeCode);
+                return $text !== false ? $text : $value;
+            }
+        } catch (\Exception $e) {
+            // Fall through to return raw value
+        }
+        return $value;
+    }
+
+    /**
+     * Format attribute source value using cache when possible
+     *
+     * @param mixed $product
+     * @param string $attributeCode
+     * @param mixed $value
+     * @return mixed
+     */
+    public function formatAttributeValueCached($product, $attributeCode, $value)
+    {
+        if ($value === null || $value === '') {
+            return $value;
+        }
+        
+        // Check if we have cached metadata for this attribute
+        if (isset($this->attributeMetadataCache[$attributeCode])) {
+            $metadata = $this->attributeMetadataCache[$attributeCode];
+            
+            // If it's not a select/multiselect, return raw value
+            if (!$metadata['uses_source']) {
+                return $value;
+            }
+            
+            // Use cached option lookup
+            return $this->getAttributeTextCached($product, $attributeCode, $value);
+        }
+        
+        // Fall back to original method
+        return $this->formatAttributeSourceValue($product, $attributeCode, $value);
+    }
+
+    /**
+     * Clear the attribute cache
+     *
+     * @return void
+     */
+    public function clearAttributeCache()
+    {
+        $this->attributeOptionsCache = [];
+        $this->attributeMetadataCache = [];
+        $this->attributeCacheLoaded = false;
+    }
+
+    /**
+     * Get static option mappings for well-known Magento source models
+     * These are standard Magento options that don't change, so we can hardcode them
+     *
+     * @param string $sourceModel The source model class name
+     * @return array|null Array of option_id => label, or null if not a known source model
+     */
+    protected function getWellKnownSourceModelOptions($sourceModel)
+    {
+        // Static mappings for common Magento source models
+        // These option IDs are standard Magento values
+        $knownSourceModels = [
+            // Product Status
+            'Magento\Catalog\Model\Product\Attribute\Source\Status' => [
+                1 => 'Enabled',
+                2 => 'Disabled'
+            ],
+            // Product Visibility
+            'Magento\Catalog\Model\Product\Visibility' => [
+                1 => 'Not Visible Individually',
+                2 => 'Catalog',
+                3 => 'Search',
+                4 => 'Catalog, Search'
+            ],
+            // Tax Class - IDs are user-defined and vary between installations, so don't hardcode
+            'Magento\Tax\Model\TaxClass\Source\Product' => null,
+            // Boolean (Yes/No)
+            'Magento\Eav\Model\Entity\Attribute\Source\Boolean' => [
+                0 => 'No',
+                1 => 'Yes'
+            ],
+            // Stock Status (for quantity_and_stock_status)
+            'Magento\CatalogInventory\Model\Source\Stock' => [
+                0 => 'Out of Stock',
+                1 => 'In Stock'
+            ],
+            // Country of Manufacture
+            'Magento\Catalog\Model\Product\Attribute\Source\Countryofmanufacture' => null, // Too many options, let it fall back
+        ];
+        
+        return $knownSourceModels[$sourceModel] ?? null;
+    }
+
+    /**
+     * Preload stock status for a batch of products (PERFORMANCE OPTIMIZATION)
+     * This eliminates N individual stockRegistry calls by loading all stock data in bulk
+     *
+     * @param array $productIds Array of product entity IDs
+     * @return void
+     */
+    public function preloadStockStatus(array $productIds)
+    {
+        if (empty($productIds)) {
+            $this->stockCacheLoaded = true;
+            return;
+        }
+        
+        try {
+            // Clear previous cache
+            $this->stockStatusCache = [];
+            
+            $connection = $this->resourceConnection->getConnection();
+            
+            // Query cataloginventory_stock_status table directly for better performance
+            // This table stores the computed stock status (is_in_stock) per product/stock
+            $stockStatusTable = $connection->getTableName('cataloginventory_stock_status');
+            
+            $select = $connection->select()
+                ->from($stockStatusTable, ['product_id', 'stock_status'])
+                ->where('product_id IN (?)', $productIds)
+                ->where('stock_id = ?', 1); // Default stock
+            
+            $results = $connection->fetchAll($select);
+            
+            // Build cache: set stock status for products found in results
+            foreach ($results as $row) {
+                $this->stockStatusCache[$row['product_id']] = (bool)$row['stock_status'];
+            }
+            
+            // Only set default for products not found in results
+            foreach ($productIds as $productId) {
+                if (!isset($this->stockStatusCache[$productId])) {
+                    $this->stockStatusCache[$productId] = false;
+                }
+            }
+            
+            $this->stockCacheLoaded = true;
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error preloading stock status: " . $e->getMessage());
+            $this->stockCacheLoaded = false;
+        }
+    }
+
+    /**
+     * Get stock status using cache when available
+     *
+     * @param int $productId
+     * @return bool
+     */
+    public function getStockStatusCached($productId)
+    {
+        // Use cache if available
+        if ($this->stockCacheLoaded && isset($this->stockStatusCache[$productId])) {
+            return $this->stockStatusCache[$productId];
+        }
+        
+        // Fall back to original method
+        return $this->getStockStatus($productId);
+    }
+
+    /**
+     * Clear the stock status cache
+     *
+     * @return void
+     */
+    public function clearStockCache()
+    {
+        $this->stockStatusCache = [];
+        $this->stockCacheLoaded = false;
+    }
+
+    /**
      * Get category name
      *
      * @param array $product
@@ -1514,6 +2087,15 @@ class Data extends AbstractHelper
             // Initialize result array - populated dynamically below
             $categoryLevel = [];
             if (count($categoryIds) > 0) {
+                $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
+                
+                // Check if we can use the pre-loaded cache (PERFORMANCE PATH)
+                // Use == for loose comparison to handle int/string type differences
+                if ($this->categoryCacheLoaded && $this->categoryCacheStoreId == $storeId) {
+                    return $this->getCategoryNameFromCache($categoryIds, $storeId);
+                }
+                
+                // FALLBACK: Original implementation for when cache is not available
                 $collection = $this->categoryCollectionFactory->create();
                 $collection->addAttributeToSelect('*');
                 $collection->addUrlRewriteToResult();
@@ -1526,7 +2108,6 @@ class Data extends AbstractHelper
                 $categoryArray = array();
                 $categoryUrlArray = array();
                 if ($categories->count() > 0) {
-                    $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
                     $initialEnvironment = $this->appEmulation->startEnvironmentEmulation($storeId, \Magento\Framework\App\Area::AREA_FRONTEND, true);
                     
                     // Batch load all parent categories to avoid N+1 query performance issues
@@ -1683,6 +2264,144 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Get category name using pre-loaded cache (PERFORMANCE OPTIMIZED PATH)
+     * This method is called when categories have been bulk-loaded via preloadCategoriesForProducts()
+     *
+     * @param array $categoryIds
+     * @param int $storeId
+     * @return array
+     */
+    protected function getCategoryNameFromCache($categoryIds, $storeId)
+    {
+        try {
+            // Initialize dynamic category level arrays for names and URLs
+            $categoryLevelNames = [];
+            $categoryLevelUrls = [];
+            for ($i = 1; $i <= self::MAX_CATEGORY_DEPTH; $i++) {
+                $categoryLevelNames[$i] = [];
+                $categoryLevelUrls[$i] = [];
+            }
+            
+            $categoryLevel = [];
+            $categoryArray = [];
+            $categoryUrlArray = [];
+            
+            foreach ($categoryIds as $categoryId) {
+                // Skip if category not in cache (may have been filtered out as inactive)
+                if (!isset($this->categoryCache[$categoryId])) {
+                    continue;
+                }
+                
+                $cachedCategory = $this->categoryCache[$categoryId];
+                $category = $cachedCategory['category'];
+                
+                // Skip root categories
+                if ($categoryId == 0 || $categoryId == 1 || $categoryId == 2) {
+                    continue;
+                }
+                
+                // Apply configurable category filter
+                if (!$this->shouldIncludeCategory($category)) {
+                    continue;
+                }
+                
+                $parentIds = $cachedCategory['parent_ids'] ?? [];
+                $categoryName = '';
+                $categoryUrl = '';
+                $skipCategory = false;
+                
+                // Build category path from cached parents
+                if (!empty($parentIds)) {
+                    foreach ($parentIds as $parentCatId) {
+                        if ($parentCatId == 0 || $parentCatId == 1 || $parentCatId == 2) {
+                            continue;
+                        }
+                        
+                        // Use cached parent category
+                        if (!isset($this->categoryCache[$parentCatId])) {
+                            continue;
+                        }
+                        
+                        $parentCached = $this->categoryCache[$parentCatId];
+                        $parentCategory = $parentCached['category'];
+                        
+                        // If any ancestor is excluded by filter, skip this entire category
+                        if (!$this->shouldIncludeCategory($parentCategory)) {
+                            $skipCategory = true;
+                            break;
+                        }
+                        
+                        if ($categoryName) {
+                            $categoryName = $categoryName . '|' . $parentCached['name'];
+                            $categoryUrl = $categoryUrl . '|' . $parentCached['url'];
+                        } else {
+                            $categoryName = $parentCached['name'];
+                            $categoryUrl = $parentCached['url'];
+                        }
+                    }
+                }
+                
+                // Skip this category if any of its ancestors were excluded
+                if ($skipCategory) {
+                    continue;
+                }
+                
+                if ($categoryName) {
+                    $categoryList = $categoryName . '|' . $cachedCategory['name'];
+                    $categoryUrlList = $categoryUrl . '|' . $cachedCategory['url'];
+                } else {
+                    $categoryList = $cachedCategory['name'];
+                    $categoryUrlList = $cachedCategory['url'];
+                }
+                $categoryArray[] = $categoryList;
+                $categoryUrlArray[] = $categoryUrlList;
+            }
+            
+            // Parse category paths recursively for any depth
+            foreach ($categoryArray as $key => $categoryName) {
+                $catName = explode("|", $categoryName);
+                $catUrl = explode("|", $categoryUrlArray[$key]);
+                $depth = count($catName);
+                
+                // Build cumulative paths for each level
+                for ($level = 1; $level <= min($depth, self::MAX_CATEGORY_DEPTH); $level++) {
+                    $namePath = implode('|', array_slice($catName, 0, $level));
+                    $urlPath = implode('|', array_slice($catUrl, 0, $level));
+                    $categoryLevelNames[$level][] = $namePath;
+                    $categoryLevelUrls[$level][] = $urlPath;
+                }
+            }
+            
+            // De-duplicate and assign to result array for all levels
+            for ($level = 1; $level <= self::MAX_CATEGORY_DEPTH; $level++) {
+                if (empty($categoryLevelNames[$level])) {
+                    continue;
+                }
+                
+                // Use consistent string format for all levels
+                $nameKey = 'cat_category_level_' . $level . '_name';
+                $urlKey = 'cat_category_level_' . $level . '_url';
+                
+                $categoryLevel[$nameKey] = array_values(array_unique($categoryLevelNames[$level]));
+                $categoryLevel[$urlKey] = array_values(array_unique($categoryLevelUrls[$level]));
+            }
+            
+            return $categoryLevel;
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error in getCategoryNameFromCache: " . $e->getMessage());
+            return [
+                self::CAT_CATEGORY_LEVEL_1_NAME => [],
+                self::CAT_CATEGORY_LEVEL_2_NAME => [],
+                self::CAT_CATEGORY_LEVEL_3_NAME => [],
+                self::CAT_CATEGORY_LEVEL_1_URL => [],
+                self::CAT_CATEGORY_LEVEL_2_URL => [],
+                self::CAT_CATEGORY_LEVEL_3_URL => []
+            ];
+        }
+    }
+
+    /**
      * Get Image URL
      *
      * @param array $product
@@ -1754,7 +2473,7 @@ class Data extends AbstractHelper
             $productDataArray[self::DOCUMENTID] = $productUrl;
             $productDataArray[self::PARMANENTID] = $product->getEntityId();
             $productDataArray[self::EC_PARENT_ID] = $product->getEntityId();
-            $productDataArray[self::EC_IN_STOCK] = $this->getStockStatus($product->getEntityId());
+            $productDataArray[self::EC_IN_STOCK] = $this->getStockStatusCached($product->getEntityId());
             $productDataArray[self::STORE_ID] = $product->getStoreId();
             $productDataArray[self::OBJECTTYPE] = self::PRODUCT;
             $productDataArray[self::TYPE_ID] = $product->getTypeId();
@@ -1772,7 +2491,8 @@ class Data extends AbstractHelper
                         $productDataArray[self::EC_SHORTDESC] = $product->getShortDescription();
                     } elseif ($productAttribute == self::PRICE) {
                         // Check if price should be a dictionary field (multi-store values)
-                        if ($this->isDictionaryField(self::PRICE)) {
+                        $isDict = $this->isDictionaryField(self::PRICE);
+                        if ($isDict) {
                             // PERFORMANCE: Use cached dictionary value (bulk-loaded)
                             $dictionaryValue = $this->getDictionaryFieldValueCached($product->getEntityId(), self::PRICE);
                             if ($dictionaryValue !== null) {
@@ -1828,7 +2548,8 @@ class Data extends AbstractHelper
                         $productDataArray[self::CAT.self::SMALL_IMAGE] = $this->getProductImageUrl($product, self::PRODUCT_SMALL_IMAGE);
                     } elseif (self::CAT.$productAttribute == self::CAT.self::URL_KEY) {
                         // Check if url_key should be a dictionary field (multi-store values)
-                        if ($this->isDictionaryField(self::URL_KEY)) {
+                        $isDict = $this->isDictionaryField(self::URL_KEY);
+                        if ($isDict) {
                             // Build full URLs per store (base_url + url_key + suffix)
                             $dictionaryValue = $this->getUrlDictionaryFieldValue($product->getEntityId());
                             if ($dictionaryValue !== null) {
@@ -1842,9 +2563,10 @@ class Data extends AbstractHelper
                             $productDataArray[self::CAT.$productAttribute] = $this->buildProductSeoUrl($product);
                         }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::VISIBILITY) {
-                        if (null !== $product->getAttributeText(self::VISIBILITY)) {
+                        $visText = $this->getAttributeTextCached($product, self::VISIBILITY, $product->getData(self::VISIBILITY));
+                        if (null !== $visText && $visText !== '') {
                             // Replace comma with semicolon for Coveo multi-value field format
-                            $visibilityText = $product->getAttributeText(self::VISIBILITY)->getText();
+                            $visibilityText = (string)$visText;
                             $productDataArray[self::CAT.$productAttribute] = str_replace(', ', '; ', $visibilityText);
                         }
                     } elseif (self::CAT.$productAttribute == self::CAT.self::STATUS) {
@@ -1861,7 +2583,8 @@ class Data extends AbstractHelper
                         $productDataArray[self::CAT.$productAttribute] = $product->getMetaDescription();
                     } else {
                         // Check if this attribute should be a dictionary field (multi-store values)
-                        if ($this->isDictionaryField($productAttribute)) {
+                        $isDict = $this->isDictionaryField($productAttribute);
+                        if ($isDict) {
                             // PERFORMANCE: Use cached dictionary value (bulk-loaded)
                             $dictionaryValue = $this->getDictionaryFieldValueCached($product->getEntityId(), $productAttribute);
                             if ($dictionaryValue !== null) {
@@ -1870,26 +2593,25 @@ class Data extends AbstractHelper
                             } else {
                                 // Fallback to single value if dictionary is empty
                                 $attributeValue = $product->getData($productAttribute);
-                                if ($attributeValue === null || $attributeValue === '') {
-                                    $attributeValue = $product->getAttributeText($productAttribute);
-                                }
-                                $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeSourceValue($product, $productAttribute, $attributeValue);
+                                $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
                             }
                         } else {
                             // Not a dictionary field - use single value
                             // Try to get the attribute value - use getData() for most attributes
                             $attributeValue = $product->getData($productAttribute);
                             
-                            // If getData() returns null, try getAttributeText() for select/multiselect attributes
+                            // Fallback to getAttributeText() if value is null or empty
                             if ($attributeValue === null || $attributeValue === '') {
                                 $attributeValue = $product->getAttributeText($productAttribute);
                             }
                             
-                            $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeSourceValue($product, $productAttribute, $attributeValue);
+                            // Use cached attribute formatting (handles select/multiselect efficiently)
+                            $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
                         }
                     }
                 }
             }
+            
             return $productDataArray;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
@@ -1910,7 +2632,19 @@ class Data extends AbstractHelper
         if ($value === null || $value === '') {
             return $value;
         }
-        $attribute = $product->getResource()->getAttribute($attributeCode);
+        
+        // Try to get the attribute resource - may not be available for wrapper objects
+        try {
+            $resource = $product->getResource();
+            if (!$resource) {
+                return $value;
+            }
+            $attribute = $resource->getAttribute($attributeCode);
+        } catch (\Exception $e) {
+            $this->coveoLogger->debug("Could not load attribute resource for {$attributeCode}: " . $e->getMessage());
+            return $value;
+        }
+        
         $frontendInput = $attribute ? $attribute->getFrontendInput() : null;
         if ($attribute && $attribute->usesSource() && in_array($frontendInput, ['select', 'multiselect'], true)) {
             try {

@@ -211,12 +211,15 @@ class CoveoStreamApi
                 $this->coveoLogger->info('Add Update Stream - Response Body: ' . $responseBody);
             }
             
-            // Save request to file if debug mode is enabled OR if there's an error
-            if ($debugMode == 1 || $httpStatus >= 400) {
+            // Save request to file if there's an error (always) or debug mode is enabled
+            if ($httpStatus >= 400) {
                 $savedFile = $this->saveRequestToFile($jsonData, 'add_update_stream', $httpStatus);
-                if ($savedFile && $httpStatus >= 400) {
+                if ($savedFile) {
                     $this->coveoLogger->error('Add Update Stream - Error response (HTTP ' . $httpStatus . '). Request saved to: ' . $savedFile);
-                } elseif ($savedFile) {
+                }
+            } elseif ($debugMode == 1) {
+                $savedFile = $this->saveRequestToFile($jsonData, 'add_update_stream', $httpStatus);
+                if ($savedFile) {
                     $this->coveoLogger->info('Add Update Stream - Request saved to: ' . $savedFile);
                 }
             }
@@ -284,9 +287,6 @@ class CoveoStreamApi
             }
             
             if ($httpStatus == 200 || $httpStatus == 202) {
-                if ($debugMode == 1) {
-                    $this->coveoLogger->info('Close Stream - Success');
-                }
                 return true;
             }
             
@@ -398,10 +398,8 @@ class CoveoStreamApi
             $responseBody = $this->curl->getBody();
             $httpStatus = $this->curl->getStatus();
             
-            $this->coveoLogger->info("getOpenFileContainer - URL: $url, HTTP Status: $httpStatus, Response: " . substr($responseBody, 0, 500));
-            
             if ($debugMode == 1) {
-                $this->coveoLogger->info('Open File Container : ' . $responseBody);
+                $this->coveoLogger->info("getOpenFileContainer - URL: $url, HTTP Status: $httpStatus, Response: " . substr($responseBody, 0, 500));
             }
             if ($EnableEmailDeltaSync == 1) {
                 $this->dataHelper->getSendEmail('Open File Container : ' . $responseBody,Data::SUCCESS, null);
@@ -443,12 +441,15 @@ class CoveoStreamApi
                 //$this->dataHelper->getSendEmail('Open Update Container Successfully done ' . $responseBody,Data::SUCCESS, null);
             }
             
-            // Save request to file if debug mode is enabled OR if there's an error
-            if ($debugMode == 1 || $httpStatus >= 400) {
+            // Save request to file if there's an error (always) or debug mode is enabled
+            if ($httpStatus >= 400) {
                 $savedFile = $this->saveRequestToFile($jsonData, 'file_update_container', $httpStatus);
-                if ($savedFile && $httpStatus >= 400) {
+                if ($savedFile) {
                     $this->coveoLogger->error('File Update Container - Error response (HTTP ' . $httpStatus . '). Request saved to: ' . $savedFile);
-                } elseif ($savedFile) {
+                }
+            } elseif ($debugMode == 1) {
+                $savedFile = $this->saveRequestToFile($jsonData, 'file_update_container', $httpStatus);
+                if ($savedFile) {
                     $this->coveoLogger->info('File Update Container - Request saved to: ' . $savedFile);
                 }
             }

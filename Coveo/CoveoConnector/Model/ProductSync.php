@@ -169,6 +169,10 @@ class ProductSync extends AbstractModel
                                 if ($openStream != null) {
                                     $openStreamArray = json_decode($openStream);
                                     
+                                    // PERFORMANCE: Pre-load attribute options once per store
+                                    // This caches select/multiselect option labels to avoid repeated lookups
+                                    $this->dataHelper->preloadAttributeOptions($store->getId());
+                                    
                                     // Initialize progress tracking
                                     if (!$cronRun) {
                                         $this->syncProgress->startSync($totalPages, $totalProducts, $store->getCode(), $store->getName());
@@ -210,11 +214,32 @@ class ProductSync extends AbstractModel
                                         }
                                         
                                         if ($batchCount > 0) {
+                                            $batchTimings = [];
+                                            $batchStart = microtime(true);
+                                            
                                             // PERFORMANCE: Pre-load dictionary field values for the batch
                                             // This replaces N×M×K productRepository calls with bulk SQL queries
-                                            // Use getAllIds() to avoid loading full product objects into memory
-                                            $batchProductIds = $batchCollection->getAllIds();
+                                            // Note: Don't use getAllIds() as it ignores pagination and returns ALL IDs
+                                            // Instead, collect IDs from the actual paginated collection
+                                            $batchProductIds = [];
+                                            foreach ($batchCollection as $product) {
+                                                $batchProductIds[] = $product->getEntityId();
+                                            }
                                             $this->dataHelper->preloadDictionaryValues($batchProductIds);
+                                            $batchTimings['preload_dictionary'] = round((microtime(true) - $batchStart) * 1000);
+                                            $sectionStart = microtime(true);
+                                            
+                                            // PERFORMANCE: Pre-load all categories for this batch in bulk
+                                            // This eliminates N+1 queries by loading all categories once instead of per-product
+                                            $this->dataHelper->preloadCategoriesForProducts($batchCollection, $store->getId());
+                                            $batchTimings['preload_categories'] = round((microtime(true) - $sectionStart) * 1000);
+                                            $sectionStart = microtime(true);
+                                            
+                                            // PERFORMANCE: Pre-load stock status for all products in batch
+                                            // This eliminates N individual stockRegistry calls
+                                            $this->dataHelper->preloadStockStatus($batchProductIds);
+                                            $batchTimings['preload_stock'] = round((microtime(true) - $sectionStart) * 1000);
+                                            $sectionStart = microtime(true);
                                             
                                             try {
                                                 $productCollectionArray = $this->getParentChildData($batchCollection);
@@ -227,6 +252,8 @@ class ProductSync extends AbstractModel
                                                 }
                                                 continue;
                                             }
+                                            $batchTimings['get_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
+                                            $sectionStart = microtime(true);
                                             if (!$productCollectionArray || !isset($productCollectionArray[Data::UNSET_CHILD_ARRAY])) {
                                                 $this->coveoLogger->error("Failed to get parent/child data for batch {$page} - marking as failed");
                                                 if (!$cronRun) {
@@ -251,6 +278,8 @@ class ProductSync extends AbstractModel
                                                 $productCollectionArray[Data::CHILD_PRODUCT_ARRAY], 
                                                 $tableName
                                             );
+                                            $batchTimings['merge_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
+                                            $sectionStart = microtime(true);
                                             
                                             if (!$cronRun) {
                                                 if (count($productDataArray) > 0) {
@@ -317,7 +346,21 @@ class ProductSync extends AbstractModel
                                                     }
                                                     
                                                     if ($uploadUri) {
+                                                        $batchTimings['get_upload_uri'] = round((microtime(true) - $sectionStart) * 1000);
+                                                        $sectionStart = microtime(true);
+                                                        
                                                         $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
+                                                        $batchTimings['coveo_upload'] = round((microtime(true) - $sectionStart) * 1000);
+                                                        
+                                                        // Log batch timing breakdown
+                                                        $totalBatchTime = round((microtime(true) - $batchStart) * 1000);
+                                                        $timingDetails = implode(', ', array_map(
+                                                            fn($k, $v) => "{$k}={$v}ms",
+                                                            array_keys($batchTimings),
+                                                            array_values($batchTimings)
+                                                        ));
+                                                        $this->coveoLogger->info("[PERF] Batch {$page}/{$totalPages}: {$totalBatchTime}ms total - {$timingDetails}");
+                                                        
                                                         $this->coveoLogger->info("Batch {$page}/{$totalPages} synced successfully");
                                                         // Update progress tracking - batch succeeded
                                                         try {
@@ -344,8 +387,10 @@ class ProductSync extends AbstractModel
                                         $batchCollection->clear();
                                         unset($batchCollection, $productCollectionArray, $productDataArray);
                                         
-                                        // Clear dictionary cache to free memory
+                                        // Clear dictionary, category, and stock caches to free memory
                                         $this->dataHelper->clearDictionaryCache();
+                                        $this->dataHelper->clearCategoryCache();
+                                        $this->dataHelper->clearStockCache();
                                         
                                         // Force garbage collection to free memory
                                         if (function_exists('gc_collect_cycles')) {
@@ -357,6 +402,9 @@ class ProductSync extends AbstractModel
                                     $this->coveoStreamApi->getCloseStream(
                                         $apiUrl, $apiKey, $organizationId, $openStreamArray->streamId, $sourceId
                                     );
+                                    
+                                    // Clear attribute cache before moving to next store
+                                    $this->dataHelper->clearAttributeCache();
                                     
                                     // Mark sync as completed
                                     $this->syncProgress->completeSync(true);
@@ -392,6 +440,11 @@ class ProductSync extends AbstractModel
 
     /**
      * Shared Catalog Product Data Full Sync
+     *
+     * @todo PERFORMANCE: This method could benefit from bulk category loading optimization
+     *       similar to getFullSync(). Currently processes products one by one via getProductsBySku()
+     *       which causes N+1 queries. If shared catalog sync becomes a performance concern,
+     *       refactor to batch load products and use preloadCategoriesForProducts().
      *
      * @param int $sharedCatalogId
      * @param string|null $cronRun
@@ -545,12 +598,41 @@ class ProductSync extends AbstractModel
         // Track bundle children IDs that need SKU lookup (for fallback case)
         $bundleChildIdsToLookup = array();
         
+        // Granular timing for getParentChildData
+        $timing = [
+            'getParentProducts' => 0,
+            'getAssociatedProducts' => 0,
+            'getUsedProducts' => 0,
+            'bundleGetChildren' => 0,
+            'bundleGetChildrenIds' => 0,
+            'loopOverhead' => 0
+        ];
+        $counts = [
+            'products' => 0,
+            'grouped' => 0,
+            'configurable' => 0,
+            'bundleApi' => 0,
+            'bundleFallback' => 0
+        ];
+        $loopStart = microtime(true);
+        
         foreach ($productCollection as $product) {
             try {
+                $counts['products']++;
+                
+                // Time getParentProducts
+                $t1 = microtime(true);
                 $parentProductArray[$product->getEntityId()] = $this->dataHelper->getParentProducts($product, Data::PRODUCT);
+                $timing['getParentProducts'] += (microtime(true) - $t1);
+                
+                // Time getAssociatedProducts (always called for grouped check)
+                $t2 = microtime(true);
                 $groupChildren = $product->getTypeInstance(true)->getAssociatedProducts($product);
+                $timing['getAssociatedProducts'] += (microtime(true) - $t2);
+                
                 $parentProductArray[$product->getEntityId()][Data::EC_PARENT_ID] = $product->getEntityId();
                 if (count($groupChildren) > 0) {
+                    $counts['grouped']++;
                     foreach ($groupChildren as $child) {
                         $parentProductArray[$child->getId()][Data::OBJECTTYPE] = Data::VARIANT;
                         $parentProductArray[$child->getId()][Data::EC_PARENT_ID] = $product->getEntityId();
@@ -561,7 +643,12 @@ class ProductSync extends AbstractModel
                     }
                 }
                 if ($product->getTypeId() == Data::CONFIGURABLE) {
+                    $counts['configurable']++;
+                    // Time getUsedProducts
+                    $t3 = microtime(true);
                     $configurableChildren = $product->getTypeInstance()->getUsedProducts($product);
+                    $timing['getUsedProducts'] += (microtime(true) - $t3);
+                    
                     if (count($configurableChildren) > 0) {
                         foreach ($configurableChildren as $child) {
                             $parentProductArray[$child->getId()][Data::OBJECTTYPE] = Data::VARIANT;
@@ -574,9 +661,13 @@ class ProductSync extends AbstractModel
                     }
                 }
                 if ($product->getTypeId() == Data::BUNDLE) {
+                    // Time bundle getChildren API
+                    $t4 = microtime(true);
                     $bundleChildren = $this->productLinkManagement->getChildren($product->getSku());
+                    $timing['bundleGetChildren'] += (microtime(true) - $t4);
 
                     if (count($bundleChildren) > 0) {
+                        $counts['bundleApi']++;
                         foreach ($bundleChildren as $child) {
                             $parentProductArray[$child->getEntityId()][Data::OBJECTTYPE] = Data::VARIANT;
                             $parentProductArray[$child->getEntityId()][Data::EC_PARENT_ID] = $product->getEntityId();
@@ -586,8 +677,13 @@ class ProductSync extends AbstractModel
                             $parentChildSkus[$product->getEntityId()][] = $child->getSku();
                         }
                     } else {
+                        $counts['bundleFallback']++;
+                        // Time bundle fallback getChildrenIds
+                        $t5 = microtime(true);
                         $typeInstance = $product->getTypeInstance();
                         $requiredChildrenIds = $typeInstance->getChildrenIds($product->getEntityId(), false);
+                        $timing['bundleGetChildrenIds'] += (microtime(true) - $t5);
+                        
                         foreach ($requiredChildrenIds as $Childrenkey => $Childrenvalue) {
                             foreach ($Childrenvalue as $key => $value) {
                                 $parentProductArray[$value][Data::OBJECTTYPE] = Data::VARIANT;
@@ -608,6 +704,20 @@ class ProductSync extends AbstractModel
             }
         }
         
+        $loopTotal = microtime(true) - $loopStart;
+        $measuredOperations = [
+            'getParentProducts',
+            'getAssociatedProducts',
+            'getUsedProducts',
+            'bundleGetChildren',
+            'bundleGetChildrenIds'
+        ];
+        $measuredTime = array_sum(array_intersect_key($timing, array_flip($measuredOperations)));
+        $timing['loopOverhead'] = $loopTotal - $measuredTime;
+        
+        // Time post-loop processing
+        $postLoopStart = microtime(true);
+        
         // Batch lookup SKUs for bundle children loaded by ID (single query)
         if (!empty($bundleChildIdsToLookup)) {
             $childIds = array_keys($bundleChildIdsToLookup);
@@ -625,6 +735,25 @@ class ProductSync extends AbstractModel
                 $parentProductArray[$parentId][Data::EC_VARIANT_SKUS] = implode(',', array_unique($childSkus));
             }
         }
+        
+        $postLoopTime = microtime(true) - $postLoopStart;
+        
+        // Log granular timing breakdown
+        $this->coveoLogger->info(sprintf(
+            "[getParentChildData TIMING] products=%d | getParentProducts=%.0fms | getAssociatedProducts=%.0fms | getUsedProducts=%.0fms (cfg=%d) | bundleGetChildren=%.0fms (api=%d) | bundleGetChildrenIds=%.0fms (fallback=%d) | loopOverhead=%.0fms | postLoop=%.0fms | grouped=%d",
+            $counts['products'],
+            $timing['getParentProducts'] * 1000,
+            $timing['getAssociatedProducts'] * 1000,
+            $timing['getUsedProducts'] * 1000,
+            $counts['configurable'],
+            $timing['bundleGetChildren'] * 1000,
+            $counts['bundleApi'],
+            $timing['bundleGetChildrenIds'] * 1000,
+            $counts['bundleFallback'],
+            $timing['loopOverhead'] * 1000,
+            $postLoopTime * 1000,
+            $counts['grouped']
+        ));
         
         $productCollectionArray[Data::PARENT_PRODUCT_ARRAY] = $parentProductArray;
         $productCollectionArray[Data::CHILD_PRODUCT_ARRAY] = $childProductArray;
@@ -876,9 +1005,13 @@ class ProductSync extends AbstractModel
     {
         try {
             $debugMode = $this->dataHelper->getDebugMode();
-            $this->coveoLogger->info("getDeltaSyncToCoveoSource called for table: $tableName, status: " . Data::PENDING . ", action: U");
+            if ($debugMode == 1) {
+                $this->coveoLogger->info("getDeltaSyncToCoveoSource called for table: $tableName, status: " . Data::PENDING . ", action: U");
+            }
             $allProductDataArray = $this->getTableRecords($tableName, Data::PENDING, 'U');
-            $this->coveoLogger->info("Found " . count($allProductDataArray) . " pending records in $tableName");
+            if ($debugMode == 1) {
+                $this->coveoLogger->info("Found " . count($allProductDataArray) . " pending records in $tableName");
+            }
             if (!empty($allProductDataArray)) {
                 $limitBatch = $this->dataHelper->getDeltaSyncStoreLevelBatch();
                 $totalRecordCount = count($allProductDataArray);
@@ -930,23 +1063,37 @@ class ProductSync extends AbstractModel
                         $jsonArray = json_encode($partialUpdateArray, JSON_UNESCAPED_SLASHES);
                     }
                     $jsonSizeInMb = round(((mb_strlen($jsonArray)/1024)/1024), 2);
-                    $this->coveoLogger->info("JSON payload size: {$jsonSizeInMb}MB, max allowed: " . Data::MAX_JSON_PAYLOAD_SIZE_IN_MB . "MB");
+                    if ($debugMode == 1) {
+                        $this->coveoLogger->info("JSON payload size: {$jsonSizeInMb}MB, max allowed: " . Data::MAX_JSON_PAYLOAD_SIZE_IN_MB . "MB");
+                    }
                     if ($jsonSizeInMb <= Data::MAX_JSON_PAYLOAD_SIZE_IN_MB) {
-                        $this->coveoLogger->info("Calling getOpenFileContainer...");
+                        if ($debugMode == 1) {
+                            $this->coveoLogger->info("Calling getOpenFileContainer...");
+                        }
                         $openStream = $this->coveoStreamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
-                        $this->coveoLogger->info("openStream response: " . ($openStream !== null ? substr($openStream, 0, 200) : 'NULL'));
+                        if ($debugMode == 1) {
+                            $this->coveoLogger->info("openStream response: " . ($openStream !== null ? substr($openStream, 0, 200) : 'NULL'));
+                        }
                         if ($openStream != null) {
                             $openStreamArray = json_decode($openStream);
-                            $this->coveoLogger->info("Calling getFileUpdateContainer with uploadUri: " . ($openStreamArray->uploadUri ?? 'MISSING'));
+                            if ($debugMode == 1) {
+                                $this->coveoLogger->info("Calling getFileUpdateContainer with uploadUri: " . ($openStreamArray->uploadUri ?? 'MISSING'));
+                            }
                             $this->coveoStreamApi->getFileUpdateContainer($openStreamArray->uploadUri, $jsonArray);
-                            $this->coveoLogger->info("Calling getCloseFileContainer with fileId: " . ($openStreamArray->fileId ?? 'MISSING'));
+                            if ($debugMode == 1) {
+                                $this->coveoLogger->info("Calling getCloseFileContainer with fileId: " . ($openStreamArray->fileId ?? 'MISSING'));
+                            }
                             $closeStream = $this->coveoStreamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $openStreamArray->fileId, $sourceId);
-                            $this->coveoLogger->info("closeStream response: " . var_export($closeStream, true) . " (type: " . gettype($closeStream) . ")");
+                            if ($debugMode == 1) {
+                                $this->coveoLogger->info("closeStream response: " . var_export($closeStream, true) . " (type: " . gettype($closeStream) . ")");
+                            }
                             // Check if closeStream was successful - it returns JSON with orderingId on success
                             $closeStreamData = json_decode($closeStream);
                             $isSuccess = ($closeStream == 'null' || (is_object($closeStreamData) && isset($closeStreamData->orderingId)));
                             if ($isSuccess) {
-                                $this->coveoLogger->info("closeStream successful - updating " . count($updateProducts) . " records in $tableName");
+                                if ($debugMode == 1) {
+                                    $this->coveoLogger->info("closeStream successful - updating " . count($updateProducts) . " records in $tableName");
+                                }
                                 if ($tableName) {
                                     foreach ($updateProducts as $recordId) {
                                         $this->updateSyncTableData($tableName, $recordId);
@@ -1245,9 +1392,14 @@ class ProductSync extends AbstractModel
     public function disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName)
     {
         try {
-            $this->coveoLogger->info("disableProductToCoveo called for table: $tableName");
+            $debugMode = $this->dataHelper->getDebugMode();
+            if ($debugMode == 1) {
+                $this->coveoLogger->info("disableProductToCoveo called for table: $tableName");
+            }
             $productDataArray = $this->getTableRecords($tableName, Data::PENDING, 'D');
-            $this->coveoLogger->info("Found " . count($productDataArray) . " pending deletion records in $tableName");
+            if ($debugMode == 1) {
+                $this->coveoLogger->info("Found " . count($productDataArray) . " pending deletion records in $tableName");
+            }
             if (!empty($productDataArray)) {
                 $getProductDataArray = array();
                 $updateProducts = array();
@@ -1261,21 +1413,29 @@ class ProductSync extends AbstractModel
                 }
                 $deleteArray[Data::DELETE] = $getProductDataArray;
                 
-                $this->coveoLogger->info("Sending " . count($getProductDataArray) . " delete operations to Coveo");
-                $jsonArray = json_encode($deleteArray, JSON_UNESCAPED_SLASHES);
-                $this->coveoLogger->info("Delete payload: " . substr($jsonArray, 0, 500));
+                if ($debugMode == 1) {
+                    $this->coveoLogger->info("Sending " . count($getProductDataArray) . " delete operations to Coveo");
+                    $jsonArray = json_encode($deleteArray, JSON_UNESCAPED_SLASHES);
+                    $this->coveoLogger->info("Delete payload: " . substr($jsonArray, 0, 500));
+                } else {
+                    $jsonArray = json_encode($deleteArray, JSON_UNESCAPED_SLASHES);
+                }
 
                 $openStream = $this->coveoStreamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
                 if ($openStream != null) {
                     $openStreamArray = json_decode($openStream);
                     $this->coveoStreamApi->getFileUpdateContainer($openStreamArray->uploadUri, $jsonArray);
                     $closeStream = $this->coveoStreamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $openStreamArray->fileId, $sourceId);
-                    $this->coveoLogger->info("Delete closeStream response: " . var_export($closeStream, true));
+                    if ($debugMode == 1) {
+                        $this->coveoLogger->info("Delete closeStream response: " . var_export($closeStream, true));
+                    }
                     // Check if closeStream was successful
                     $closeStreamData = json_decode($closeStream);
                     $isSuccess = ($closeStream == 'null' || (is_object($closeStreamData) && isset($closeStreamData->orderingId)));
                     if ($isSuccess) {
-                        $this->coveoLogger->info("Delete operation successful - updating " . count($updateProducts) . " records in $tableName");
+                        if ($debugMode == 1) {
+                            $this->coveoLogger->info("Delete operation successful - updating " . count($updateProducts) . " records in $tableName");
+                        }
                         if ($tableName) {
                             foreach ($updateProducts as $recordId) {
                                 $this->updateSyncTableData($tableName, $recordId);
@@ -1300,6 +1460,7 @@ class ProductSync extends AbstractModel
     public function deltaSyncToCoveo($sync)
     {
         try {
+            $debugMode = $this->dataHelper->getDebugMode();
             foreach ($this->storeRepository->getList() as $store) {
                 if ($store->getId() == 0) continue;
                 $apiKey = $this->dataHelper->getApiKey();
@@ -1307,10 +1468,14 @@ class ProductSync extends AbstractModel
                 $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
                 $organizationId = $this->dataHelper->getOrganizationId($store->getId());
                 $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                $this->coveoLogger->info("Delta sync checking store: " . $store->getCode() . " (ID: " . $store->getId() . "), table: $tableName, apiKey: " . (!empty($apiKey) ? 'SET' : 'EMPTY') . ", sourceId: " . (!empty($sourceId) ? 'SET' : 'EMPTY'));
+                if ($debugMode == 1) {
+                    $this->coveoLogger->info("Delta sync checking store: " . $store->getCode() . " (ID: " . $store->getId() . "), table: $tableName, apiKey: " . (!empty($apiKey) ? 'SET' : 'EMPTY') . ", sourceId: " . (!empty($sourceId) ? 'SET' : 'EMPTY'));
+                }
                 if (!empty($apiKey) && !empty($sourceId)) {
                     if ($sync == 'U') {
-                        $this->coveoLogger->info("Calling getDeltaSyncToCoveoSource for table: $tableName");
+                        if ($debugMode == 1) {
+                            $this->coveoLogger->info("Calling getDeltaSyncToCoveoSource for table: $tableName");
+                        }
                         $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
                     }
                     if ($sync == 'D') {
