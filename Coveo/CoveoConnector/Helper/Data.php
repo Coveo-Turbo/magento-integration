@@ -1765,10 +1765,8 @@ class Data extends AbstractHelper
                         $sourceModelOptions = $this->getWellKnownSourceModelOptions($sourceModel);
                         if ($sourceModelOptions !== null) {
                             $this->attributeOptionsCache[$attributeCode] = $sourceModelOptions;
-                        } else {
-                            // Log uncached source models so we know which ones to add
-                            $this->coveoLogger->info("ATTR FALLBACK: '$attributeCode' has uncached source_model: $sourceModel");
                         }
+                        // Note: Attributes with uncached source_model will fall back to getAttributeText()
                     }
                 }
             }
@@ -1835,8 +1833,6 @@ class Data extends AbstractHelper
      */
     public function getAttributeTextCached($product, $attributeCode, $value)
     {
-        static $fallbackCounts = [];
-        
         if ($value === null || $value === '') {
             return $value;
         }
@@ -1871,25 +1867,30 @@ class Data extends AbstractHelper
                 }
             }
             
-            // Has custom source model - fall back to standard method
+            // Has custom source model - try standard method but handle errors
             if (!empty($metadata['source_model'])) {
-                // Track fallback for logging
-                if (!isset($fallbackCounts[$attributeCode])) {
-                    $fallbackCounts[$attributeCode] = 0;
-                    $this->coveoLogger->info("ATTR FALLBACK: '$attributeCode' has uncached source_model: " . $metadata['source_model']);
+                try {
+                    if (method_exists($product, 'getAttributeText')) {
+                        $text = $product->getAttributeText($attributeCode);
+                        return $text !== false ? $text : $value;
+                    }
+                } catch (\Exception $e) {
+                    // Fall through to return raw value
                 }
-                $fallbackCounts[$attributeCode]++;
-                return $product->getAttributeText($attributeCode);
+                return $value;
             }
         }
         
         // Fall back to standard Magento method (no metadata cached)
-        if (!isset($fallbackCounts[$attributeCode])) {
-            $fallbackCounts[$attributeCode] = 0;
-            $this->coveoLogger->info("ATTR FALLBACK: '$attributeCode' not in metadata cache");
+        try {
+            if (method_exists($product, 'getAttributeText')) {
+                $text = $product->getAttributeText($attributeCode);
+                return $text !== false ? $text : $value;
+            }
+        } catch (\Exception $e) {
+            // Fall through to return raw value
         }
-        $fallbackCounts[$attributeCode]++;
-        return $product->getAttributeText($attributeCode);
+        return $value;
     }
 
     /**
@@ -1902,57 +1903,21 @@ class Data extends AbstractHelper
      */
     public function formatAttributeValueCached($product, $attributeCode, $value)
     {
-        static $internalTiming = ['total_calls' => 0, 'null_check' => 0, 'cache_hit' => 0, 'uses_source_no' => 0, 'uses_source_yes' => 0, 'cache_miss' => 0, 'getAttrText' => 0];
-        $internalTiming['total_calls']++;
-        
-        $t0 = microtime(true);
         if ($value === null || $value === '') {
-            $internalTiming['null_check'] += (microtime(true) - $t0);
             return $value;
         }
         
         // Check if we have cached metadata for this attribute
-        $t1 = microtime(true);
         if (isset($this->attributeMetadataCache[$attributeCode])) {
-            $internalTiming['cache_hit'] += (microtime(true) - $t1);
             $metadata = $this->attributeMetadataCache[$attributeCode];
             
             // If it's not a select/multiselect, return raw value
             if (!$metadata['uses_source']) {
-                $internalTiming['uses_source_no']++;
                 return $value;
             }
             
             // Use cached option lookup
-            $internalTiming['uses_source_yes']++;
-            $t2 = microtime(true);
-            $result = $this->getAttributeTextCached($product, $attributeCode, $value);
-            $internalTiming['getAttrText'] += (microtime(true) - $t2);
-            
-            // Log every 5000 calls
-            if ($internalTiming['total_calls'] % 5000 === 0) {
-                $this->coveoLogger->info(sprintf(
-                    "[formatAttr INTERNAL] calls=%d | null_check=%.1fms | cache_hit=%.1fms | uses_src_no=%d | uses_src_yes=%d | getAttrText=%.1fms",
-                    $internalTiming['total_calls'],
-                    $internalTiming['null_check'] * 1000,
-                    $internalTiming['cache_hit'] * 1000,
-                    $internalTiming['uses_source_no'],
-                    $internalTiming['uses_source_yes'],
-                    $internalTiming['getAttrText'] * 1000
-                ));
-            }
-            return $result;
-        }
-        $internalTiming['cache_miss'] += (microtime(true) - $t1);
-        
-        // Track cache misses for debugging
-        static $cacheMisses = [];
-        if (!isset($cacheMisses[$attributeCode])) {
-            $cacheMisses[$attributeCode] = 0;
-        }
-        $cacheMisses[$attributeCode]++;
-        if ($cacheMisses[$attributeCode] <= 1) {
-            $this->coveoLogger->info("ATTR CACHE MISS: '$attributeCode' (not in metadata cache of " . count($this->attributeMetadataCache) . " attrs)");
+            return $this->getAttributeTextCached($product, $attributeCode, $value);
         }
         
         // Fall back to original method
@@ -2122,15 +2087,6 @@ class Data extends AbstractHelper
                 // Use == for loose comparison to handle int/string type differences
                 if ($this->categoryCacheLoaded && $this->categoryCacheStoreId == $storeId) {
                     return $this->getCategoryNameFromCache($categoryIds, $storeId);
-                }
-                
-                // DEBUG: Log cache miss reason with type info
-                static $cacheMissLogged = 0;
-                if ($cacheMissLogged < 3) {
-                    $this->coveoLogger->warning("Category cache miss: cacheLoaded=" . ($this->categoryCacheLoaded ? 'true' : 'false') . 
-                        ", cacheStoreId=" . var_export($this->categoryCacheStoreId, true) . " (" . gettype($this->categoryCacheStoreId) . ")" .
-                        ", productStoreId=" . var_export($storeId, true) . " (" . gettype($storeId) . ")");
-                    $cacheMissLogged++;
                 }
                 
                 // FALLBACK: Original implementation for when cache is not available
@@ -2748,7 +2704,18 @@ class Data extends AbstractHelper
         if ($value === null || $value === '') {
             return $value;
         }
-        $attribute = $product->getResource()->getAttribute($attributeCode);
+        
+        // Try to get the attribute resource - may not be available for wrapper objects
+        try {
+            $resource = $product->getResource();
+            if (!$resource) {
+                return $value;
+            }
+            $attribute = $resource->getAttribute($attributeCode);
+        } catch (\Exception $e) {
+            return $value;
+        }
+        
         $frontendInput = $attribute ? $attribute->getFrontendInput() : null;
         if ($attribute && $attribute->usesSource() && in_array($frontendInput, ['select', 'multiselect'], true)) {
             try {
