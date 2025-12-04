@@ -238,6 +238,8 @@ class ProductSync extends AbstractModel
                                             // PERFORMANCE: Pre-load stock status for all products in batch
                                             // This eliminates N individual stockRegistry calls
                                             $this->dataHelper->preloadStockStatus($batchProductIds);
+                                            $batchTimings['preload_stock'] = round((microtime(true) - $sectionStart) * 1000);
+                                            $sectionStart = microtime(true);
                                             
                                             try {
                                                 $productCollectionArray = $this->getParentChildData($batchCollection);
@@ -1458,6 +1460,7 @@ class ProductSync extends AbstractModel
     public function deltaSyncToCoveo($sync)
     {
         try {
+            $debugMode = $this->dataHelper->getDebugMode();
             foreach ($this->storeRepository->getList() as $store) {
                 if ($store->getId() == 0) continue;
                 $apiKey = $this->dataHelper->getApiKey();
