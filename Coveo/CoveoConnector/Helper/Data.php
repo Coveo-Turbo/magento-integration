@@ -1128,6 +1128,11 @@ class Data extends AbstractHelper
             $columns = $connection->describeTable($productTable);
             $linkField = isset($columns['row_id']) ? 'row_id' : 'entity_id';
             
+            // Validate linkField to prevent SQL injection (defensive coding)
+            if (!in_array($linkField, ['row_id', 'entity_id'], true)) {
+                throw new \RuntimeException("Invalid link field detected: {$linkField}");
+            }
+            
             // Map entity_id to row_id if needed
             $entityToRowMap = [];
             $queryProductIds = array_values($allChildIds);
@@ -1213,36 +1218,36 @@ class Data extends AbstractHelper
             }
             
             // Load prices per store: [childId][storeId] = price
+            // Single query for all stores (admin + store-specific), then COALESCE in PHP
             $priceTable = $connection->getTableName('catalog_product_entity_decimal');
             $childPricesByStore = [];
             
-            foreach ($sortedStoreIds as $storeId) {
-                // Query with COALESCE for store-specific values falling back to admin (store_id=0)
-                $select = $connection->select()
-                    ->from(
-                        ['def' => $priceTable],
-                        [
-                            'link_id' => 'def.' . $linkField,
-                            'value' => new \Zend_Db_Expr('COALESCE(store.value, def.value)')
-                        ]
-                    )
-                    ->joinLeft(
-                        ['store' => $priceTable],
-                        "def.{$linkField} = store.{$linkField} AND def.attribute_id = store.attribute_id AND store.store_id = " . (int)$storeId,
-                        []
-                    )
-                    ->where('def.store_id = 0')
-                    ->where("def.{$linkField} IN (?)", $queryProductIds)
-                    ->where('def.attribute_id = ?', $priceAttributeId);
-                
-                $priceResults = $connection->fetchAll($select);
-                $websiteId = $storeWebsiteMap[$storeId] ?? null;
-                
-                foreach ($priceResults as $row) {
-                    $linkId = $row['link_id'];
-                    $productId = ($linkField === 'row_id') ? ($rowToEntityMap[$linkId] ?? null) : $linkId;
-                    if ($productId === null) continue;
-                    
+            $allStoreIdsForPrice = array_merge([0], $sortedStoreIds); // Include admin (0) for fallback
+            $priceSelect = $connection->select()
+                ->from(
+                    $priceTable,
+                    [$linkField, 'store_id', 'value']
+                )
+                ->where('attribute_id = ?', $priceAttributeId)
+                ->where("{$linkField} IN (?)", $queryProductIds)
+                ->where('store_id IN (?)', $allStoreIdsForPrice);
+            
+            $priceResults = $connection->fetchAll($priceSelect);
+            
+            // Build raw price data: [productId][storeId] = value
+            $rawPrices = [];
+            foreach ($priceResults as $row) {
+                $linkId = $row[$linkField];
+                $productId = ($linkField === 'row_id') ? ($rowToEntityMap[$linkId] ?? null) : $linkId;
+                if ($productId !== null) {
+                    $rawPrices[$productId][$row['store_id']] = $row['value'];
+                }
+            }
+            
+            // Apply COALESCE logic in PHP and filter by status/website
+            foreach (array_values($allChildIds) as $productId) {
+                $adminPrice = $rawPrices[$productId][0] ?? null; // store_id=0 is admin
+                foreach ($sortedStoreIds as $storeId) {
                     // Skip if product is not enabled in this store
                     $productStatus = $productStatusByStore[$productId][$storeId] ?? null;
                     if ($productStatus !== null && $productStatus !== \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED) {
@@ -1250,6 +1255,7 @@ class Data extends AbstractHelper
                     }
                     
                     // Skip if product is not assigned to this store's website
+                    $websiteId = $storeWebsiteMap[$storeId] ?? null;
                     if ($websiteId !== null) {
                         $assignedWebsites = $productWebsites[$productId] ?? [];
                         if (!in_array($websiteId, $assignedWebsites)) {
@@ -1257,7 +1263,10 @@ class Data extends AbstractHelper
                         }
                     }
                     
-                    $price = $row['value'];
+                    // COALESCE: store-specific value ?? admin value
+                    $storePrice = $rawPrices[$productId][$storeId] ?? null;
+                    $price = $storePrice !== null ? $storePrice : $adminPrice;
+                    
                     if ($price !== null && $price > 0) {
                         $childPricesByStore[$productId][$storeId] = (float)$price;
                     }
@@ -1266,10 +1275,10 @@ class Data extends AbstractHelper
             
             // Compute min/max per store for each parent
             foreach ($parentChildIds as $parentId => $childIds) {
-                $minDictionary = [];
-                $maxDictionary = [];
-                $primaryMinPrice = null;
-                $primaryMaxPrice = null;
+                $priceDictionary = [];  // For ec_price (always set to min)
+                $minDictionary = [];    // For ec_variant_price_min (only when range exists)
+                $maxDictionary = [];    // For ec_variant_price_max (only when range exists)
+                $hasRange = false;      // Track if any store has a price range
                 
                 foreach ($sortedStoreIds as $storeId) {
                     $storeCode = $storeCodeMap[$storeId] ?? null;
@@ -1286,11 +1295,17 @@ class Data extends AbstractHelper
                         $minPrice = round(min($storePrices), 2);
                         $maxPrice = round(max($storePrices), 2);
                         
-                        // Only include if there's actually a price range
-                        if ($minPrice != $maxPrice) {
+                        // Always set price dictionary (for ec_price)
+                        if ($storeId === $primaryStoreId) {
+                            $priceDictionary[''] = $minPrice;
+                        }
+                        $priceDictionary[$storeCode] = $minPrice;
+                        
+                        // Only set min/max dictionaries if there's a price range
+                        // Use epsilon comparison for floating-point safety
+                        if (abs($minPrice - $maxPrice) > 0.001) {
+                            $hasRange = true;
                             if ($storeId === $primaryStoreId) {
-                                $primaryMinPrice = $minPrice;
-                                $primaryMaxPrice = $maxPrice;
                                 $minDictionary[''] = $minPrice;
                                 $maxDictionary[''] = $maxPrice;
                             }
@@ -1300,11 +1315,12 @@ class Data extends AbstractHelper
                     }
                 }
                 
-                // Only add if we have dictionary values
-                if (!empty($minDictionary) || !empty($maxDictionary)) {
+                // Only add if we have price values
+                if (!empty($priceDictionary)) {
                     $result[$parentId] = [
-                        'min' => !empty($minDictionary) ? $minDictionary : null,
-                        'max' => !empty($maxDictionary) ? $maxDictionary : null
+                        'price' => $priceDictionary,
+                        'min' => $hasRange ? $minDictionary : null,
+                        'max' => $hasRange ? $maxDictionary : null
                     ];
                 }
             }

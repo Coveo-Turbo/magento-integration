@@ -764,6 +764,11 @@ class ProductSync extends AbstractModel
         }
         
         // Batch lookup prices for bundle children loaded by ID (for non-dictionary mode)
+        // Note: This uses base price attribute, not getFinalPrice(), for performance reasons.
+        // Unlike grouped/configurable children where we have product objects, bundle fallback
+        // only has IDs. Using productRepository->getById() would add N queries.
+        // Limitation: Bundle child prices won't reflect special prices, tier prices, or catalog rules.
+        // @todo Consider loading bundle children via collection with final price calculation if needed.
         if (!$isPriceDictionary && !empty($bundleChildIdsForPriceLookup)) {
             $childIds = array_keys($bundleChildIdsForPriceLookup);
             $childPriceMap = $this->getProductPricesByIds($childIds);
@@ -783,14 +788,17 @@ class ProductSync extends AbstractModel
         
         // Add variant price min/max to parent products
         if ($isPriceDictionary && !empty($parentChildIds)) {
-            // Dictionary mode: compute min/max per store
+            // Dictionary mode: compute min/max per store, returns dictionary objects with store codes as keys
             $variantPriceDictionaries = $this->dataHelper->getVariantPriceDictionaries($parentChildIds);
             foreach ($variantPriceDictionaries as $parentId => $priceData) {
                 if (isset($parentProductArray[$parentId])) {
+                    // Set ec_price to lowest variant price as dictionary: {"": 19.99, "default": 19.99, "french": 21.99}
+                    if (!empty($priceData['price'])) {
+                        $parentProductArray[$parentId][Data::EC_PRICE] = $priceData['price'];
+                    }
+                    // Only set min/max dictionaries if there's a price range across variants
                     if (!empty($priceData['min'])) {
                         $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MIN] = $priceData['min'];
-                        // Set ec_price to the lowest variant price (dictionary format)
-                        $parentProductArray[$parentId][Data::EC_PRICE] = $priceData['min'];
                     }
                     if (!empty($priceData['max'])) {
                         $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MAX] = $priceData['max'];
@@ -798,15 +806,16 @@ class ProductSync extends AbstractModel
                 }
             }
         } else {
-            // Simple mode: single min/max values (only if there are different prices)
+            // Simple mode: single numeric values for prices
             foreach ($parentChildPrices as $parentId => $prices) {
                 if (isset($parentProductArray[$parentId]) && !empty($prices)) {
                     $minPrice = min($prices);
                     $maxPrice = max($prices);
-                    // Set ec_price to the lowest variant price
+                    // Set ec_price to the lowest variant price (single numeric value)
                     $parentProductArray[$parentId][Data::EC_PRICE] = round($minPrice, 2);
                     // Only set the min/max fields if there's a price range (different min/max)
-                    if ($minPrice != $maxPrice) {
+                    // Use epsilon comparison for floating-point safety
+                    if (abs($minPrice - $maxPrice) > 0.001) {
                         $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MIN] = round($minPrice, 2);
                         $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MAX] = round($maxPrice, 2);
                     }
@@ -1488,6 +1497,11 @@ class ProductSync extends AbstractModel
                 $productTable = $connection->getTableName('catalog_product_entity');
                 $columns = $connection->describeTable($productTable);
                 $linkField = isset($columns['row_id']) ? 'row_id' : 'entity_id';
+                
+                // Validate linkField to prevent SQL injection (defensive coding)
+                if (!in_array($linkField, ['row_id', 'entity_id'], true)) {
+                    throw new \RuntimeException("Invalid link field detected: {$linkField}");
+                }
                 
                 $priceTable = $connection->getTableName('catalog_product_entity_decimal');
                 
