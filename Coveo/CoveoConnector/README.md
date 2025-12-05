@@ -353,6 +353,15 @@ For technical support:
 - Introduced a configuration option to disable refresh schedules
 - Improved error handling
 
+### Version 1.4.0
+- Added configurable category filter settings for the Coveo integration
+- Introduced recursive category processing and a debug product limit
+- Fix issue with dropdowns fields to index labels instead of IDs
+- Added tracking of child SKUs for parent products
+- Improved indexing performance
+- Added Product Type metadata
+
+
 
 
 
