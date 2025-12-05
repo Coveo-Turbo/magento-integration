@@ -595,8 +595,16 @@ class ProductSync extends AbstractModel
         $failedProductCount = 0;
         // Track child SKUs per parent for ec_variant_skus field
         $parentChildSkus = array();
+        // Track child IDs per parent for ec_variant_price_min/max fields (and dictionary support)
+        $parentChildIds = array();
+        // Track child prices per parent for simple (non-dictionary) price range calculation
+        $parentChildPrices = array();
         // Track bundle children IDs that need SKU lookup (for fallback case)
         $bundleChildIdsToLookup = array();
+        // Track bundle children IDs that need price lookup (for fallback case)
+        $bundleChildIdsForPriceLookup = array();
+        // Check if price is a dictionary field (determines how we process variant prices)
+        $isPriceDictionary = $this->dataHelper->isDictionaryField(Data::PRICE);
         
         // Granular timing for getParentChildData
         $timing = [
@@ -640,6 +648,15 @@ class ProductSync extends AbstractModel
                         $unsetChildArray[$child->getId()] = $child->getId();
                         // Collect child SKU for this parent
                         $parentChildSkus[$product->getEntityId()][] = $child->getSku();
+                        // Track child ID for price range calculation (dictionary or simple)
+                        $parentChildIds[$product->getEntityId()][] = $child->getId();
+                        // For non-dictionary mode, also collect price directly
+                        if (!$isPriceDictionary) {
+                            $childPrice = $child->getFinalPrice();
+                            if ($childPrice !== null && $childPrice > 0) {
+                                $parentChildPrices[$product->getEntityId()][] = (float)$childPrice;
+                            }
+                        }
                     }
                 }
                 if ($product->getTypeId() == Data::CONFIGURABLE) {
@@ -657,6 +674,15 @@ class ProductSync extends AbstractModel
                             $unsetChildArray[$child->getId()] = $child->getId();
                             // Collect child SKU for this parent
                             $parentChildSkus[$product->getEntityId()][] = $child->getSku();
+                            // Track child ID for price range calculation (dictionary or simple)
+                            $parentChildIds[$product->getEntityId()][] = $child->getId();
+                            // For non-dictionary mode, also collect price directly
+                            if (!$isPriceDictionary) {
+                                $childPrice = $child->getFinalPrice();
+                                if ($childPrice !== null && $childPrice > 0) {
+                                    $parentChildPrices[$product->getEntityId()][] = (float)$childPrice;
+                                }
+                            }
                         }
                     }
                 }
@@ -675,6 +701,10 @@ class ProductSync extends AbstractModel
                             $unsetChildArray[$child->getEntityId()] = $child->getEntityId();
                             // Collect child SKU for this parent
                             $parentChildSkus[$product->getEntityId()][] = $child->getSku();
+                            // Track child ID for price range calculation (dictionary or simple)
+                            $parentChildIds[$product->getEntityId()][] = $child->getEntityId();
+                            // Track this child ID for batch price lookup (API doesn't return price)
+                            $bundleChildIdsForPriceLookup[$child->getEntityId()] = $product->getEntityId();
                         }
                     } else {
                         $counts['bundleFallback']++;
@@ -692,6 +722,10 @@ class ProductSync extends AbstractModel
                                 $unsetChildArray[$value] = $value;
                                 // Track this child ID for batch SKU lookup later
                                 $bundleChildIdsToLookup[$value] = $product->getEntityId();
+                                // Track child ID for price range calculation (dictionary or simple)
+                                $parentChildIds[$product->getEntityId()][] = $value;
+                                // Track this child ID for batch price lookup later
+                                $bundleChildIdsForPriceLookup[$value] = $product->getEntityId();
                             }
                         }
                     }
@@ -729,10 +763,63 @@ class ProductSync extends AbstractModel
             }
         }
         
+        // Batch lookup prices for bundle children loaded by ID (for non-dictionary mode)
+        // Note: This uses base price attribute, not getFinalPrice(), for performance reasons.
+        // Unlike grouped/configurable children where we have product objects, bundle fallback
+        // only has IDs. Using productRepository->getById() would add N queries.
+        // Limitation: Bundle child prices won't reflect special prices, tier prices, or catalog rules.
+        // @todo Consider loading bundle children via collection with final price calculation if needed.
+        if (!$isPriceDictionary && !empty($bundleChildIdsForPriceLookup)) {
+            $childIds = array_keys($bundleChildIdsForPriceLookup);
+            $childPriceMap = $this->getProductPricesByIds($childIds);
+            foreach ($bundleChildIdsForPriceLookup as $childId => $parentId) {
+                if (isset($childPriceMap[$childId]) && $childPriceMap[$childId] > 0) {
+                    $parentChildPrices[$parentId][] = (float)$childPriceMap[$childId];
+                }
+            }
+        }
+        
         // Add child SKUs to parent products as comma-separated string
         foreach ($parentChildSkus as $parentId => $childSkus) {
             if (isset($parentProductArray[$parentId]) && !empty($childSkus)) {
                 $parentProductArray[$parentId][Data::EC_VARIANT_SKUS] = implode(',', array_unique($childSkus));
+            }
+        }
+        
+        // Add variant price min/max to parent products
+        if ($isPriceDictionary && !empty($parentChildIds)) {
+            // Dictionary mode: compute min/max per store, returns dictionary objects with store codes as keys
+            $variantPriceDictionaries = $this->dataHelper->getVariantPriceDictionaries($parentChildIds);
+            foreach ($variantPriceDictionaries as $parentId => $priceData) {
+                if (isset($parentProductArray[$parentId])) {
+                    // Set ec_price to lowest variant price as dictionary: {"": 19.99, "default": 19.99, "french": 21.99}
+                    if (!empty($priceData['price'])) {
+                        $parentProductArray[$parentId][Data::EC_PRICE] = $priceData['price'];
+                    }
+                    // Only set min/max dictionaries if there's a price range across variants
+                    if (!empty($priceData['min'])) {
+                        $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MIN] = $priceData['min'];
+                    }
+                    if (!empty($priceData['max'])) {
+                        $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MAX] = $priceData['max'];
+                    }
+                }
+            }
+        } else {
+            // Simple mode: single numeric values for prices
+            foreach ($parentChildPrices as $parentId => $prices) {
+                if (isset($parentProductArray[$parentId]) && !empty($prices)) {
+                    $minPrice = min($prices);
+                    $maxPrice = max($prices);
+                    // Set ec_price to the lowest variant price (single numeric value)
+                    $parentProductArray[$parentId][Data::EC_PRICE] = round($minPrice, 2);
+                    // Only set the min/max fields if there's a price range (different min/max)
+                    // Use epsilon comparison for floating-point safety
+                    if (abs($minPrice - $maxPrice) > 0.001) {
+                        $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MIN] = round($minPrice, 2);
+                        $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MAX] = round($maxPrice, 2);
+                    }
+                }
             }
         }
         
@@ -1377,6 +1464,74 @@ class ProductSync extends AbstractModel
         }
         
         return $skuMap;
+    }
+
+    /**
+     * Get product prices by entity IDs in a single batch query
+     *
+     * @param array $productIds Array of product entity IDs
+     * @return array Associative array of [entity_id => price]
+     */
+    public function getProductPricesByIds($productIds)
+    {
+        $priceMap = array();
+        if (empty($productIds)) {
+            return $priceMap;
+        }
+        
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            
+            // Get the price attribute ID
+            $attributeTable = $connection->getTableName('eav_attribute');
+            $entityTypeTable = $connection->getTableName('eav_entity_type');
+            $attributeSelect = $connection->select()
+                ->from(['a' => $attributeTable], ['attribute_id'])
+                ->join(['et' => $entityTypeTable], 'a.entity_type_id = et.entity_type_id', [])
+                ->where('et.entity_type_code = ?', 'catalog_product')
+                ->where('a.attribute_code = ?', 'price');
+            $priceAttributeId = $connection->fetchOne($attributeSelect);
+            
+            if ($priceAttributeId) {
+                // Detect link field (row_id for Commerce Cloud, entity_id for Open Source)
+                $productTable = $connection->getTableName('catalog_product_entity');
+                $columns = $connection->describeTable($productTable);
+                $linkField = isset($columns['row_id']) ? 'row_id' : 'entity_id';
+                
+                // Validate linkField to prevent SQL injection (defensive coding)
+                if (!in_array($linkField, ['row_id', 'entity_id'], true)) {
+                    throw new \RuntimeException("Invalid link field detected: {$linkField}");
+                }
+                
+                $priceTable = $connection->getTableName('catalog_product_entity_decimal');
+                
+                if ($linkField === 'row_id') {
+                    // Commerce Cloud: join to get entity_id from row_id
+                    $select = $connection->select()
+                        ->from(['p' => $priceTable], ['value'])
+                        ->join(['e' => $productTable], "p.{$linkField} = e.{$linkField}", ['entity_id'])
+                        ->where('p.attribute_id = ?', $priceAttributeId)
+                        ->where('p.store_id = 0')
+                        ->where('e.entity_id IN (?)', $productIds);
+                } else {
+                    // Open Source: direct query
+                    $select = $connection->select()
+                        ->from($priceTable, ['entity_id', 'value'])
+                        ->where('attribute_id = ?', $priceAttributeId)
+                        ->where('store_id = 0')
+                        ->where('entity_id IN (?)', $productIds);
+                }
+                
+                $results = $connection->fetchAll($select);
+                foreach ($results as $row) {
+                    $priceMap[$row['entity_id']] = (float)$row['value'];
+                }
+            }
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error fetching prices by IDs: " . $e->getMessage());
+        }
+        
+        return $priceMap;
     }
 
     /**

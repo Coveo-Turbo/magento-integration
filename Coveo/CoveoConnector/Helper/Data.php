@@ -90,6 +90,8 @@ class Data extends AbstractHelper
     const EC_PARENT_ID = 'ec_parent_id';
     const EC_VARIANT_ID = 'ec_variant_id';
     const EC_VARIANT_SKUS = 'ec_variant_skus';
+    const EC_VARIANT_PRICE_MIN = 'ec_variant_price_min';
+    const EC_VARIANT_PRICE_MAX = 'ec_variant_price_max';
     const STORE_ID = 'store_id';
     const OBJECTTYPE = 'objecttype';
     const TYPE_ID = 'type_id';
@@ -1067,6 +1069,267 @@ class Data extends AbstractHelper
         }
         
         return $hasNonNullValue ? $dictionary : null;
+    }
+
+    /**
+     * Get variant price min/max dictionaries for parent products
+     * Computes min and max prices per store across all child products
+     *
+     * @todo Consider adding caching if dealing with large numbers of configurable products.
+     *       Current bulk SQL approach is efficient for typical catalogs, but caching child
+     *       prices could help if the same children appear under multiple parents or if
+     *       multiple sync runs occur without cache clearing.
+     *
+     * @param array $parentChildIds Associative array of [parentId => [childId1, childId2, ...]]
+     * @return array Associative array of [parentId => ['min' => dictionary, 'max' => dictionary]]
+     */
+    public function getVariantPriceDictionaries(array $parentChildIds)
+    {
+        $result = [];
+        
+        if (empty($parentChildIds)) {
+            return $result;
+        }
+        
+        $dictionaryStoreIds = $this->getDictionaryStores();
+        $primaryStoreId = $this->getPrimaryStoreId();
+        $sortedStoreIds = array_unique(array_merge([$primaryStoreId], $dictionaryStoreIds));
+        
+        // Collect all child IDs for bulk loading
+        $allChildIds = [];
+        foreach ($parentChildIds as $parentId => $childIds) {
+            foreach ($childIds as $childId) {
+                $allChildIds[$childId] = $childId;
+            }
+        }
+        
+        if (empty($allChildIds)) {
+            return $result;
+        }
+        
+        // Build store code map
+        $storeCodeMap = [];
+        $storeWebsiteMap = [];
+        foreach ($sortedStoreIds as $storeId) {
+            try {
+                $store = $this->storeManager->getStore($storeId);
+                $storeCodeMap[$storeId] = $store->getCode();
+                $storeWebsiteMap[$storeId] = (int)$store->getWebsiteId();
+            } catch (\Exception $e) {
+                continue;
+            }
+        }
+        
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            
+            // Detect link field (row_id for Commerce Cloud, entity_id for Open Source)
+            $productTable = $connection->getTableName('catalog_product_entity');
+            $columns = $connection->describeTable($productTable);
+            $linkField = isset($columns['row_id']) ? 'row_id' : 'entity_id';
+            
+            // Validate linkField to prevent SQL injection (defensive coding)
+            if (!in_array($linkField, ['row_id', 'entity_id'], true)) {
+                throw new \RuntimeException("Invalid link field detected: {$linkField}");
+            }
+            
+            // Map entity_id to row_id if needed
+            $entityToRowMap = [];
+            $queryProductIds = array_values($allChildIds);
+            if ($linkField === 'row_id') {
+                $select = $connection->select()
+                    ->from($productTable, ['entity_id', 'row_id'])
+                    ->where('entity_id IN (?)', $queryProductIds);
+                $results = $connection->fetchAll($select);
+                foreach ($results as $row) {
+                    $entityToRowMap[$row['entity_id']] = $row['row_id'];
+                }
+                $queryProductIds = array_values($entityToRowMap);
+                if (empty($queryProductIds)) {
+                    return $result;
+                }
+            }
+            $rowToEntityMap = ($linkField === 'row_id') ? array_flip($entityToRowMap) : [];
+            
+            // Get price attribute ID
+            $attributeTable = $connection->getTableName('eav_attribute');
+            $entityTypeTable = $connection->getTableName('eav_entity_type');
+            $attributeSelect = $connection->select()
+                ->from(['a' => $attributeTable], ['attribute_id'])
+                ->join(['et' => $entityTypeTable], 'a.entity_type_id = et.entity_type_id', [])
+                ->where('et.entity_type_code = ?', 'catalog_product')
+                ->where('a.attribute_code = ?', 'price');
+            $priceAttributeId = $connection->fetchOne($attributeSelect);
+            
+            if (!$priceAttributeId) {
+                return $result;
+            }
+            
+            // Get status attribute ID
+            $statusAttributeSelect = $connection->select()
+                ->from(['a' => $attributeTable], ['attribute_id'])
+                ->join(['et' => $entityTypeTable], 'a.entity_type_id = et.entity_type_id', [])
+                ->where('et.entity_type_code = ?', 'catalog_product')
+                ->where('a.attribute_code = ?', 'status');
+            $statusAttributeId = $connection->fetchOne($statusAttributeSelect);
+            
+            // Load product-website assignments
+            $productWebsiteTable = $connection->getTableName('catalog_product_website');
+            $productWebsiteSelect = $connection->select()
+                ->from($productWebsiteTable, ['product_id', 'website_id'])
+                ->where('product_id IN (?)', array_values($allChildIds));
+            $productWebsiteResults = $connection->fetchAll($productWebsiteSelect);
+            
+            $productWebsites = [];
+            foreach ($productWebsiteResults as $row) {
+                $productWebsites[$row['product_id']][] = (int)$row['website_id'];
+            }
+            
+            // Load status values for all stores
+            $productStatusByStore = [];
+            if ($statusAttributeId) {
+                $statusTable = $connection->getTableName('catalog_product_entity_int');
+                $allStoreIds = array_merge([0], $sortedStoreIds);
+                
+                $statusSelect = $connection->select()
+                    ->from($statusTable, [$linkField, 'store_id', 'value'])
+                    ->where('attribute_id = ?', $statusAttributeId)
+                    ->where("{$linkField} IN (?)", $queryProductIds)
+                    ->where('store_id IN (?)', $allStoreIds);
+                
+                $statusResults = $connection->fetchAll($statusSelect);
+                
+                $rawStatus = [];
+                foreach ($statusResults as $row) {
+                    $linkId = $row[$linkField];
+                    $productId = ($linkField === 'row_id') ? ($rowToEntityMap[$linkId] ?? null) : $linkId;
+                    if ($productId !== null) {
+                        $rawStatus[$productId][$row['store_id']] = (int)$row['value'];
+                    }
+                }
+                
+                foreach (array_values($allChildIds) as $productId) {
+                    $adminStatus = $rawStatus[$productId][0] ?? null;
+                    foreach ($sortedStoreIds as $storeId) {
+                        $storeStatus = $rawStatus[$productId][$storeId] ?? null;
+                        $productStatusByStore[$productId][$storeId] = $storeStatus !== null ? $storeStatus : $adminStatus;
+                    }
+                }
+            }
+            
+            // Load prices per store: [childId][storeId] = price
+            // Single query for all stores (admin + store-specific), then COALESCE in PHP
+            $priceTable = $connection->getTableName('catalog_product_entity_decimal');
+            $childPricesByStore = [];
+            
+            $allStoreIdsForPrice = array_merge([0], $sortedStoreIds); // Include admin (0) for fallback
+            $priceSelect = $connection->select()
+                ->from(
+                    $priceTable,
+                    [$linkField, 'store_id', 'value']
+                )
+                ->where('attribute_id = ?', $priceAttributeId)
+                ->where("{$linkField} IN (?)", $queryProductIds)
+                ->where('store_id IN (?)', $allStoreIdsForPrice);
+            
+            $priceResults = $connection->fetchAll($priceSelect);
+            
+            // Build raw price data: [productId][storeId] = value
+            $rawPrices = [];
+            foreach ($priceResults as $row) {
+                $linkId = $row[$linkField];
+                $productId = ($linkField === 'row_id') ? ($rowToEntityMap[$linkId] ?? null) : $linkId;
+                if ($productId !== null) {
+                    $rawPrices[$productId][$row['store_id']] = $row['value'];
+                }
+            }
+            
+            // Apply COALESCE logic in PHP and filter by status/website
+            foreach (array_values($allChildIds) as $productId) {
+                $adminPrice = $rawPrices[$productId][0] ?? null; // store_id=0 is admin
+                foreach ($sortedStoreIds as $storeId) {
+                    // Skip if product is not enabled in this store
+                    $productStatus = $productStatusByStore[$productId][$storeId] ?? null;
+                    if ($productStatus !== null && $productStatus !== \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED) {
+                        continue;
+                    }
+                    
+                    // Skip if product is not assigned to this store's website
+                    $websiteId = $storeWebsiteMap[$storeId] ?? null;
+                    if ($websiteId !== null) {
+                        $assignedWebsites = $productWebsites[$productId] ?? [];
+                        if (!in_array($websiteId, $assignedWebsites)) {
+                            continue;
+                        }
+                    }
+                    
+                    // COALESCE: store-specific value ?? admin value
+                    $storePrice = $rawPrices[$productId][$storeId] ?? null;
+                    $price = $storePrice !== null ? $storePrice : $adminPrice;
+                    
+                    if ($price !== null && $price > 0) {
+                        $childPricesByStore[$productId][$storeId] = (float)$price;
+                    }
+                }
+            }
+            
+            // Compute min/max per store for each parent
+            foreach ($parentChildIds as $parentId => $childIds) {
+                $priceDictionary = [];  // For ec_price (always set to min)
+                $minDictionary = [];    // For ec_variant_price_min (only when range exists)
+                $maxDictionary = [];    // For ec_variant_price_max (only when range exists)
+                $hasRange = false;      // Track if any store has a price range
+                
+                foreach ($sortedStoreIds as $storeId) {
+                    $storeCode = $storeCodeMap[$storeId] ?? null;
+                    if (!$storeCode) continue;
+                    
+                    $storePrices = [];
+                    foreach ($childIds as $childId) {
+                        if (isset($childPricesByStore[$childId][$storeId])) {
+                            $storePrices[] = $childPricesByStore[$childId][$storeId];
+                        }
+                    }
+                    
+                    if (!empty($storePrices)) {
+                        $minPrice = round(min($storePrices), 2);
+                        $maxPrice = round(max($storePrices), 2);
+                        
+                        // Always set price dictionary (for ec_price)
+                        if ($storeId === $primaryStoreId) {
+                            $priceDictionary[''] = $minPrice;
+                        }
+                        $priceDictionary[$storeCode] = $minPrice;
+                        
+                        // Only set min/max dictionaries if there's a price range
+                        // Use epsilon comparison for floating-point safety
+                        if (abs($minPrice - $maxPrice) > 0.001) {
+                            $hasRange = true;
+                            if ($storeId === $primaryStoreId) {
+                                $minDictionary[''] = $minPrice;
+                                $maxDictionary[''] = $maxPrice;
+                            }
+                            $minDictionary[$storeCode] = $minPrice;
+                            $maxDictionary[$storeCode] = $maxPrice;
+                        }
+                    }
+                }
+                
+                // Only add if we have price values
+                if (!empty($priceDictionary)) {
+                    $result[$parentId] = [
+                        'price' => $priceDictionary,
+                        'min' => $hasRange ? $minDictionary : null,
+                        'max' => $hasRange ? $maxDictionary : null
+                    ];
+                }
+            }
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error computing variant price dictionaries: " . $e->getMessage());
+        }
+        
+        return $result;
     }
 
     /**
