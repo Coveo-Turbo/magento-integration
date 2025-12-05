@@ -302,7 +302,8 @@ For technical support:
 
 ### Version 1.5.0
 - Improved indexing performance
-- Add max price handling for configurable product variants
+- Cleaned up of indexing logs
+- Added min/max price handling for configurable product variants
 
 
 **Note**: This extension requires a valid Coveo Cloud Platform subscription and proper API credentials. Contact Coveo for platform access and API key generation.

@@ -363,7 +363,8 @@ For technical support:
 
 ### Version 1.5.0
 - Improved indexing performance
-- Add max price handling for configurable product variants
+- Cleaned up of indexing logs
+- Added min/max price handling for configurable product variants
 
 
 
