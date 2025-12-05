@@ -361,6 +361,10 @@ For technical support:
 - Improved indexing performance
 - Added Product Type metadata
 
+### Version 1.5.0
+- Improved indexing performance
+- Add max price handling for configurable product variants
+
 
 
 
