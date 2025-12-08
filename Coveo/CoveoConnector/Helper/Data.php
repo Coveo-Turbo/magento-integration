@@ -961,16 +961,7 @@ class Data extends AbstractHelper
                 if ($value !== null && $value !== '') {
                     if ($isBooleanAttribute) {
                         // Boolean attributes: normalize to "0" or "1"
-                        if (is_bool($value)) {
-                            $formattedValue = $value ? '1' : '0';
-                        } else {
-                            $strValue = strtolower(trim((string)$value));
-                            if (in_array($strValue, ['1', 'yes', 'true'], true)) {
-                                $formattedValue = '1';
-                            } else {
-                                $formattedValue = '0';
-                            }
-                        }
+                        $formattedValue = $this->normalizeBooleanValue($value);
                     } elseif (is_numeric($value)) {
                         // Format numeric values with 2 decimal places
                         $formattedValue = (float)number_format((float)$value, 2, '.', '');
@@ -1645,7 +1636,7 @@ class Data extends AbstractHelper
                                 ($sourceModel && strpos($sourceModel, 'Boolean') !== false);
                             
                             if ($isBooleanAttribute) {
-                                $formattedValue = $value ? '1' : '0';
+                                $formattedValue = $this->normalizeBooleanValue($value);
                             } elseif (is_numeric($value)) {
                                 $formattedValue = (float)number_format((float)$value, 2, '.', '');
                             } else {
@@ -2220,18 +2211,7 @@ class Data extends AbstractHelper
             // Handle boolean attributes - normalize to "0"/"1"
             if ($metadata['frontend_input'] === 'boolean' || 
                 (isset($metadata['source_model']) && strpos($metadata['source_model'], 'Boolean') !== false)) {
-                if (is_bool($value)) {
-                    $normalized = $value ? '1' : '0';
-                    return $normalized;
-                }
-                $strValue = strtolower(trim((string)$value));
-                if (in_array($strValue, ['1', 'yes', 'true'], true)) {
-                    return '1';
-                }
-                if (in_array($strValue, ['0', 'no', 'false', ''], true)) {
-                    return '0';
-                }
-                return $value;
+                return $this->normalizeBooleanValue($value);
             }
             
             // If it's not a select/multiselect, return raw value
@@ -2938,6 +2918,40 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Normalize a value to boolean "0" or "1" string representation
+     * Handles various input types: bool, string representations, integers
+     * Defaults to "0" for any unrecognized value to ensure data consistency
+     *
+     * @param mixed $value The value to normalize
+     * @return string "1" for truthy values, "0" for falsy or unrecognized values
+     */
+    private function normalizeBooleanValue($value)
+    {
+        // Handle PHP boolean type
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+        
+        // Handle string representations (case-insensitive)
+        if (is_string($value) || is_numeric($value)) {
+            $strValue = strtolower(trim((string)$value));
+            
+            // Truthy values
+            if (in_array($strValue, ['1', 'yes', 'true'], true)) {
+                return '1';
+            }
+            
+            // Falsy values
+            if (in_array($strValue, ['0', 'no', 'false'], true)) {
+                return '0';
+            }
+        }
+        
+        // Default to "0" for any unrecognized, malformed, or empty value
+        return '0';
+    }
+
+    /**
      * Convert stored attribute values that use a source model into their text labels.
      *
      * @param \Magento\Catalog\Model\Product $product
@@ -2979,19 +2993,7 @@ class Data extends AbstractHelper
         
         // Handle boolean attributes - convert to "0"/"1" string
         if ($isBooleanAttribute) {
-            // Normalize various boolean representations to "0" or "1"
-            if (is_bool($value)) {
-                return $value ? '1' : '0';
-            }
-            $strValue = strtolower(trim((string)$value));
-            if (in_array($strValue, ['1', 'yes', 'true'], true)) {
-                return '1';
-            }
-            if (in_array($strValue, ['0', 'no', 'false', ''], true)) {
-                return '0';
-            }
-            // Unmatched boolean value - pass through as-is
-            return $value;
+            return $this->normalizeBooleanValue($value);
         }
         
         // For select/multiselect attributes, convert option IDs to their text labels
