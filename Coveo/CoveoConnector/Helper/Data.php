@@ -950,14 +950,10 @@ class Data extends AbstractHelper
                 
                 // Check if this is a boolean-like attribute (frontend_input=boolean OR uses Boolean source model)
                 $isBooleanAttribute = ($frontendInput === 'boolean');
-                $sourceClass = null;
                 if (!$isBooleanAttribute && $attribute && $attribute->usesSource()) {
                     $sourceModel = $attribute->getSource();
-                    if ($sourceModel) {
-                        $sourceClass = get_class($sourceModel);
-                        if (strpos($sourceClass, 'Boolean') !== false) {
-                            $isBooleanAttribute = true;
-                        }
+                    if ($sourceModel && strpos(get_class($sourceModel), 'Boolean') !== false) {
+                        $isBooleanAttribute = true;
                     }
                 }
                 
@@ -965,7 +961,6 @@ class Data extends AbstractHelper
                 if ($value !== null && $value !== '') {
                     if ($isBooleanAttribute) {
                         // Boolean attributes: normalize to "0" or "1"
-                        $originalValue = $value;
                         if (is_bool($value)) {
                             $formattedValue = $value ? '1' : '0';
                         } else {
@@ -976,7 +971,6 @@ class Data extends AbstractHelper
                                 $formattedValue = '0';
                             }
                         }
-                        $this->coveoLogger->info("[BOOL-DEBUG] getDictionaryFieldValue: {$attributeCode} = '{$originalValue}' -> '{$formattedValue}' [frontend={$frontendInput}, source={$sourceClass}]");
                     } elseif (is_numeric($value)) {
                         // Format numeric values with 2 decimal places
                         $formattedValue = (float)number_format((float)$value, 2, '.', '');
@@ -2214,13 +2208,31 @@ class Data extends AbstractHelper
      */
     public function formatAttributeValueCached($product, $attributeCode, $value)
     {
-        if ($value === null || $value === '') {
-            return $value;
+        // Handle null, empty string, or boolean false (returned by getAttributeText when no value)
+        if ($value === null || $value === '' || $value === false) {
+            return null;
         }
         
         // Check if we have cached metadata for this attribute
         if (isset($this->attributeMetadataCache[$attributeCode])) {
             $metadata = $this->attributeMetadataCache[$attributeCode];
+            
+            // Handle boolean attributes - normalize to "0"/"1"
+            if ($metadata['frontend_input'] === 'boolean' || 
+                (isset($metadata['source_model']) && strpos($metadata['source_model'], 'Boolean') !== false)) {
+                if (is_bool($value)) {
+                    $normalized = $value ? '1' : '0';
+                    return $normalized;
+                }
+                $strValue = strtolower(trim((string)$value));
+                if (in_array($strValue, ['1', 'yes', 'true'], true)) {
+                    return '1';
+                }
+                if (in_array($strValue, ['0', 'no', 'false', ''], true)) {
+                    return '0';
+                }
+                return $value;
+            }
             
             // If it's not a select/multiselect, return raw value
             if (!$metadata['uses_source']) {
@@ -2322,14 +2334,15 @@ class Data extends AbstractHelper
             $results = $connection->fetchAll($select);
             
             // Build cache: set stock status for products found in results
+            // Store as strings "1"/"0" to match getStockStatus() return type
             foreach ($results as $row) {
-                $this->stockStatusCache[$row['product_id']] = (bool)$row['stock_status'];
+                $this->stockStatusCache[$row['product_id']] = $row['stock_status'] ? '1' : '0';
             }
             
             // Only set default for products not found in results
             foreach ($productIds as $productId) {
                 if (!isset($this->stockStatusCache[$productId])) {
-                    $this->stockStatusCache[$productId] = false;
+                    $this->stockStatusCache[$productId] = '0';
                 }
             }
             
@@ -2345,7 +2358,7 @@ class Data extends AbstractHelper
      * Get stock status using cache when available
      *
      * @param int $productId
-     * @return bool
+     * @return string "1" if in stock, "0" if out of stock
      */
     public function getStockStatusCached($productId)
     {
