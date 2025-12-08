@@ -952,7 +952,7 @@ class Data extends AbstractHelper
                 $isBooleanAttribute = ($frontendInput === 'boolean');
                 if (!$isBooleanAttribute && $attribute && $attribute->usesSource()) {
                     $sourceModel = $attribute->getSource();
-                    if ($sourceModel && strpos(get_class($sourceModel), 'Boolean') !== false) {
+                    if ($sourceModel && stripos(get_class($sourceModel), 'Boolean') !== false) {
                         $isBooleanAttribute = true;
                     }
                 }
@@ -1633,7 +1633,7 @@ class Data extends AbstractHelper
                             $frontendInput = $attributeFrontendInputMap[$row['attribute_id']] ?? null;
                             $sourceModel = $attributeSourceModelMap[$row['attribute_id']] ?? null;
                             $isBooleanAttribute = ($frontendInput === 'boolean') || 
-                                ($sourceModel && strpos($sourceModel, 'Boolean') !== false);
+                                ($sourceModel && stripos($sourceModel, 'Boolean') !== false);
                             
                             if ($isBooleanAttribute) {
                                 $formattedValue = $this->normalizeBooleanValue($value);
@@ -2211,19 +2211,19 @@ class Data extends AbstractHelper
             // Handle boolean attributes - normalize to "0"/"1"
             // Check boolean first so PHP false gets normalized to "0" instead of returning null
             if ($metadata['frontend_input'] === 'boolean' || 
-                (isset($metadata['source_model']) && strpos($metadata['source_model'], 'Boolean') !== false)) {
+                (isset($metadata['source_model']) && stripos($metadata['source_model'], 'Boolean') !== false)) {
                 return $this->normalizeBooleanValue($value);
-            }
-            
-            // If it's not a select/multiselect, return raw value
-            if (!$metadata['uses_source']) {
-                return $value;
             }
             
             // Handle boolean false (returned by getAttributeText when no value exists)
             // Only check after boolean attribute handling above
             if ($value === false) {
                 return null;
+            }
+            
+            // If it's not a select/multiselect, return raw value
+            if (!$metadata['uses_source']) {
+                return $value;
             }
             
             // Use cached option lookup
@@ -2927,21 +2927,42 @@ class Data extends AbstractHelper
     /**
      * Normalize a value to boolean "0" or "1" string representation
      * Handles various input types: bool, string representations, integers
-     * Defaults to "0" for any unrecognized value to ensure data consistency
+     * 
+     * Recognized truthy values: true, 1, "1", "yes", "true", any non-zero number
+     * Recognized falsy values: false, 0, "0", "no", "false", "", whitespace-only strings
+     * 
+     * WARNING: Unrecognized values (e.g., "maybe", "enabled", objects, arrays) will be
+     * silently coerced to "0" and logged as debug. This ensures data consistency but
+     * may mask data quality issues - check logs if unexpected "0" values appear.
      *
      * @param mixed $value The value to normalize
-     * @return string "1" for truthy values, "0" for falsy or unrecognized values
+     * @return string|null "1" for truthy values, "0" for falsy or unrecognized values, null for null input
      */
     private function normalizeBooleanValue($value)
     {
+        // Handle null explicitly - preserve "no value" semantics
+        if ($value === null) {
+            return null;
+        }
+        
+        // Handle empty string explicitly - treat as falsy
+        if ($value === '' || (is_string($value) && trim($value) === '')) {
+            return '0';
+        }
+        
         // Handle PHP boolean type
         if (is_bool($value)) {
             return $value ? '1' : '0';
         }
         
+        // Handle numeric values - non-zero is truthy, zero is falsy
+        if (is_numeric($value)) {
+            return ((float)$value != 0) ? '1' : '0';
+        }
+        
         // Handle string representations (case-insensitive)
-        if (is_string($value) || is_numeric($value)) {
-            $strValue = strtolower(trim((string)$value));
+        if (is_string($value)) {
+            $strValue = strtolower(trim($value));
             
             // Truthy values
             if (in_array($strValue, ['1', 'yes', 'true'], true)) {
@@ -2954,7 +2975,14 @@ class Data extends AbstractHelper
             }
         }
         
-        // Default to "0" for any unrecognized, malformed, or empty value
+        // Log warning for unrecognized values to help identify data quality issues
+        // This can happen if a boolean field contains unexpected data like "maybe", "enabled", etc.
+        $this->coveoLogger->debug(
+            "normalizeBooleanValue: Unrecognized value type/format, defaulting to '0'",
+            ['value' => $value, 'type' => gettype($value)]
+        );
+        
+        // Default to "0" for any unrecognized or malformed value
         return '0';
     }
 
@@ -2993,7 +3021,7 @@ class Data extends AbstractHelper
         $isBooleanAttribute = ($frontendInput === 'boolean');
         if (!$isBooleanAttribute && $attribute && $attribute->usesSource()) {
             $sourceModel = $attribute->getSource();
-            if ($sourceModel && strpos(get_class($sourceModel), 'Boolean') !== false) {
+            if ($sourceModel && stripos(get_class($sourceModel), 'Boolean') !== false) {
                 $isBooleanAttribute = true;
             }
         }
