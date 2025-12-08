@@ -949,6 +949,7 @@ class Data extends AbstractHelper
                 $frontendInput = $attribute ? $attribute->getFrontendInput() : null;
                 
                 // Check if this is a boolean-like attribute (frontend_input=boolean OR uses Boolean source model)
+                // Boolean source models (Yes/No dropdowns) will be normalized to "0"/"1" instead of text labels
                 $isBooleanAttribute = ($frontendInput === 'boolean');
                 if (!$isBooleanAttribute && $attribute && $attribute->usesSource()) {
                     $sourceModel = $attribute->getSource();
@@ -2929,14 +2930,15 @@ class Data extends AbstractHelper
      * Handles various input types: bool, string representations, integers
      * 
      * Recognized truthy values: true, 1, "1", "yes", "true", any non-zero number
-     * Recognized falsy values: false, 0, "0", "no", "false", "", whitespace-only strings
+     * Recognized falsy values: false, 0, "0", "no", "false"
+     * No-value indicators: null, "", whitespace-only strings - return null
      * 
      * WARNING: Unrecognized values (e.g., "maybe", "enabled", objects, arrays) will be
      * silently coerced to "0" and logged as debug. This ensures data consistency but
      * may mask data quality issues - check logs if unexpected "0" values appear.
      *
      * @param mixed $value The value to normalize
-     * @return string|null "1" for truthy values, "0" for falsy or unrecognized values, null for null input
+     * @return string|null "1" for truthy values, "0" for falsy or unrecognized values, null for null/empty input
      */
     private function normalizeBooleanValue($value)
     {
@@ -2945,9 +2947,9 @@ class Data extends AbstractHelper
             return null;
         }
         
-        // Handle empty string explicitly - treat as falsy
+        // Handle empty string explicitly - treat as "no value" (null), matching caller behavior
         if ($value === '' || (is_string($value) && trim($value) === '')) {
-            return '0';
+            return null;
         }
         
         // Handle PHP boolean type
@@ -3017,7 +3019,7 @@ class Data extends AbstractHelper
         
         // Check if this is a boolean-like attribute:
         // 1. frontend_input = 'boolean'
-        // 2. select/multiselect with Boolean source model (Yes/No dropdown)
+        // 2. select/multiselect with Boolean source model (Yes/No dropdown) - normalized to "0"/"1" instead of text labels
         $isBooleanAttribute = ($frontendInput === 'boolean');
         if (!$isBooleanAttribute && $attribute && $attribute->usesSource()) {
             $sourceModel = $attribute->getSource();
