@@ -2,7 +2,7 @@
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
         <referenceContainer name="content">
-            <block class="Magento\Backend\Block\Template" name="coveo.sync.monitor" template="Coveo_CoveoConnector::monitor/progress.phtml"/>
+            <block class="Coveo\CoveoConnector\Block\Adminhtml\Monitor\Progress" name="coveo.sync.monitor" template="Coveo_CoveoConnector::monitor/progress.phtml"/>
         </referenceContainer>
     </body>
 </page>

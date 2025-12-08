@@ -292,5 +292,18 @@ For technical support:
 - Introduced a configuration option to disable refresh schedules
 - Improved error handling
 
+### Version 1.4.0
+- Added configurable category filter settings for the Coveo integration
+- Introduced recursive category processing and a debug product limit
+- Fix issue with dropdowns fields to index labels instead of IDs
+- Added tracking of child SKUs for parent products
+- Improved indexing performance
+- Added Product Type metadata
+
+### Version 1.5.0
+- Improved indexing performance
+- Cleaned up of indexing logs
+- Added min/max price handling for configurable product variants
+
 
 **Note**: This extension requires a valid Coveo Cloud Platform subscription and proper API credentials. Contact Coveo for platform access and API key generation.
