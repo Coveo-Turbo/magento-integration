@@ -2199,8 +2199,8 @@ class Data extends AbstractHelper
      */
     public function formatAttributeValueCached($product, $attributeCode, $value)
     {
-        // Handle null, empty string, or boolean false (returned by getAttributeText when no value)
-        if ($value === null || $value === '' || $value === false) {
+        // Handle null or empty string
+        if ($value === null || $value === '') {
             return null;
         }
         
@@ -2209,6 +2209,7 @@ class Data extends AbstractHelper
             $metadata = $this->attributeMetadataCache[$attributeCode];
             
             // Handle boolean attributes - normalize to "0"/"1"
+            // Check boolean first so PHP false gets normalized to "0" instead of returning null
             if ($metadata['frontend_input'] === 'boolean' || 
                 (isset($metadata['source_model']) && strpos($metadata['source_model'], 'Boolean') !== false)) {
                 return $this->normalizeBooleanValue($value);
@@ -2217,6 +2218,12 @@ class Data extends AbstractHelper
             // If it's not a select/multiselect, return raw value
             if (!$metadata['uses_source']) {
                 return $value;
+            }
+            
+            // Handle boolean false (returned by getAttributeText when no value exists)
+            // Only check after boolean attribute handling above
+            if ($value === false) {
+                return null;
             }
             
             // Use cached option lookup
@@ -2961,8 +2968,8 @@ class Data extends AbstractHelper
      */
     private function formatAttributeSourceValue($product, $attributeCode, $value)
     {
-        // Handle null, empty string, or boolean false (returned by getAttributeText when no value)
-        if ($value === null || $value === '' || $value === false) {
+        // Handle null or empty string
+        if ($value === null || $value === '') {
             return null;
         }
         
@@ -2994,6 +3001,12 @@ class Data extends AbstractHelper
         // Handle boolean attributes - convert to "0"/"1" string
         if ($isBooleanAttribute) {
             return $this->normalizeBooleanValue($value);
+        }
+        
+        // Handle boolean false (returned by getAttributeText when no value exists)
+        // Only check after boolean attribute handling above
+        if ($value === false) {
+            return null;
         }
         
         // For select/multiselect attributes, convert option IDs to their text labels
