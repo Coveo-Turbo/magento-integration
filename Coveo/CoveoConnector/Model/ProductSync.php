@@ -1727,6 +1727,9 @@ class ProductSync extends AbstractModel
                         $scSourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
                         $scTableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $entityId;
                         
+                        // Ensure the shared catalog sync table exists before processing
+                        $this->ensureSyncTableExists($scTableName);
+                        
                         if (!empty($scApiKey) && !empty($scSourceId)) {
                             if ($sync == 'U') {
                                 $this->getDeltaSyncToCoveoSource(
@@ -1961,6 +1964,9 @@ class ProductSync extends AbstractModel
                 
                 if (!empty($apiKey) && !empty($sourceId)) {
                     $limitBatch = $this->dataHelper->getFullSyncStoreLevelBatch();
+                    // Note: Per-store SKU validation removed as it's not applicable to single-table architecture.
+                    // With dictionary fields, products are stored once for all stores. The getFullSync() call
+                    // above populates the table, so we simply process all pending records.
                     $totalRecord = $this->getTableRecords($tableName, Data::PENDING);
                     if (!empty($totalRecord)) {
                         $totalRecordCount = count($totalRecord);
