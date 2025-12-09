@@ -125,7 +125,7 @@ class Data extends AbstractHelper
     const DELETE = 'delete';
     const DELETE_OPERATOR = 'delete';
     const URL_KEY = 'url_key';
-    const COVEO_RECORD_TABLE = 'coveo_record_sync_';
+    const COVEO_RECORD_TABLE = 'coveo_record_sync';
     const COVEO_RECORD_SHARED_CATALOG_TABLE = 'coveo_record_sync_sharedcatalog_';
     const SHARED_CATALOG_TABLE = 'shared_catalog';
     const SHARED_CATALOG_PRODUCT_ITEM_TABLE = 'shared_catalog_product_item';

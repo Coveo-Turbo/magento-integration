@@ -142,7 +142,7 @@ class ProductSync extends AbstractModel
                     $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
                     $sourceId = $this->dataHelper->getSourceId();
                     $organizationId = $this->dataHelper->getOrganizationId($store->getId());
-                    $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
+                    $tableName = Data::COVEO_RECORD_TABLE;
                         
                         if (!empty($apiKey) && !empty($sourceId)) {
                             // IMPROVEMENT: Get batch size from configuration (default 500)
@@ -1112,65 +1112,43 @@ class ProductSync extends AbstractModel
                 }
                 for ($i = 1; $i <= $totalBatch; $i++) {
                     $productDataArray = $this->getTableRecords($tableName, Data::PENDING, 'U', $limitBatch);
-                    $getProductDataArray = array();
-                    $getNewProductDataArray = array();
+                    // Build addOrUpdate array with full product documents
+                    // Stream API only supports addOrUpdate format, not partialUpdate
+                    $addOrUpdateProducts = array();
                     $updateProducts = array();
                     foreach ($productDataArray as $productData) {
                         $productDataDecodeArray = (array)json_decode($productData[Data::JSON_STRING]);
-                        $setProductDataArray = array();
-                        $documentId = $productDataDecodeArray[Data::DOCUMENTID];
                         $updateProducts[] = $productData[Data::RECORD_ID];
+                        // Remove internal flags but keep documentId and all other fields
                         if (array_key_exists(Data::NEW_RECORD, $productDataDecodeArray)) {
                             unset($productDataDecodeArray[Data::NEW_RECORD]);
-                            $getNewProductDataArray[] = $productDataDecodeArray;
-                            $setProductDataArray[Data::DOCUMENTID] = $documentId;
-                            $setProductDataArray[Data::OPERATOR] = Data::FIELD_VALUE_REPLACE;
-                            $setProductDataArray[Data::FIELD] = Data::EC_SKUS;
-                            $setProductDataArray[Data::VALUE] = $productDataDecodeArray[Data::EC_SKUS];
-                            $getProductDataArray[] = $setProductDataArray;
-                        } else {
-                            unset($productDataDecodeArray[Data::DOCUMENTID], $productDataDecodeArray[Data::PARMANENTID]);
-                            if ($productDataDecodeArray[Data::OBJECTTYPE] == Data::PRODUCT) {
-                                unset($productDataDecodeArray[Data::EC_PARENT_ID]);
-                            }
-                            foreach ($productDataDecodeArray as $key => $productDataDecode) {
-                                $setProductDataArray[Data::DOCUMENTID] = $documentId;
-                                $setProductDataArray[Data::OPERATOR] = Data::FIELD_VALUE_REPLACE;
-                                $setProductDataArray[Data::FIELD] = $key;
-                                $setProductDataArray[Data::VALUE] = $productDataDecode;
-                                $getProductDataArray[] = $setProductDataArray;
-                            }
                         }
+                        $addOrUpdateProducts[] = $productDataDecodeArray;
                     }
-                    $partialUpdateArray[Data::PARTIAL_UPDATE] = $getProductDataArray;
-                    if (!empty($getNewProductDataArray)) {
-                        $addOrUpdateArray[Data::ADDORUPDATE] = $getNewProductDataArray;
-                        $jsonArray = json_encode(array_merge($addOrUpdateArray, $partialUpdateArray), JSON_UNESCAPED_SLASHES);
-                    } else {
-                        $jsonArray = json_encode($partialUpdateArray, JSON_UNESCAPED_SLASHES);
-                    }
+                    $addOrUpdateArray[Data::ADDORUPDATE] = $addOrUpdateProducts;
+                    $jsonArray = json_encode($addOrUpdateArray, JSON_UNESCAPED_SLASHES);
                     $jsonSizeInMb = round(((mb_strlen($jsonArray)/1024)/1024), 2);
                     if ($debugMode == 1) {
                         $this->coveoLogger->info("JSON payload size: {$jsonSizeInMb}MB, max allowed: " . Data::MAX_JSON_PAYLOAD_SIZE_IN_MB . "MB");
                     }
                     if ($jsonSizeInMb <= Data::MAX_JSON_PAYLOAD_SIZE_IN_MB) {
                         if ($debugMode == 1) {
-                            $this->coveoLogger->info("Calling getOpenFileContainer...");
+                            $this->coveoLogger->info("Calling getOpenStream...");
                         }
-                        $openStream = $this->coveoStreamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
+                        $openStream = $this->coveoStreamApi->getOpenStream($apiUrl, $apiKey, $organizationId, $sourceId);
                         if ($debugMode == 1) {
                             $this->coveoLogger->info("openStream response: " . ($openStream !== null ? substr($openStream, 0, 200) : 'NULL'));
                         }
                         if ($openStream != null) {
                             $openStreamArray = json_decode($openStream);
                             if ($debugMode == 1) {
-                                $this->coveoLogger->info("Calling getFileUpdateContainer with uploadUri: " . ($openStreamArray->uploadUri ?? 'MISSING'));
+                                $this->coveoLogger->info("Calling getAddUpdateStream with uploadUri: " . ($openStreamArray->uploadUri ?? 'MISSING'));
                             }
-                            $this->coveoStreamApi->getFileUpdateContainer($openStreamArray->uploadUri, $jsonArray);
+                            $this->coveoStreamApi->getAddUpdateStream($openStreamArray->uploadUri, $apiKey, $jsonArray);
                             if ($debugMode == 1) {
-                                $this->coveoLogger->info("Calling getCloseFileContainer with fileId: " . ($openStreamArray->fileId ?? 'MISSING'));
+                                $this->coveoLogger->info("Calling getCloseStream with streamId: " . ($openStreamArray->streamId ?? 'MISSING'));
                             }
-                            $closeStream = $this->coveoStreamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $openStreamArray->fileId, $sourceId);
+                            $closeStream = $this->coveoStreamApi->getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId);
                             if ($debugMode == 1) {
                                 $this->coveoLogger->info("closeStream response: " . var_export($closeStream, true) . " (type: " . gettype($closeStream) . ")");
                             }
@@ -1196,9 +1174,6 @@ class ProductSync extends AbstractModel
                         $this->dataHelper->getSendEmail($msg, Data::ERROR, null);
                     }
                 }
-            }
-            if ($debugMode == 1) {
-                //$this->coveoLogger->info('Json Product Array : ' . json_encode($addOrUpdateArray));
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
@@ -1380,6 +1355,81 @@ class ProductSync extends AbstractModel
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+        }
+    }
+
+    /**
+     * Ensure sync table exists, create if missing
+     *
+     * @param string $tableName
+     * @return void
+     */
+    protected function ensureSyncTableExists($tableName)
+    {
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            if (!$connection->isTableExists($tableName)) {
+                $this->coveoLogger->info("Creating sync table: {$tableName}");
+                $table = $connection->newTable($tableName)
+                    ->addColumn(
+                        Data::RECORD_ID,
+                        \Magento\Framework\DB\Ddl\Table::TYPE_INTEGER,
+                        null,
+                        ['identity' => true, 'nullable' => false, 'primary' => true],
+                        'Coveo Record Sync Id'
+                    )
+                    ->addColumn(
+                        Data::PRODUCT_SKU,
+                        \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
+                        100,
+                        ['nullable' => true, 'default' => null],
+                        'Product SKU'
+                    )
+                    ->addColumn(
+                        Data::PARENT_ID,
+                        \Magento\Framework\DB\Ddl\Table::TYPE_INTEGER,
+                        null,
+                        ['nullable' => true, 'default' => null],
+                        'Parent Id'
+                    )
+                    ->addColumn(
+                        Data::SYNC_STATUS,
+                        \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
+                        10,
+                        ['nullable' => true, 'default' => null],
+                        'Sync Status'
+                    )
+                    ->addColumn(
+                        Data::JSON_STRING,
+                        \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
+                        '2M',
+                        ['nullable' => true, 'default' => null],
+                        'Product JSON String'
+                    )
+                    ->addColumn(
+                        Data::ACTION,
+                        \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
+                        2,
+                        ['nullable' => true, 'default' => null],
+                        'Sync Action'
+                    )
+                    ->addColumn(
+                        Data::TIMESTAMP,
+                        \Magento\Framework\DB\Ddl\Table::TYPE_TIMESTAMP,
+                        null,
+                        ['nullable' => false, 'default' => \Magento\Framework\DB\Ddl\Table::TIMESTAMP_INIT],
+                        'Timestamp'
+                    )
+                    ->addIndex(
+                        $connection->getIndexName($tableName, [Data::PRODUCT_SKU, Data::PARENT_ID], \Magento\Framework\DB\Adapter\AdapterInterface::INDEX_TYPE_UNIQUE),
+                        [Data::PRODUCT_SKU, Data::PARENT_ID],
+                        ['type' => \Magento\Framework\DB\Adapter\AdapterInterface::INDEX_TYPE_UNIQUE]
+                    );
+                $connection->createTable($table);
+                $this->coveoLogger->info("Sync table created: {$tableName}");
+            }
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error creating sync table: " . $e->getMessage());
         }
     }
 
@@ -1576,11 +1626,11 @@ class ProductSync extends AbstractModel
                     $jsonArray = json_encode($deleteArray, JSON_UNESCAPED_SLASHES);
                 }
 
-                $openStream = $this->coveoStreamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
+                $openStream = $this->coveoStreamApi->getOpenStream($apiUrl, $apiKey, $organizationId, $sourceId);
                 if ($openStream != null) {
                     $openStreamArray = json_decode($openStream);
-                    $this->coveoStreamApi->getFileUpdateContainer($openStreamArray->uploadUri, $jsonArray);
-                    $closeStream = $this->coveoStreamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $openStreamArray->fileId, $sourceId);
+                    $this->coveoStreamApi->getAddUpdateStream($openStreamArray->uploadUri, $apiKey, $jsonArray);
+                    $closeStream = $this->coveoStreamApi->getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId);
                     if ($debugMode == 1) {
                         $this->coveoLogger->info("Delete closeStream response: " . var_export($closeStream, true));
                     }
@@ -1609,63 +1659,101 @@ class ProductSync extends AbstractModel
 
     /**
      * Delta Sync to Coveo (Community Edition Compatible)
+     * Uses single coveo_record_sync table with dictionary fields for all stores
      *
+     * @param string $sync 'U' for updates, 'D' for deletes
      * @return void
      */
     public function deltaSyncToCoveo($sync)
     {
         try {
             $debugMode = $this->dataHelper->getDebugMode();
-            foreach ($this->storeRepository->getList() as $store) {
-                if ($store->getId() == 0) continue;
-                $apiKey = $this->dataHelper->getApiKey();
-                $sourceId = $this->dataHelper->getSourceId();
-                $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
-                $organizationId = $this->dataHelper->getOrganizationId($store->getId());
-                $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                if ($debugMode == 1) {
-                    $this->coveoLogger->info("Delta sync checking store: " . $store->getCode() . " (ID: " . $store->getId() . "), table: $tableName, apiKey: " . (!empty($apiKey) ? 'SET' : 'EMPTY') . ", sourceId: " . (!empty($sourceId) ? 'SET' : 'EMPTY'));
-                }
-                if (!empty($apiKey) && !empty($sourceId)) {
-                    if ($sync == 'U') {
-                        if ($debugMode == 1) {
-                            $this->coveoLogger->info("Calling getDeltaSyncToCoveoSource for table: $tableName");
-                        }
-                        $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                    }
-                    if ($sync == 'D') {
-                        $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                    }
-                }
+            
+            // Get API configuration (single source for all stores)
+            $apiKey = $this->dataHelper->getApiKey();
+            $sourceId = $this->dataHelper->getSourceId();
+            $apiUrl = $this->dataHelper->getCategoryApiUrl();
+            $organizationId = $this->dataHelper->getOrganizationId();
+            $tableName = Data::COVEO_RECORD_TABLE;
+            
+            // Ensure sync table exists
+            $this->ensureSyncTableExists($tableName);
+            
+            if ($debugMode == 1) {
+                $this->coveoLogger->info("Delta sync checking table: {$tableName}, apiKey: " . (!empty($apiKey) ? 'SET' : 'EMPTY') . ", sourceId: " . (!empty($sourceId) ? 'SET' : 'EMPTY'));
             }
             
-            // Check if SharedCatalog tables exist before processing
+            if (!empty($apiKey) && !empty($sourceId)) {
+                if ($sync == 'U') {
+                    if ($debugMode == 1) {
+                        $this->coveoLogger->info("Calling getDeltaSyncToCoveoSource for table: {$tableName}");
+                    }
+                    $this->getDeltaSyncToCoveoSource(
+                        $apiUrl,
+                        $apiKey,
+                        $organizationId,
+                        $sourceId,
+                        $tableName
+                    );
+                }
+                if ($sync == 'D') {
+                    if ($debugMode == 1) {
+                        $this->coveoLogger->info("Calling disableProductToCoveo for table: {$tableName}");
+                    }
+                    $this->disableProductToCoveo(
+                        $apiUrl,
+                        $apiKey,
+                        $organizationId,
+                        $sourceId,
+                        $tableName
+                    );
+                }
+            } else {
+                $this->coveoLogger->warning("Delta sync skipped - missing API key or Source ID");
+            }
+            
+            // Check if SharedCatalog tables exist before processing (B2B Commerce only)
             $connection = $this->resourceConnection->getConnection();
             $isSharedCatalogTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
             
             if ($isSharedCatalogTableExist) {
-                // B2B Commerce - process shared catalogs
+                // B2B Commerce - process shared catalogs (each has its own API credentials)
                 $sharedCatalogData = $this->getAllSharedCatalog();
+                
                 if (!empty($sharedCatalogData)) {
                     foreach ($sharedCatalogData as $sharedCatalog) {
-                        $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
-                        $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                        $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                        $organizationId = $this->dataHelper->getOrganizationId();
-                        $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalog[Data::ENTITY_ID];
-                        if (!empty($apiKey) && !empty($sourceId)) {
+                        $entityId = $sharedCatalog[Data::ENTITY_ID];
+                        $scApiKey = $sharedCatalog[Data::COVEO_API_KEY];
+                        $scSourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
+                        $scTableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $entityId;
+                        
+                        if (!empty($scApiKey) && !empty($scSourceId)) {
                             if ($sync == 'U') {
-                                $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                                $this->getDeltaSyncToCoveoSource(
+                                    $apiUrl,
+                                    $scApiKey,
+                                    $organizationId,
+                                    $scSourceId,
+                                    $scTableName
+                                );
                             }
                             if ($sync == 'D') {
-                                $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                                $this->disableProductToCoveo(
+                                    $apiUrl,
+                                    $scApiKey,
+                                    $organizationId,
+                                    $scSourceId,
+                                    $scTableName
+                                );
                             }
                         }
                     }
                 }
             } else {
                 // Community Edition - skip shared catalog processing
-                $this->coveoLogger->info(__('Community Edition detected - Skipping SharedCatalog delta sync'));
+                if ($debugMode == 1) {
+                    $this->coveoLogger->info('Community Edition detected - Skipping SharedCatalog delta sync');
+                }
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
@@ -1853,7 +1941,7 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Store Level Full Sync
+     * Store Level Full Sync - Now uses single table for all stores
      *
      * @return bool
      */
@@ -1863,92 +1951,71 @@ class ProductSync extends AbstractModel
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
                 $this->getFullSync('cronRun');
-                foreach ($this->storeRepository->getList() as $store) {
-                    if ($store->getId() == 0) continue;
-                    $dataIndex = $this->dataHelper->getDataIndex($store->getId());
-                    if ($dataIndex) {
-                        $apiKey = $this->dataHelper->getApiKey();
-                        $sourceId = $this->dataHelper->getSourceId();
-                        $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
-                        $organizationId = $this->dataHelper->getOrganizationId($store->getId());
-                        $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                        if (!empty($apiKey) && !empty($sourceId)) {
-                            $limitBatch = $this->dataHelper->getFullSyncStoreLevelBatch();
-                            $storeSkus = $this->getStoreLevelProductSku($store->getId());
-                            $storeCustomTableSkus = $this->getCustomTableSku($tableName);
-                            $totalStoreSku = 0;
-                            if (!empty($storeSkus)) {
-                                $totalStoreSku = count($storeSkus);
+                
+                // Use single table (dictionary fields handle per-store values)
+                $apiKey = $this->dataHelper->getApiKey();
+                $sourceId = $this->dataHelper->getSourceId();
+                $apiUrl = $this->dataHelper->getCategoryApiUrl();
+                $organizationId = $this->dataHelper->getOrganizationId();
+                $tableName = Data::COVEO_RECORD_TABLE;
+                
+                if (!empty($apiKey) && !empty($sourceId)) {
+                    $limitBatch = $this->dataHelper->getFullSyncStoreLevelBatch();
+                    $totalRecord = $this->getTableRecords($tableName, Data::PENDING);
+                    if (!empty($totalRecord)) {
+                        $totalRecordCount = count($totalRecord);
+                        $totalBatch = 1;
+                        if ($limitBatch) {
+                            $getTotalBatch = $totalRecordCount / $limitBatch;
+                            if (is_float($getTotalBatch)) {
+                                $totalBatchArray = explode('.', $getTotalBatch);
+                                $totalBatch = $totalBatchArray[0] + 1;
                             }
-                            $totalCustomTableSku = 0;
-                            if (!empty($storeCustomTableSkus)) {
-                                $totalCustomTableSku = count($storeCustomTableSkus);
-                            }
-                            if ($totalStoreSku == $totalCustomTableSku) {
-                                $totalRecord = $this->getTableRecords($tableName, Data::PENDING);
-                                if (!empty($totalRecord)) {
-                                    $totalRecordCount = count($totalRecord);
-                                    $totalBatch = 1;
-                                    if ($limitBatch) {
-                                        $getTotalBatch = $totalRecordCount / $limitBatch;
-                                        if (is_float($getTotalBatch)) {
-                                            $totalBatchArray = explode('.', $getTotalBatch);
-                                            $totalBatch = $totalBatchArray[0] + 1;
+                        }
+                        $openStream = $this->coveoStreamApi->getOpenStream(
+                            $apiUrl, $apiKey, $organizationId, $sourceId
+                        );
+                        if ($openStream != null) {
+                            $openStreamArray = json_decode($openStream);
+                            for ($i = 1; $i <= $totalBatch; $i++) {
+                                $recordArray = $this->getTableRecords(
+                                    $tableName, Data::PENDING, null, $limitBatch
+                                );
+                                if (!empty($recordArray)) {
+                                    $productDataArray = array();
+                                    $updateRecordIds = array();
+                                    $uploadUri = null;
+                                    foreach ($recordArray as $record) {
+                                        $productDataArray[] = json_decode($record[Data::JSON_STRING]);
+                                        $updateRecordIds[] = $record[Data::RECORD_ID];
+                                    }
+                                    if ($i == 1) {
+                                        $uploadUri = $openStreamArray->uploadUri;
+                                    }
+                                    if ($i > 1) {
+                                        $responseChunk = $this->coveoStreamApi->getChunkForStream(
+                                            $apiUrl, $apiKey, $organizationId, $sourceId,
+                                            $openStreamArray->streamId
+                                        );
+                                        if (!empty($responseChunk)) {
+                                            $responseChunkArray = json_decode($responseChunk);
+                                            $uploadUri = $responseChunkArray->uploadUri;
                                         }
                                     }
-                                    $openStream = $this->coveoStreamApi->getOpenStream(
-                                        $apiUrl, $apiKey, $organizationId, $sourceId
-                                    );
-                                    if ($openStream != null) {
-                                        $openStreamArray = json_decode($openStream);
-                                        for ($i = 1; $i <= $totalBatch; $i++) {
-                                            $recordArray = $this->getTableRecords(
-                                                $tableName, Data::PENDING, null, $limitBatch
-                                            );
-                                            if (!empty($recordArray)) {
-                                                $productDataArray = array();
-                                                $updateRecordIds = array();
-                                                $uploadUri = null;
-                                                foreach ($recordArray as $record) {
-                                                    $productDataArray[] = json_decode($record[Data::JSON_STRING]);
-                                                    $updateRecordIds[] = $record[Data::RECORD_ID];
-                                                }
-                                                if ($i == 1) {
-                                                    $uploadUri = $openStreamArray->uploadUri;
-                                                }
-                                                if ($i > 1) {
-                                                    $responseChunk = $this->coveoStreamApi->getChunkForStream(
-                                                        $apiUrl, $apiKey, $organizationId, $sourceId,
-                                                        $openStreamArray->streamId
-                                                    );
-                                                    if (!empty($responseChunk)) {
-                                                        $responseChunkArray = json_decode($responseChunk);
-                                                        $uploadUri = $responseChunkArray->uploadUri;
-                                                    }
-                                                }
-                                                $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
-                                                foreach ($updateRecordIds as $recordId) {
-                                                    $this->updateSyncTableData($tableName, $recordId);
-                                                }
-                                            }
-                                        }
-                                        $this->coveoStreamApi->getCloseStream(
-                                            $apiUrl, $apiKey, $organizationId, $openStreamArray->streamId, $sourceId
-                                        );
+                                    $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
+                                    foreach ($updateRecordIds as $recordId) {
+                                        $this->updateSyncTableData($tableName, $recordId);
                                     }
                                 }
-                            } else {
-                                $message = __('Custom table record not match with Adobe Commerce store sku : ') . $store->getCode();
-                                $this->coveoLogger->info($message);
                             }
-                        } else {
-                            $message = __('Please add credential to Coveo fields for Store : ') . $store->getCode();
-                            $this->coveoLogger->info($message);
+                            $this->coveoStreamApi->getCloseStream(
+                                $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
+                            );
                         }
-                    } else {
-                        $message = __('Please enable product data index from backend configuration.');
-                        $this->coveoLogger->info($message);
                     }
+                } else {
+                    $message = __('Please add credential to Coveo fields');
+                    $this->coveoLogger->info($message);
                 }
             } else {
                 $message = __('Please enable module from backend configuration.');
@@ -2119,7 +2186,7 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Store Level Delta Sync
+     * Store Level Delta Sync - Now uses single table for all stores
      *
      * @return bool
      */
@@ -2128,26 +2195,19 @@ class ProductSync extends AbstractModel
         try {
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
-                foreach ($this->storeRepository->getList() as $store) {
-                    if ($store->getId() == 0) continue;
-                    $dataIndex = $this->dataHelper->getDataIndex($store->getId());
-                    if ($dataIndex) {
-                        $apiKey = $this->dataHelper->getApiKey();
-                        $sourceId = $this->dataHelper->getSourceId();
-                        $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
-                        $organizationId = $this->dataHelper->getOrganizationId($store->getId());
-                        $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                        if (!empty($apiKey) && !empty($sourceId)) {
-                            $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                            $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                        } else {
-                            $message = __('Please add credential to Coveo fields for Store : ') . $store->getCode();
-                            $this->coveoLogger->info($message);
-                        }
-                    } else {
-                        $message = __('Please enable product data index from backend configuration.');
-                        $this->coveoLogger->info($message);
-                    }
+                // Use single table (dictionary fields handle per-store values)
+                $apiKey = $this->dataHelper->getApiKey();
+                $sourceId = $this->dataHelper->getSourceId();
+                $apiUrl = $this->dataHelper->getCategoryApiUrl();
+                $organizationId = $this->dataHelper->getOrganizationId();
+                $tableName = Data::COVEO_RECORD_TABLE;
+                
+                if (!empty($apiKey) && !empty($sourceId)) {
+                    $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                    $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                } else {
+                    $message = __('Please add credential to Coveo fields');
+                    $this->coveoLogger->info($message);
                 }
             } else {
                 $message = __('Please enable module from backend configuration.');
