@@ -1034,6 +1034,7 @@ class ProductSync extends AbstractModel
     public function getSyncToCoveoSource($productDataArray, $apiUrl, $apiKey)
     {
         try {
+            // Data.php now handles empty value filtering at source
             $addOrUpdateArray[Data::ADDORUPDATE] = $productDataArray;
             $addOrUpdateJson = json_encode($addOrUpdateArray);
             $jsonSizeInMb = round(((mb_strlen($addOrUpdateJson)/1024)/1024), 2);
@@ -1125,6 +1126,7 @@ class ProductSync extends AbstractModel
                         }
                         $addOrUpdateProducts[] = $productDataDecodeArray;
                     }
+                    // Data.php now handles empty value filtering at source
                     $addOrUpdateArray[Data::ADDORUPDATE] = $addOrUpdateProducts;
                     $jsonArray = json_encode($addOrUpdateArray, JSON_UNESCAPED_SLASHES);
                     $jsonSizeInMb = round(((mb_strlen($jsonArray)/1024)/1024), 2);

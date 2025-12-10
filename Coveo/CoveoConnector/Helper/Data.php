@@ -2169,7 +2169,10 @@ class Data extends AbstractHelper
                 try {
                     if (method_exists($product, 'getAttributeText')) {
                         $text = $product->getAttributeText($attributeCode);
-                        return $text !== false ? $text : $value;
+                        if ($text !== false && $text !== null) {
+                            return $text;
+                        }
+                        return $value;
                     }
                 } catch (\Exception $e) {
                     // Fall through to return raw value
@@ -2182,7 +2185,10 @@ class Data extends AbstractHelper
         try {
             if (method_exists($product, 'getAttributeText')) {
                 $text = $product->getAttributeText($attributeCode);
-                return $text !== false ? $text : $value;
+                if ($text !== false && $text !== null) {
+                    return $text;
+                }
+                return $value;
             }
         } catch (\Exception $e) {
             // Fall through to return raw value
@@ -2899,7 +2905,10 @@ class Data extends AbstractHelper
                             } else {
                                 // Fallback to single value if dictionary is empty
                                 $attributeValue = $product->getData($productAttribute);
-                                $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
+                                $formattedValue = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
+                                if ($formattedValue !== null && $formattedValue !== '' && $formattedValue !== '0') {
+                                    $productDataArray[self::CAT.$productAttribute] = $formattedValue;
+                                }
                             }
                         } else {
                             // Not a dictionary field - use single value
@@ -2909,7 +2918,11 @@ class Data extends AbstractHelper
                             $attributeValue = $product->getData($productAttribute);
                             
                             // Use cached attribute formatting (handles select/multiselect efficiently)
-                            $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
+                            // Only add to array if value is not null/empty (reduces payload, avoids sending meaningless data)
+                            $formattedValue = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
+                            if ($formattedValue !== null && $formattedValue !== '' && $formattedValue !== '0') {
+                                $productDataArray[self::CAT.$productAttribute] = $formattedValue;
+                            }
                         }
                     }
                 }
