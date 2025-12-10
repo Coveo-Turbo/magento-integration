@@ -2903,13 +2903,10 @@ class Data extends AbstractHelper
                             }
                         } else {
                             // Not a dictionary field - use single value
-                            // Try to get the attribute value - use getData() for most attributes
+                            // Get the attribute value - getData() returns value from already-loaded collection
+                            // PERFORMANCE: Removed slow getAttributeText() fallback - formatAttributeValueCached()
+                            // already handles select/multiselect text conversion efficiently via cached options
                             $attributeValue = $product->getData($productAttribute);
-                            
-                            // Fallback to getAttributeText() if value is null or empty
-                            if ($attributeValue === null || $attributeValue === '') {
-                                $attributeValue = $product->getAttributeText($productAttribute);
-                            }
                             
                             // Use cached attribute formatting (handles select/multiselect efficiently)
                             $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
