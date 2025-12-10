@@ -944,9 +944,26 @@ class Data extends AbstractHelper
                 $value = $storeProduct->getData($attributeCode);
                 $formattedValue = null;
                 
+                // Get attribute frontend input type for proper formatting
+                $attribute = $storeProduct->getResource()->getAttribute($attributeCode);
+                $frontendInput = $attribute ? $attribute->getFrontendInput() : null;
+                
+                // Check if this is a boolean-like attribute (frontend_input=boolean OR uses Boolean source model)
+                // Boolean source models (Yes/No dropdowns) will be normalized to "0"/"1" instead of text labels
+                $isBooleanAttribute = ($frontendInput === 'boolean');
+                if (!$isBooleanAttribute && $attribute && $attribute->usesSource()) {
+                    $sourceModel = $attribute->getSource();
+                    if ($sourceModel && stripos(get_class($sourceModel), 'Boolean') !== false) {
+                        $isBooleanAttribute = true;
+                    }
+                }
+                
                 // Handle different value types
                 if ($value !== null && $value !== '') {
-                    if (is_numeric($value)) {
+                    if ($isBooleanAttribute) {
+                        // Boolean attributes: normalize to "0" or "1"
+                        $formattedValue = $this->normalizeBooleanValue($value);
+                    } elseif (is_numeric($value)) {
                         // Format numeric values with 2 decimal places
                         $formattedValue = (float)number_format((float)$value, 2, '.', '');
                     } else {
@@ -1420,12 +1437,12 @@ class Data extends AbstractHelper
             $timings['entity_row_map'] = round((microtime(true) - $sectionStart) * 1000);
             $sectionStart = microtime(true);
             
-            // Get attribute metadata
+            // Get attribute metadata (including frontend_input and source_model for boolean detection)
             $attributeTable = $connection->getTableName('eav_attribute');
             $entityTypeTable = $connection->getTableName('eav_entity_type');
             
             $attributeSelect = $connection->select()
-                ->from(['a' => $attributeTable], ['attribute_id', 'attribute_code', 'backend_type'])
+                ->from(['a' => $attributeTable], ['attribute_id', 'attribute_code', 'backend_type', 'frontend_input', 'source_model'])
                 ->join(['et' => $entityTypeTable], 'a.entity_type_id = et.entity_type_id', [])
                 ->where('et.entity_type_code = ?', 'catalog_product')
                 ->where('a.attribute_code IN (?)', $dictionaryFields);
@@ -1557,6 +1574,9 @@ class Data extends AbstractHelper
                     
                     $attributeIds = array_column($attrs, 'attribute_id');
                     $attributeCodeMap = array_column($attrs, 'attribute_code', 'attribute_id');
+                    // Build frontend_input and source_model maps to detect boolean attributes
+                    $attributeFrontendInputMap = array_column($attrs, 'frontend_input', 'attribute_id');
+                    $attributeSourceModelMap = array_column($attrs, 'source_model', 'attribute_id');
                     
                     // Query with COALESCE for store-specific values falling back to admin (store_id=0)
                     $select = $connection->select()
@@ -1610,7 +1630,15 @@ class Data extends AbstractHelper
                         // Format value
                         $formattedValue = null;
                         if ($value !== null && $value !== '') {
-                            if (is_numeric($value)) {
+                            // Check if this is a boolean attribute (frontend_input=boolean OR source_model contains Boolean)
+                            $frontendInput = $attributeFrontendInputMap[$row['attribute_id']] ?? null;
+                            $sourceModel = $attributeSourceModelMap[$row['attribute_id']] ?? null;
+                            $isBooleanAttribute = ($frontendInput === 'boolean') || 
+                                ($sourceModel && stripos($sourceModel, 'Boolean') !== false);
+                            
+                            if ($isBooleanAttribute) {
+                                $formattedValue = $this->normalizeBooleanValue($value);
+                            } elseif (is_numeric($value)) {
                                 $formattedValue = (float)number_format((float)$value, 2, '.', '');
                             } else {
                                 $formattedValue = $value;
@@ -1816,18 +1844,18 @@ class Data extends AbstractHelper
      * get stock status
      *
      * @param int $productId
-     * @return bool
+     * @return string "1" if in stock, "0" if out of stock
      */
     public function getStockStatus($productId)
     {
         try {
             $stockItem = $this->stockRegistry->getStockItem($productId);
             $isInStock = $stockItem ? $stockItem->getIsInStock() : false;
-            return $isInStock;
+            return $isInStock ? '1' : '0';
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->getSendEmail($e->getMessage(),self::ERROR, null);
-            return false;
+            return '0';
         }
     }
 
@@ -2172,13 +2200,27 @@ class Data extends AbstractHelper
      */
     public function formatAttributeValueCached($product, $attributeCode, $value)
     {
+        // Handle null or empty string
         if ($value === null || $value === '') {
-            return $value;
+            return null;
         }
         
         // Check if we have cached metadata for this attribute
         if (isset($this->attributeMetadataCache[$attributeCode])) {
             $metadata = $this->attributeMetadataCache[$attributeCode];
+            
+            // Handle boolean attributes - normalize to "0"/"1"
+            // Check boolean first so PHP false gets normalized to "0" instead of returning null
+            if ($metadata['frontend_input'] === 'boolean' || 
+                (isset($metadata['source_model']) && stripos($metadata['source_model'], 'Boolean') !== false)) {
+                return $this->normalizeBooleanValue($value);
+            }
+            
+            // Handle boolean false (returned by getAttributeText when no value exists)
+            // Only check after boolean attribute handling above
+            if ($value === false) {
+                return null;
+            }
             
             // If it's not a select/multiselect, return raw value
             if (!$metadata['uses_source']) {
@@ -2280,14 +2322,15 @@ class Data extends AbstractHelper
             $results = $connection->fetchAll($select);
             
             // Build cache: set stock status for products found in results
+            // Store as strings "1"/"0" to match getStockStatus() return type
             foreach ($results as $row) {
-                $this->stockStatusCache[$row['product_id']] = (bool)$row['stock_status'];
+                $this->stockStatusCache[$row['product_id']] = $row['stock_status'] ? '1' : '0';
             }
             
             // Only set default for products not found in results
             foreach ($productIds as $productId) {
                 if (!isset($this->stockStatusCache[$productId])) {
-                    $this->stockStatusCache[$productId] = false;
+                    $this->stockStatusCache[$productId] = '0';
                 }
             }
             
@@ -2303,7 +2346,7 @@ class Data extends AbstractHelper
      * Get stock status using cache when available
      *
      * @param int $productId
-     * @return bool
+     * @return string "1" if in stock, "0" if out of stock
      */
     public function getStockStatusCached($productId)
     {
@@ -2883,6 +2926,69 @@ class Data extends AbstractHelper
     }
 
     /**
+     * Normalize a value to boolean "0" or "1" string representation
+     * Handles various input types: bool, string representations, integers
+     * 
+     * Recognized truthy values: true, 1, "1", "yes", "true", any non-zero number
+     * Recognized falsy values: false, 0, "0", "no", "false"
+     * No-value indicators: null, "", whitespace-only strings - return null
+     * 
+     * WARNING: Unrecognized values (e.g., "maybe", "enabled", objects, arrays) will be
+     * silently coerced to "0" and logged as debug. This ensures data consistency but
+     * may mask data quality issues - check logs if unexpected "0" values appear.
+     *
+     * @param mixed $value The value to normalize
+     * @return string|null "1" for truthy values, "0" for falsy or unrecognized values, null for null/empty input
+     */
+    private function normalizeBooleanValue($value)
+    {
+        // Handle null explicitly - preserve "no value" semantics
+        if ($value === null) {
+            return null;
+        }
+        
+        // Handle empty string explicitly - treat as "no value" (null), matching caller behavior
+        if ($value === '' || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+        
+        // Handle PHP boolean type
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+        
+        // Handle numeric values - non-zero is truthy, zero is falsy
+        if (is_numeric($value)) {
+            return ((float)$value != 0) ? '1' : '0';
+        }
+        
+        // Handle string representations (case-insensitive)
+        if (is_string($value)) {
+            $strValue = strtolower(trim($value));
+            
+            // Truthy values
+            if (in_array($strValue, ['1', 'yes', 'true'], true)) {
+                return '1';
+            }
+            
+            // Falsy values
+            if (in_array($strValue, ['0', 'no', 'false'], true)) {
+                return '0';
+            }
+        }
+        
+        // Log warning for unrecognized values to help identify data quality issues
+        // This can happen if a boolean field contains unexpected data like "maybe", "enabled", etc.
+        $this->coveoLogger->debug(
+            "normalizeBooleanValue: Unrecognized value type/format, defaulting to '0'",
+            ['value' => $value, 'type' => gettype($value)]
+        );
+        
+        // Default to "0" for any unrecognized or malformed value
+        return '0';
+    }
+
+    /**
      * Convert stored attribute values that use a source model into their text labels.
      *
      * @param \Magento\Catalog\Model\Product $product
@@ -2892,8 +2998,9 @@ class Data extends AbstractHelper
      */
     private function formatAttributeSourceValue($product, $attributeCode, $value)
     {
+        // Handle null or empty string
         if ($value === null || $value === '') {
-            return $value;
+            return null;
         }
         
         // Try to get the attribute resource - may not be available for wrapper objects
@@ -2909,6 +3016,30 @@ class Data extends AbstractHelper
         }
         
         $frontendInput = $attribute ? $attribute->getFrontendInput() : null;
+        
+        // Check if this is a boolean-like attribute:
+        // 1. frontend_input = 'boolean'
+        // 2. select/multiselect with Boolean source model (Yes/No dropdown) - normalized to "0"/"1" instead of text labels
+        $isBooleanAttribute = ($frontendInput === 'boolean');
+        if (!$isBooleanAttribute && $attribute && $attribute->usesSource()) {
+            $sourceModel = $attribute->getSource();
+            if ($sourceModel && stripos(get_class($sourceModel), 'Boolean') !== false) {
+                $isBooleanAttribute = true;
+            }
+        }
+        
+        // Handle boolean attributes - convert to "0"/"1" string
+        if ($isBooleanAttribute) {
+            return $this->normalizeBooleanValue($value);
+        }
+        
+        // Handle boolean false (returned by getAttributeText when no value exists)
+        // Only check after boolean attribute handling above
+        if ($value === false) {
+            return null;
+        }
+        
+        // For select/multiselect attributes, convert option IDs to their text labels
         if ($attribute && $attribute->usesSource() && in_array($frontendInput, ['select', 'multiselect'], true)) {
             try {
                 $formatted = $attribute->getSource()->getOptionText($value);
