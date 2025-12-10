@@ -400,7 +400,7 @@ class ProductSync extends AbstractModel
                                     
                                     // Close the stream after all batches
                                     $this->coveoStreamApi->getCloseStream(
-                                        $apiUrl, $apiKey, $organizationId, $openStreamArray->streamId, $sourceId
+                                        $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
                                     );
                                     
                                     // Clear attribute cache before moving to next store
@@ -560,7 +560,7 @@ class ProductSync extends AbstractModel
                                         }
                                     }
                                     $this->coveoStreamApi->getCloseStream(
-                                        $apiUrl, $apiKey, $organizationId, $openStreamArray->streamId, $sourceId
+                                        $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
                                     );
                                 }
                             }
@@ -2163,7 +2163,7 @@ class ProductSync extends AbstractModel
                                                 }
                                             }
                                             $this->coveoStreamApi->getCloseStream(
-                                                $apiUrl, $apiKey, $organizationId, $openStreamArray->streamId, $sourceId
+                                                $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
                                             );
                                         }
                                     }
