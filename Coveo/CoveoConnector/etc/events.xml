@@ -13,6 +13,8 @@
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <!-- Product save observers disabled - using MView triggers for change detection -->
+    <!--
     <event name="catalog_product_save_after">
         <observer name="product_save_after"
                   instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductSaveAfterObserver"/>
@@ -21,6 +23,7 @@
         <observer name="product_save_before"
                   instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductSaveBeforeObserver"/>
     </event>
+    -->
     <event name="catalog_product_delete_after">
         <observer name="product_delete_after" instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductDeleteAfterObserver" />
     </event>
