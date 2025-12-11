@@ -23,6 +23,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Magento\Framework\Indexer\IndexerRegistry;
 use Magento\Framework\Mview\ViewInterface;
+use Magento\Framework\Mview\View\CollectionFactory as ViewCollectionFactory;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Data;
@@ -65,11 +66,17 @@ class ProcessChangelogCommand extends Command
     protected $state;
 
     /**
+     * @var ViewCollectionFactory
+     */
+    protected $viewCollectionFactory;
+
+    /**
      * @param IndexerRegistry $indexerRegistry
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param Data $dataHelper
      * @param State $state
+     * @param ViewCollectionFactory $viewCollectionFactory
      * @param string|null $name
      */
     public function __construct(
@@ -78,6 +85,7 @@ class ProcessChangelogCommand extends Command
         CoveoLogger $coveoLogger,
         Data $dataHelper,
         State $state,
+        ViewCollectionFactory $viewCollectionFactory,
         $name = null
     ) {
         $this->indexerRegistry = $indexerRegistry;
@@ -85,6 +93,7 @@ class ProcessChangelogCommand extends Command
         $this->coveoLogger = $coveoLogger;
         $this->dataHelper = $dataHelper;
         $this->state = $state;
+        $this->viewCollectionFactory = $viewCollectionFactory;
         parent::__construct($name);
     }
 
@@ -192,8 +201,11 @@ class ProcessChangelogCommand extends Command
             $this->coveoLogger->info("CLI: Processing MView changelog with " . count($productIds) . " product IDs");
             
             // Run the indexer's execute method to queue products
-            $indexerAction = $indexer->getActionInstance();
-            $indexerAction->execute($productIds);
+            // For MView-based indexers, we need to get the view and execute it
+            $view = $this->viewCollectionFactory->create()->getItemById('coveo_products');
+            if ($view) {
+                $view->getActionInstance()->execute($productIds);
+            }
             
             // Update the state version to mark these as processed
             $state->setVersionId($latestVersion);

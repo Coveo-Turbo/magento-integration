@@ -29,15 +29,16 @@
             <table name="catalog_product_entity" entity_column="entity_id" />
             
             <!-- EAV attribute value tables
-                 NOTE: These tables use row_id in Magento Commerce/Enterprise Edition (1.ent production)
-                 In local Docker with synced Commerce DB + OSS code, MView may not work properly
-                 This configuration is optimized for production (1.ent) which is Commerce Edition
+                 NOTE: Using entity_id for compatibility with BOTH OSS and Commerce editions
+                 - OSS: Only has entity_id
+                 - Commerce: Has both entity_id and row_id, but entity_id works for change tracking
+                 This configuration works in both OSS (Community) and Commerce (Enterprise) editions
             -->
-            <table name="catalog_product_entity_datetime" entity_column="row_id" />
-            <table name="catalog_product_entity_decimal" entity_column="row_id" />
-            <table name="catalog_product_entity_int" entity_column="row_id" />
-            <table name="catalog_product_entity_text" entity_column="row_id" />
-            <table name="catalog_product_entity_varchar" entity_column="row_id" />
+            <table name="catalog_product_entity_datetime" entity_column="entity_id" />
+            <table name="catalog_product_entity_decimal" entity_column="entity_id" />
+            <table name="catalog_product_entity_int" entity_column="entity_id" />
+            <table name="catalog_product_entity_text" entity_column="entity_id" />
+            <table name="catalog_product_entity_varchar" entity_column="entity_id" />
             
             <!-- Product associations -->
             <table name="catalog_product_website" entity_column="product_id" />
@@ -52,7 +53,7 @@
             
             <!-- Media gallery -->
             <table name="catalog_product_entity_media_gallery" entity_column="value_id" />
-            <table name="catalog_product_entity_media_gallery_value" entity_column="row_id" />
+            <table name="catalog_product_entity_media_gallery_value" entity_column="entity_id" />
         </subscriptions>
     </view>
 </config>
