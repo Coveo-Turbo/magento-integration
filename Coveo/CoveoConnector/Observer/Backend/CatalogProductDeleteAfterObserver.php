@@ -74,23 +74,23 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
                 $eventProduct = $observer->getEvent()->getProduct();
                 $sku = $eventProduct->getSku();
                 if ($sku) {
-                    foreach ($this->storeRepository->getList() as $store) {
-                        if ($store->getId() == 0) continue;
-                        $apiKey = $this->dataHelper->getApiKey();
-                        $sourceId = $this->dataHelper->getSourceId();
-                        $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                        if (!empty($apiKey) && !empty($sourceId)) {
-                            $this->productSync->setDisableProduct($tableName, $sku);
-                        }
+                    // Use single table for deletion (dictionary fields handle all stores)
+                    $apiKey = $this->dataHelper->getApiKey();
+                    $sourceId = $this->dataHelper->getSourceId();
+                    $tableName = Data::COVEO_RECORD_TABLE;
+                    if (!empty($apiKey) && !empty($sourceId)) {
+                        $this->productSync->setDisableProduct($tableName, $sku);
                     }
+                    
+                    // B2B Commerce: Shared catalogs still use separate tables
                     $sharedCatalogData = $this->productSync->getAllSharedCatalog();
                     if (!empty($sharedCatalogData)) {
                         foreach ($sharedCatalogData as $sharedCatalog) {
-                            $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
-                            $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                            $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalog[Data::ENTITY_ID];
-                            if (!empty($apiKey) && !empty($sourceId)) {
-                                $this->productSync->setDisableProduct($tableName, $sku);
+                            $scApiKey = $sharedCatalog[Data::COVEO_API_KEY];
+                            $scSourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
+                            $scTableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalog[Data::ENTITY_ID];
+                            if (!empty($scApiKey) && !empty($scSourceId)) {
+                                $this->productSync->setDisableProduct($scTableName, $sku);
                             }
                         }
                     }

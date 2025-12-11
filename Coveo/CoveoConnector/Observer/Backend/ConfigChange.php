@@ -97,15 +97,13 @@ class ConfigChange implements ObserverInterface
                 $apiKey = $this->dataHelper->getApiKey();
                 $sourceId = $this->dataHelper->getSourceId();
 
-                foreach ($this->storeRepository->getList() as $store) {
-                    if ($store->getId() == 0) continue;
-                    $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
+                // Use single table for all stores (dictionary fields handle per-store values)
+                $tableName = Data::COVEO_RECORD_TABLE;
 
-                    if (!empty($apiKey) && !empty($sourceId)) {
-                        $this->createDropTable->getCreateTable($tableName);
-                    } else {
-                        $this->createDropTable->getDropTable($tableName);
-                    }
+                if (!empty($apiKey) && !empty($sourceId)) {
+                    $this->createDropTable->getCreateTable($tableName);
+                } else {
+                    $this->createDropTable->getDropTable($tableName);
                 }
             } catch (\Exception $e) {
                 $this->coveoLogger->error($e->getMessage());

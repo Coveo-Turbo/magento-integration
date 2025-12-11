@@ -98,43 +98,47 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
         $isEnabled = $this->dataHelper->isActive();
         if ($isEnabled) {
             try {
-                foreach ($product->getWebsiteIds() as $websiteId) {
-                    $storeData = $this->storeManager->getWebsite($websiteId)->getStores();
-                    foreach ($storeData as $store) {
-                        $apiKey = $this->dataHelper->getApiKey();
-                        $sourceId = $this->dataHelper->getSourceId();
-                        $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                        $dataIndex = $this->dataHelper->getDataIndex($store->getId());
-                        if ($dataIndex) {
-                            if (!empty($apiKey) && !empty($sourceId)) {
-                                $productCollection = $this->dataHelper->getProductsBySku($sku, $store->getCode());
-                                $productCollectionArray = $this->productSync->getParentChildData($productCollection);
-                                $this->productSync->manageProductCollection($productCollectionArray, $productId, $sku, $tableName);
-                            } else {
-                                $message = __('Please add credential to Coveo fields for Store : '). $store->getCode();
-                                $this->coveoLogger->info($message);
-                            }
-                        } else {
-                            $message = __('Please enable product data index from backend configuration.');
-                            $this->coveoLogger->info($message);
-                        }
+                // Use single table for all products (dictionary fields handle per-store values)
+                $apiKey = $this->dataHelper->getApiKey();
+                $sourceId = $this->dataHelper->getSourceId();
+                $tableName = Data::COVEO_RECORD_TABLE;
+                $dataIndex = $this->dataHelper->getDataIndex();
+                
+                if ($dataIndex) {
+                    if (!empty($apiKey) && !empty($sourceId)) {
+                        // Get product collection using primary store for dictionary field support
+                        $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+                        $primaryStore = $this->storeManager->getStore($primaryStoreId);
+                        $productCollection = $this->dataHelper->getProductsBySku($sku, $primaryStore->getCode());
+                        $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                        $this->productSync->manageProductCollection($productCollectionArray, $productId, $sku, $tableName);
+                    } else {
+                        $message = __('Please add credential to Coveo fields');
+                        $this->coveoLogger->info($message);
                     }
+                } else {
+                    $message = __('Please enable product data index from backend configuration.');
+                    $this->coveoLogger->info($message);
                 }
+                
+                // B2B Commerce: Shared Catalogs still use separate tables/credentials
                 if (!empty($sharedCatalogIds)) {
                     foreach ($sharedCatalogIds as $sharedCatalogId) {
                         $sharedCatalogData = $this->productSync->getSharedCatalog($sharedCatalogId);
                         if (!empty($sharedCatalogData[Data::CREDENTIAL])) {
-                            $apiKey = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_API_KEY];
-                            $sourceId = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_SOURCE_ID];
-                            $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-                            if (!empty($apiKey) && !empty($sourceId)) {
+                            $scApiKey = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_API_KEY];
+                            $scSourceId = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_SOURCE_ID];
+                            $scTableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
+                            if (!empty($scApiKey) && !empty($scSourceId)) {
                                 $productCollection = $this->dataHelper->getProductsBySku($sku);
                                 $productCollectionArray = $this->productSync->getParentChildData($productCollection);
-                                $this->productSync->manageProductCollection($productCollectionArray, $productId, $sku, $tableName);
+                                $this->productSync->manageProductCollection($productCollectionArray, $productId, $sku, $scTableName);
                             }
                         }
                     }
                 }
+                
+                // Handle website unassignment - mark for deletion in single table
                 $oldWebsites = $product->getOrigData('coveo_store_website');
                 $newWebsites = $product->getData('coveo_store_website');
                 $oldWebsiteArray = array();
@@ -147,27 +151,13 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                 }
                 $unassignedProductArray = array_diff($oldWebsiteArray, $newWebsiteArray);
                 if (!empty($unassignedProductArray)) {
-                    foreach ($unassignedProductArray as $websiteId) {
-                        $storeData = $this->storeManager->getWebsite($websiteId)->getStores();
-                        foreach ($storeData as $store) {
-                            $apiKey = $this->dataHelper->getApiKey();
-                            $sourceId = $this->dataHelper->getSourceId();
-                            $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                            $dataIndex = $this->dataHelper->getDataIndex($store->getId());
-                            if ($dataIndex) {
-                                if (!empty($apiKey) && !empty($sourceId)) {
-                                    $this->productSync->setDisableProduct($tableName, $sku);
-                                } else {
-                                    $message = __('Please add credential to Coveo fields for Store : ') . $store->getCode();
-                                    $this->coveoLogger->info($message);
-                                }
-                            } else {
-                                $message = __('Please enable product data index from backend configuration.');
-                                $this->coveoLogger->info($message);
-                            }
-                        }
+                    // Product unassigned from website(s) - mark for deletion in single table
+                    if (!empty($apiKey) && !empty($sourceId)) {
+                        $this->productSync->setDisableProduct($tableName, $sku);
                     }
                 }
+                
+                // B2B Commerce: Handle shared catalog unassignment
                 $oldSharedCatalog = $product->getOrigData('coveo_shared_catalog');
                 $newSharedCatalog = $product->getData('coveo_shared_catalog');
                 $oldSharedCatalogArray = array();

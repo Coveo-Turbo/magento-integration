@@ -250,11 +250,11 @@ class CoveoStreamApi
      * @param string $apiUrl
      * @param string $apiKey
      * @param string $organizationId
-     * @param string $streamId
      * @param string $sourceId
+     * @param string $streamId
      * @return boolean
      */
-    public function getCloseStream($apiUrl, $apiKey, $organizationId, $streamId, $sourceId)
+    public function getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId)
     {
         try {
             $debugMode = $this->dataHelper->getDebugMode();
