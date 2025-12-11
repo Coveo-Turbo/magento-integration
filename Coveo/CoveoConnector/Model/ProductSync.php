@@ -982,20 +982,23 @@ class ProductSync extends AbstractModel
                     $productData[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                 }
                 $productDataArray[] = $productData;
-                try {
-                    $connection->getTableName($tableName);
-                    $data = [
-                        Data::PRODUCT_SKU => $productData[Data::EC_SKUS],
-                        Data::SYNC_STATUS => Data::PENDING,
-                        Data::TIMESTAMP => $this->dateTime->gmtDate(),
-                        Data::ACTION => 'U',
-                        Data::JSON_STRING => json_encode($productData),
-                    ];
-                    if ($productData[Data::OBJECTTYPE] == Data::VARIANT) {
-                        $data[Data::PARENT_ID] = $productData[Data::EC_PARENT_ID];
-                        $parentId = $productData[Data::EC_PARENT_ID];
-                    }
-                    if ($deltaSync) {
+                
+                // Only insert/update records in sync table during delta sync
+                // Full sync sends data directly via Stream API, so no need to cache in DB
+                if ($deltaSync) {
+                    try {
+                        $connection->getTableName($tableName);
+                        $data = [
+                            Data::PRODUCT_SKU => $productData[Data::EC_SKUS],
+                            Data::SYNC_STATUS => Data::PENDING,
+                            Data::TIMESTAMP => $this->dateTime->gmtDate(),
+                            Data::ACTION => 'U',
+                            Data::JSON_STRING => json_encode($productData),
+                        ];
+                        if ($productData[Data::OBJECTTYPE] == Data::VARIANT) {
+                            $data[Data::PARENT_ID] = $productData[Data::EC_PARENT_ID];
+                            $parentId = $productData[Data::EC_PARENT_ID];
+                        }
                         $tableRecord = $this->checkDataExist($tableName, $data[Data::PRODUCT_SKU], $parentId);
                         if (!empty($tableRecord)) {
                             $jsonStringArray = (array)json_decode($tableRecord[Data::JSON_STRING]);
@@ -1010,12 +1013,10 @@ class ProductSync extends AbstractModel
                             $connection->insert($tableName, $data);
                         }
                         $this->unsetChildFromParent($tableName, $productData[Data::EC_PARENT_ID], $availableChildDataArray);
-                    } else {
-                        $connection->insert($tableName, $data);
+                    } catch (\Exception $e) {
+                        $this->coveoLogger->error($e->getMessage());
+                        $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
                     }
-                } catch (\Exception $e) {
-                    $this->coveoLogger->error($e->getMessage());
-                    $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
                 }
             }
             return $productDataArray;
