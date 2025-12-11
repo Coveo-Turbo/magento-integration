@@ -24,4 +24,8 @@
     <event name="catalog_product_delete_after">
         <observer name="product_delete_after" instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductDeleteAfterObserver" />
     </event>
+    <event name="catalog_product_attribute_update_before">
+        <observer name="product_attribute_mass_update"
+                  instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductAttributeUpdateObserver"/>
+    </event>
 </config>
