@@ -1,0 +1,58 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * MView configuration for Coveo product sync
+ * 
+ * This creates database triggers that automatically capture product changes
+ * to a changelog table (coveo_products_cl). This works with ALL product
+ * modifications including:
+ * - Admin UI saves (catalog_product_save_after)
+ * - API updates
+ * - Direct database imports (RapidFlow, etc.)
+ * - Mass actions
+ * 
+ * Note: For Magento EE with row_id, some EAV tables use row_id instead of entity_id.
+ * However, the triggers still capture entity_id because that's what we need.
+ * 
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * @author: Perficient and Coveo
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Mview/etc/mview.xsd">
+    <view id="coveo_products" class="Coveo\CoveoConnector\Model\Indexer\Product" group="indexer">
+        <subscriptions>
+            <!-- Main product entity table -->
+            <!-- Main product entity table -->
+            <table name="catalog_product_entity" entity_column="entity_id" />
+            
+            <!-- EAV attribute value tables
+                 NOTE: These tables use row_id in Magento Commerce/Enterprise Edition (1.ent production)
+                 In local Docker with synced Commerce DB + OSS code, MView may not work properly
+                 This configuration is optimized for production (1.ent) which is Commerce Edition
+            -->
+            <table name="catalog_product_entity_datetime" entity_column="row_id" />
+            <table name="catalog_product_entity_decimal" entity_column="row_id" />
+            <table name="catalog_product_entity_int" entity_column="row_id" />
+            <table name="catalog_product_entity_text" entity_column="row_id" />
+            <table name="catalog_product_entity_varchar" entity_column="row_id" />
+            
+            <!-- Product associations -->
+            <table name="catalog_product_website" entity_column="product_id" />
+            <table name="catalog_category_product" entity_column="product_id" />
+            
+            <!-- Inventory -->
+            <table name="cataloginventory_stock_item" entity_column="product_id" />
+            
+            <!-- Pricing -->
+            <table name="catalog_product_index_price" entity_column="entity_id" />
+            <table name="catalogrule_product_price" entity_column="product_id" />
+            
+            <!-- Media gallery -->
+            <table name="catalog_product_entity_media_gallery" entity_column="value_id" />
+            <table name="catalog_product_entity_media_gallery_value" entity_column="row_id" />
+        </subscriptions>
+    </view>
+</config>

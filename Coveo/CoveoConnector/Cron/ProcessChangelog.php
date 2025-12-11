@@ -1,0 +1,151 @@
+<?php
+/**
+ * Cron job to process MView changelog for Coveo sync
+ * 
+ * This cron processes the coveo_products_cl changelog table and queues
+ * changed products for delta sync. It captures all product changes including:
+ * - RapidFlow imports
+ * - Direct database modifications
+ * - API updates
+ * - Admin UI changes (backup for observer failures)
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient and Coveo
+ * @keywords: Module Coveo_CoveoConnector
+ */
+
+namespace Coveo\CoveoConnector\Cron;
+
+use Magento\Framework\Indexer\IndexerRegistry;
+use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
+
+/**
+ * Class ProcessChangelog
+ * @package Coveo\CoveoConnector\Cron
+ */
+class ProcessChangelog
+{
+    /**
+     * @var IndexerRegistry
+     */
+    protected $indexerRegistry;
+
+    /**
+     * @var Data
+     */
+    protected $dataHelper;
+
+    /**
+     * @var ProductSync
+     */
+    protected $productSync;
+
+    /**
+     * @var CoveoLogger
+     */
+    protected $coveoLogger;
+
+    /**
+     * @param IndexerRegistry $indexerRegistry
+     * @param Data $dataHelper
+     * @param ProductSync $productSync
+     * @param CoveoLogger $coveoLogger
+     */
+    public function __construct(
+        IndexerRegistry $indexerRegistry,
+        Data $dataHelper,
+        ProductSync $productSync,
+        CoveoLogger $coveoLogger
+    ) {
+        $this->indexerRegistry = $indexerRegistry;
+        $this->dataHelper = $dataHelper;
+        $this->productSync = $productSync;
+        $this->coveoLogger = $coveoLogger;
+    }
+
+    /**
+     * Process MView changelog and queue products for delta sync
+     * 
+     * This runs every 5 minutes (configurable in crontab.xml) and:
+     * 1. Gets pending product IDs from coveo_products_cl changelog
+     * 2. Queues them in coveo_record_sync table
+     * 3. Updates the MView state version
+     * 
+     * The delta sync cron then picks up these queued products and sends to Coveo.
+     *
+     * @return bool
+     */
+    public function execute()
+    {
+        try {
+            $isEnabled = $this->dataHelper->isActive();
+            
+            if (!$isEnabled) {
+                return false;
+            }
+            
+            // Get the Coveo indexer
+            $indexer = $this->indexerRegistry->get('coveo_products');
+            
+            // Only process if indexer is in "schedule" mode
+            if (!$indexer->isScheduled()) {
+                // Indexer is in "Update on Save" mode - observers handle changes
+                return true;
+            }
+            
+            $view = $indexer->getView();
+            $state = $view->getState();
+            $changelog = $view->getChangelog();
+            
+            // Get version information
+            $currentVersion = $state->getVersionId();
+            $latestVersion = $changelog->getVersion();
+            
+            if ($currentVersion >= $latestVersion) {
+                // No pending changes
+                return true;
+            }
+            
+            // Get list of changed product IDs
+            $productIds = $changelog->getList($currentVersion, $latestVersion);
+            $productIds = array_unique($productIds);
+            
+            if (empty($productIds)) {
+                // Update state even if no IDs (version still changed)
+                $state->setVersionId($latestVersion);
+                $state->save();
+                return true;
+            }
+            
+            $this->coveoLogger->info(
+                "Cron ProcessChangelog: Processing " . count($productIds) . 
+                " product IDs from MView changelog (version {$currentVersion} to {$latestVersion})"
+            );
+            
+            // Run the indexer's execute method to queue products
+            $indexerAction = $indexer->getActionInstance();
+            $indexerAction->execute($productIds);
+            
+            // Update the state version to mark these as processed
+            $state->setVersionId($latestVersion);
+            $state->save();
+            
+            $this->coveoLogger->info(
+                "Cron ProcessChangelog: Queued " . count($productIds) . 
+                " products for delta sync, updated state to version {$latestVersion}"
+            );
+            
+            return true;
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Cron ProcessChangelog error: " . $e->getMessage());
+            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            return false;
+        }
+    }
+}
