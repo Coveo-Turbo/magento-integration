@@ -1918,7 +1918,9 @@ class ProductSync extends AbstractModel
                     unset($parentProductArray[Data::PARENT_PRODUCT_ARRAY][$child]);
                 }
             }
-            $productDataArray = $parentProductArray[Data::PARENT_PRODUCT_ARRAY];
+            $productDataArray = isset($parentProductArray[Data::PARENT_PRODUCT_ARRAY]) 
+                ? $parentProductArray[Data::PARENT_PRODUCT_ARRAY] 
+                : [];
             $productConfigurableIDS = $this->dataHelper->getConfigurableParentIds($productId);
             $unsetArray = array();
             if (!empty($productConfigurableIDS)) {
