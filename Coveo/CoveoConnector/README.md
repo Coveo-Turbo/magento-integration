@@ -366,6 +366,11 @@ For technical support:
 - Cleaned up of indexing logs
 - Added min/max price handling for configurable product variants
 
+### Version 1.6.0
+- Normalized boolean values 
+- Fix issue with incremental indexing 
+
+
 
 
 
