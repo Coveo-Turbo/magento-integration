@@ -1,0 +1,147 @@
+<?php
+/**
+ * Coveo Connector Observer for bulk/mass product attribute updates.
+ * 
+ * This observer is triggered during mass attribute updates (bulk operations)
+ * to ensure those products are queued for Coveo delta sync.
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient and Coveo
+ * @keywords: Module Coveo_CoveoConnector
+ */
+
+namespace Coveo\CoveoConnector\Observer\Backend;
+
+use Magento\Framework\Event\ObserverInterface;
+use Magento\Store\Model\StoreManagerInterface;
+use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
+
+class CatalogProductAttributeUpdateObserver implements ObserverInterface
+{
+    /**
+     * @var Data
+     */
+    protected $dataHelper;
+
+    /**
+     * @var StoreManagerInterface
+     */
+    protected $storeManager;
+
+    /**
+     * @var ProductSync
+     */
+    protected $productSync;
+
+    /**
+     * @var CoveoLogger
+     */
+    protected $coveoLogger;
+
+    /**
+     * @param Data $dataHelper
+     * @param StoreManagerInterface $storeManager
+     * @param ProductSync $productSync
+     * @param CoveoLogger $coveoLogger
+     */
+    public function __construct(
+        Data $dataHelper,
+        StoreManagerInterface $storeManager,
+        ProductSync $productSync,
+        CoveoLogger $coveoLogger
+    )
+    {
+        $this->dataHelper = $dataHelper;
+        $this->storeManager = $storeManager;
+        $this->productSync = $productSync;
+        $this->coveoLogger = $coveoLogger;
+    }
+
+    /**
+     * Handle mass/bulk product attribute updates
+     *
+     * This observer is triggered BEFORE the bulk update, so we get the product IDs
+     * that will be updated. After the bulk update completes, we queue those products
+     * for Coveo sync.
+     *
+     * @param \Magento\Framework\Event\Observer $observer
+     * @return void
+     */
+    public function execute(\Magento\Framework\Event\Observer $observer)
+    {
+        $isEnabled = $this->dataHelper->isActive();
+        if (!$isEnabled) {
+            return;
+        }
+
+        try {
+            // Get the product IDs being updated
+            $productIds = $observer->getEvent()->getProductIds();
+            $attributesData = $observer->getEvent()->getAttributesData();
+            
+            if (empty($productIds)) {
+                return;
+            }
+
+            $this->coveoLogger->info("Bulk attribute update detected for " . count($productIds) . " products");
+            
+            // Use single table for all products (dictionary fields handle per-store values)
+            $apiKey = $this->dataHelper->getApiKey();
+            $sourceId = $this->dataHelper->getSourceId();
+            $tableName = Data::COVEO_RECORD_TABLE;
+            $dataIndex = $this->dataHelper->getDataIndex();
+            
+            if (!$dataIndex || empty($apiKey) || empty($sourceId)) {
+                return;
+            }
+
+            // Get primary store for dictionary field support
+            $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+            $primaryStore = $this->storeManager->getStore($primaryStoreId);
+            
+            // Queue each product for Coveo sync
+            $queuedCount = 0;
+            foreach ($productIds as $productId) {
+                try {
+                    // Load product by ID to get SKU
+                    $product = $this->productSync->getProductsById($productId);
+                    if (!$product || !$product->getSku()) {
+                        continue;
+                    }
+                    
+                    $sku = $product->getSku();
+                    
+                    // Get product collection for this SKU
+                    $productCollection = $this->dataHelper->getProductsBySku($sku, $primaryStore->getCode());
+                    $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                    
+                    // Queue product for sync
+                    $this->productSync->manageProductCollection(
+                        $productCollectionArray, 
+                        $productId, 
+                        $sku, 
+                        $tableName
+                    );
+                    
+                    $queuedCount++;
+                } catch (\Exception $e) {
+                    $this->coveoLogger->error("Failed to queue product ID {$productId} for Coveo sync: " . $e->getMessage());
+                    continue;
+                }
+            }
+            
+            if ($queuedCount > 0) {
+                $this->coveoLogger->info("Bulk update: queued {$queuedCount} products for Coveo sync");
+            }
+            
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error in bulk attribute update observer: " . $e->getMessage());
+            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+        }
+    }
+}

@@ -125,7 +125,7 @@ class Data extends AbstractHelper
     const DELETE = 'delete';
     const DELETE_OPERATOR = 'delete';
     const URL_KEY = 'url_key';
-    const COVEO_RECORD_TABLE = 'coveo_record_sync_';
+    const COVEO_RECORD_TABLE = 'coveo_record_sync';
     const COVEO_RECORD_SHARED_CATALOG_TABLE = 'coveo_record_sync_sharedcatalog_';
     const SHARED_CATALOG_TABLE = 'shared_catalog';
     const SHARED_CATALOG_PRODUCT_ITEM_TABLE = 'shared_catalog_product_item';
@@ -2169,7 +2169,10 @@ class Data extends AbstractHelper
                 try {
                     if (method_exists($product, 'getAttributeText')) {
                         $text = $product->getAttributeText($attributeCode);
-                        return $text !== false ? $text : $value;
+                        if ($text !== false && $text !== null) {
+                            return $text;
+                        }
+                        return $value;
                     }
                 } catch (\Exception $e) {
                     // Fall through to return raw value
@@ -2182,7 +2185,10 @@ class Data extends AbstractHelper
         try {
             if (method_exists($product, 'getAttributeText')) {
                 $text = $product->getAttributeText($attributeCode);
-                return $text !== false ? $text : $value;
+                if ($text !== false && $text !== null) {
+                    return $text;
+                }
+                return $value;
             }
         } catch (\Exception $e) {
             // Fall through to return raw value
@@ -2899,20 +2905,26 @@ class Data extends AbstractHelper
                             } else {
                                 // Fallback to single value if dictionary is empty
                                 $attributeValue = $product->getData($productAttribute);
-                                $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
+                                $formattedValue = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
+                                // Only add if value is not null/empty - boolean fields return null for falsy values
+                                if ($formattedValue !== null && $formattedValue !== '') {
+                                    $productDataArray[self::CAT.$productAttribute] = $formattedValue;
+                                }
                             }
                         } else {
                             // Not a dictionary field - use single value
-                            // Try to get the attribute value - use getData() for most attributes
+                            // Get the attribute value - getData() returns value from already-loaded collection
+                            // PERFORMANCE: Removed slow getAttributeText() fallback - formatAttributeValueCached()
+                            // already handles select/multiselect text conversion efficiently via cached options
                             $attributeValue = $product->getData($productAttribute);
                             
-                            // Fallback to getAttributeText() if value is null or empty
-                            if ($attributeValue === null || $attributeValue === '') {
-                                $attributeValue = $product->getAttributeText($productAttribute);
-                            }
-                            
                             // Use cached attribute formatting (handles select/multiselect efficiently)
-                            $productDataArray[self::CAT.$productAttribute] = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
+                            // Only add to array if value is not null/empty - boolean fields return null for falsy values,
+                            // so legitimate '0' values from non-boolean fields (e.g., price=0) are preserved
+                            $formattedValue = $this->formatAttributeValueCached($product, $productAttribute, $attributeValue);
+                            if ($formattedValue !== null && $formattedValue !== '') {
+                                $productDataArray[self::CAT.$productAttribute] = $formattedValue;
+                            }
                         }
                     }
                 }
@@ -2926,19 +2938,18 @@ class Data extends AbstractHelper
     }
 
     /**
-     * Normalize a value to boolean "0" or "1" string representation
+     * Normalize a value to boolean "1" string representation or null
      * Handles various input types: bool, string representations, integers
      * 
-     * Recognized truthy values: true, 1, "1", "yes", "true", any non-zero number
-     * Recognized falsy values: false, 0, "0", "no", "false"
-     * No-value indicators: null, "", whitespace-only strings - return null
+     * Recognized truthy values: true, 1, "1", "yes", "true", any non-zero number -> returns "1"
+     * Recognized falsy values: false, 0, "0", "no", "false" -> returns null (to be filtered out)
+     * No-value indicators: null, "", whitespace-only strings -> returns null
      * 
-     * WARNING: Unrecognized values (e.g., "maybe", "enabled", objects, arrays) will be
-     * silently coerced to "0" and logged as debug. This ensures data consistency but
-     * may mask data quality issues - check logs if unexpected "0" values appear.
+     * This ensures only "truthy" boolean values are sent to Coveo - falsy values are omitted
+     * from the payload entirely, reducing index size and avoiding meaningless data.
      *
      * @param mixed $value The value to normalize
-     * @return string|null "1" for truthy values, "0" for falsy or unrecognized values, null for null/empty input
+     * @return string|null "1" for truthy values, null for falsy/empty/unrecognized values
      */
     private function normalizeBooleanValue($value)
     {
@@ -2954,12 +2965,12 @@ class Data extends AbstractHelper
         
         // Handle PHP boolean type
         if (is_bool($value)) {
-            return $value ? '1' : '0';
+            return $value ? '1' : null;
         }
         
         // Handle numeric values - non-zero is truthy, zero is falsy
         if (is_numeric($value)) {
-            return ((float)$value != 0) ? '1' : '0';
+            return ((float)$value != 0) ? '1' : null;
         }
         
         // Handle string representations (case-insensitive)
@@ -2971,21 +2982,21 @@ class Data extends AbstractHelper
                 return '1';
             }
             
-            // Falsy values
+            // Falsy values - return null to be filtered out
             if (in_array($strValue, ['0', 'no', 'false'], true)) {
-                return '0';
+                return null;
             }
         }
         
         // Log warning for unrecognized values to help identify data quality issues
         // This can happen if a boolean field contains unexpected data like "maybe", "enabled", etc.
         $this->coveoLogger->debug(
-            "normalizeBooleanValue: Unrecognized value type/format, defaulting to '0'",
+            "normalizeBooleanValue: Unrecognized value type/format, defaulting to null",
             ['value' => $value, 'type' => gettype($value)]
         );
         
-        // Default to "0" for any unrecognized or malformed value
-        return '0';
+        // Default to null for any unrecognized or malformed value
+        return null;
     }
 
     /**
