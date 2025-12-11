@@ -238,8 +238,7 @@ class Product implements ActionInterface, MviewActionInterface
                         'sync_status' => Data::PENDING,
                         'json_string' => null, // Will be built by delta sync
                         'action' => 'U',
-                        'timestamp' => date('Y-m-d H:i:s'),
-                        'new_record' => 1
+                        'timestamp' => date('Y-m-d H:i:s')
                     ]);
                     
                     if ($debugMode == 1) {
