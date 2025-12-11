@@ -118,6 +118,10 @@ class ProductSync extends AbstractModel
         try {
             $debugMode = $this->dataHelper->getDebugMode();
             $isEnabled = $this->dataHelper->isActive();
+            
+            // Record start timestamp for cleanup after successful sync
+            $fullSyncStartTime = $this->dateTime->gmtDate();
+            
             if ($isEnabled) {
                 // Get the primary store ID from configuration
                 $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
@@ -410,6 +414,11 @@ class ProductSync extends AbstractModel
                                     $this->syncProgress->completeSync(true);
                                     
                                     $this->coveoLogger->info("Full sync completed for store {$store->getCode()}: {$totalProducts} products processed in {$totalPages} batches");
+                                    
+                                    // Purge old records from sync table after successful full sync
+                                    // This removes all records created before the sync started,
+                                    // preserving any changes made during the sync
+                                    $this->purgeOldSyncRecords($tableName, $fullSyncStartTime);
                                 } else {
                                     $this->coveoLogger->error("Failed to open stream for store {$store->getCode()}");
                                 }
@@ -1305,6 +1314,50 @@ class ProductSync extends AbstractModel
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
         }
         return true;
+    }
+
+    /**
+     * Purge old records from sync table after successful full sync
+     * 
+     * Removes all records with timestamp before the specified start time.
+     * This ensures that:
+     * - Old completed records are cleaned up
+     * - Any changes made during the full sync (after startTime) are preserved
+     *
+     * @param string $tableName
+     * @param string $startTime GMT timestamp when full sync started
+     * @return int Number of records purged
+     */
+    public function purgeOldSyncRecords($tableName, $startTime)
+    {
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            $table = $connection->getTableName($tableName);
+            
+            // Count records to be purged (for logging)
+            $select = $connection->select()
+                ->from($table, ['count' => new \Zend_Db_Expr('COUNT(*)')])
+                ->where(Data::TIMESTAMP . ' < ?', $startTime);
+            $countToPurge = (int)$connection->fetchOne($select);
+            
+            if ($countToPurge > 0) {
+                // Delete old records
+                $deletedCount = $connection->delete(
+                    $table,
+                    [Data::TIMESTAMP . ' < ?' => $startTime]
+                );
+                
+                $this->coveoLogger->info("Purged {$deletedCount} old records from {$tableName} (timestamp < {$startTime})");
+                return $deletedCount;
+            } else {
+                $this->coveoLogger->info("No old records to purge from {$tableName}");
+                return 0;
+            }
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error purging old sync records: " . $e->getMessage());
+            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            return 0;
+        }
     }
 
     /**
