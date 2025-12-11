@@ -119,10 +119,12 @@ class ProductSync extends AbstractModel
             $debugMode = $this->dataHelper->getDebugMode();
             $isEnabled = $this->dataHelper->isActive();
             
-            // Record start timestamp for cleanup after successful sync
-            $fullSyncStartTime = $this->dateTime->gmtDate();
-            
             if ($isEnabled) {
+                // Purge delta sync table at the START of full sync
+                // Full sync will push everything to Coveo, so existing delta records are redundant
+                // Any changes made DURING the sync will be captured by observers
+                $tableName = Data::COVEO_RECORD_TABLE;
+                $this->purgeSyncTableBeforeFullSync($tableName);
                 // Get the primary store ID from configuration
                 $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
                 
@@ -414,11 +416,6 @@ class ProductSync extends AbstractModel
                                     $this->syncProgress->completeSync(true);
                                     
                                     $this->coveoLogger->info("Full sync completed for store {$store->getCode()}: {$totalProducts} products processed in {$totalPages} batches");
-                                    
-                                    // Purge old records from sync table after successful full sync
-                                    // This removes all records created before the sync started,
-                                    // preserving any changes made during the sync
-                                    $this->purgeOldSyncRecords($tableName, $fullSyncStartTime);
                                 } else {
                                     $this->coveoLogger->error("Failed to open stream for store {$store->getCode()}");
                                 }
@@ -1317,44 +1314,39 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Purge old records from sync table after successful full sync
+     * Purge sync table BEFORE full sync starts
      * 
-     * Removes all records with timestamp before the specified start time.
-     * This ensures that:
-     * - Old completed records are cleaned up
-     * - Any changes made during the full sync (after startTime) are preserved
+     * Full sync will push ALL products to Coveo, making any existing delta
+     * sync records redundant. This clears the table so only changes made
+     * DURING the full sync will remain for subsequent delta syncs.
      *
      * @param string $tableName
-     * @param string $startTime GMT timestamp when full sync started
      * @return int Number of records purged
      */
-    public function purgeOldSyncRecords($tableName, $startTime)
+    public function purgeSyncTableBeforeFullSync($tableName)
     {
         try {
             $connection = $this->resourceConnection->getConnection();
             $table = $connection->getTableName($tableName);
             
-            // Count records to be purged (for logging)
+            // Count all records before purge
             $select = $connection->select()
-                ->from($table, ['count' => new \Zend_Db_Expr('COUNT(*)')])
-                ->where(Data::TIMESTAMP . ' < ?', $startTime);
-            $countToPurge = (int)$connection->fetchOne($select);
+                ->from($table, ['count' => new \Zend_Db_Expr('COUNT(*)')]);
+            $totalRecords = (int)$connection->fetchOne($select);
             
-            if ($countToPurge > 0) {
-                // Delete old records
-                $deletedCount = $connection->delete(
-                    $table,
-                    [Data::TIMESTAMP . ' < ?' => $startTime]
-                );
+            if ($totalRecords > 0) {
+                // Delete ALL records - full sync will cover everything
+                // Any new changes during sync will be added by observers
+                $deletedCount = $connection->delete($table);
                 
-                $this->coveoLogger->info("Purged {$deletedCount} old records from {$tableName} (timestamp < {$startTime})");
+                $this->coveoLogger->info("Purged all {$deletedCount} records from {$tableName} before full sync");
                 return $deletedCount;
             } else {
-                $this->coveoLogger->info("No old records to purge from {$tableName}");
+                $this->coveoLogger->info("Delta sync table {$tableName} already empty");
                 return 0;
             }
         } catch (\Exception $e) {
-            $this->coveoLogger->error("Error purging old sync records: " . $e->getMessage());
+            $this->coveoLogger->error("Error purging sync table before full sync: " . $e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
             return 0;
         }
