@@ -1698,10 +1698,17 @@ class ProductSync extends AbstractModel
                 $getProductDataArray = array();
                 $updateProducts = array();
                 foreach ($productDataArray as $productData) {
-                    $productDataDecodeArray = (array)json_decode($productData[Data::JSON_STRING]);
+                    $jsonString = $productData[Data::JSON_STRING] ?? '{}';
+                    $productDataDecodeArray = (array)json_decode($jsonString);
                     $updateProducts[] = $productData[Data::RECORD_ID];
                     $setProductDataArray = array();
-                    $setProductDataArray[Data::DOCUMENTID] = $productDataDecodeArray[Data::DOCUMENTID];
+                    // Use documentId from JSON, or construct from product_id if missing
+                    if (isset($productDataDecodeArray[Data::DOCUMENTID])) {
+                        $setProductDataArray[Data::DOCUMENTID] = $productDataDecodeArray[Data::DOCUMENTID];
+                    } else {
+                        $this->coveoLogger->warning("Missing documentId in deletion for SKU {$productData[Data::PRODUCT_SKU]}, using SKU as fallback");
+                        $setProductDataArray[Data::DOCUMENTID] = $productData[Data::PRODUCT_SKU];
+                    }
                     $setProductDataArray[Data::OPERATOR] = Data::DELETE_OPERATOR;
                     $getProductDataArray[] = $setProductDataArray;
                 }

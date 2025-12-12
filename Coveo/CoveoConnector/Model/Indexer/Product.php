@@ -346,11 +346,16 @@ class Product implements ActionInterface, MviewActionInterface
             if (!$existingRecord) {
                 $rowsInserted = 0;
                 try {
+                    // Build minimal JSON with documentId for deletion
+                    $deleteData = [
+                        Data::DOCUMENTID => 'product://' . $productId
+                    ];
+                    
                     $rowsInserted = (int)$connection->insert($tableName, [
                         'product_sku' => $sku,
                         'parent_id' => null,
                         'sync_status' => Data::PENDING,
-                        'json_string' => null,
+                        'json_string' => json_encode($deleteData),
                         'action' => 'D',
                         'timestamp' => $this->dateTime->gmtDate(),
                         'new_record' => 1
