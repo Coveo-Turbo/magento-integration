@@ -25,6 +25,7 @@ use Magento\Framework\Indexer\IndexerRegistry;
 use Magento\Framework\Mview\ViewInterface;
 use Magento\Framework\Mview\View\CollectionFactory as ViewCollectionFactory;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Indexer\Product as ProductIndexer;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Data;
 use Magento\Framework\App\Area;
@@ -71,12 +72,18 @@ class ProcessChangelogCommand extends Command
     protected $viewCollectionFactory;
 
     /**
+     * @var ProductIndexer
+     */
+    protected $productIndexer;
+
+    /**
      * @param IndexerRegistry $indexerRegistry
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param Data $dataHelper
      * @param State $state
      * @param ViewCollectionFactory $viewCollectionFactory
+     * @param ProductIndexer $productIndexer
      * @param string|null $name
      */
     public function __construct(
@@ -86,6 +93,7 @@ class ProcessChangelogCommand extends Command
         Data $dataHelper,
         State $state,
         ViewCollectionFactory $viewCollectionFactory,
+        ProductIndexer $productIndexer,
         $name = null
     ) {
         $this->indexerRegistry = $indexerRegistry;
@@ -94,13 +102,14 @@ class ProcessChangelogCommand extends Command
         $this->dataHelper = $dataHelper;
         $this->state = $state;
         $this->viewCollectionFactory = $viewCollectionFactory;
+        $this->productIndexer = $productIndexer;
         parent::__construct($name);
     }
 
     /**
      * Configure command
      */
-    protected function configure()
+    protected function configure(): void
     {
         $this->setName(self::COMMAND_NAME)
             ->setDescription('Process MView changelog for Coveo sync (captures RapidFlow and other DB changes)')
@@ -127,7 +136,7 @@ class ProcessChangelogCommand extends Command
      * @param OutputInterface $output
      * @return int
      */
-    protected function execute(InputInterface $input, OutputInterface $output)
+    protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $startTime = microtime(true);
         
@@ -200,17 +209,12 @@ class ProcessChangelogCommand extends Command
             $output->writeln('<info>Processing changelog...</info>');
             $this->coveoLogger->info("CLI: Processing MView changelog with " . count($productIds) . " product IDs");
             
-            // Load the Product indexer action class directly via object manager
-            // The indexer/view mechanism doesn't properly instantiate our action class in this context
-            $objectManager = \Magento\Framework\App\ObjectManager::getInstance();
-            $actionInstance = $objectManager->get('Coveo\CoveoConnector\Model\Indexer\Product');
-            
-            $actionClassName = get_class($actionInstance);
+            // Execute the indexer to queue the products
+            $actionClassName = get_class($this->productIndexer);
             $this->coveoLogger->info("CLI: Action instance class: {$actionClassName}");
             $this->coveoLogger->info("CLI: Calling execute() with " . count($productIds) . " IDs: " . json_encode(array_slice($productIds, 0, 10)));
             
-            // Execute the indexer to queue the products
-            $actionInstance->execute($productIds);
+            $this->productIndexer->execute($productIds);
             
             $this->coveoLogger->info("CLI: execute() call completed");
             

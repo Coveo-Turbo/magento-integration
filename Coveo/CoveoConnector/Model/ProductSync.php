@@ -561,7 +561,7 @@ class ProductSync extends AbstractModel
                                             }
                                             $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
                                             foreach ($updateRecordIds as $recordId) {
-                                                $this->updateSyncTableData($tableName, $recordId);
+                                                $this->deleteSyncedRecords($tableName, $recordId);
                                             }
                                         }
                                     }
@@ -1115,18 +1115,12 @@ class ProductSync extends AbstractModel
                 // Collect all products to update in a single file container operation
                 $addOrUpdateProducts = array();
                 $updateProducts = array();
-                $productsToRebuildJson = array(); // Track products that need JSON built
                 
+                // Note: json_string cannot be null for action='U' records. All code paths that insert/update
+                // U records explicitly set json_string via json_encode(). Only deletion records (action='D')
+                // are inserted with null json_string, and those are filtered out by the getTableRecords() 
+                // query above which specifies action='U'.
                 foreach ($allProductDataArray as $productData) {
-                    // Check if json_string is null (happens when indexer queues products without building JSON)
-                    if ($productData[Data::JSON_STRING] === null || $productData[Data::JSON_STRING] === '') {
-                        if ($debugMode == 1) {
-                            $this->coveoLogger->info("Product SKU {$productData[Data::PRODUCT_SKU]} has null json_string - will skip for now (needs separate JSON building step)");
-                        }
-                        $productsToRebuildJson[] = $productData[Data::PRODUCT_SKU];
-                        continue;
-                    }
-                    
                     $productDataDecodeArray = (array)json_decode($productData[Data::JSON_STRING]);
                     $updateProducts[] = $productData[Data::RECORD_ID];
                     // Remove internal flags but keep documentId and all other fields
@@ -1134,10 +1128,6 @@ class ProductSync extends AbstractModel
                         unset($productDataDecodeArray[Data::NEW_RECORD]);
                     }
                     $addOrUpdateProducts[] = $productDataDecodeArray;
-                }
-                
-                if (!empty($productsToRebuildJson)) {
-                    $this->coveoLogger->warning("Delta sync: " . count($productsToRebuildJson) . " products have null json_string and were skipped. These products need their JSON built first. SKUs: " . implode(', ', array_slice($productsToRebuildJson, 0, 10)) . (count($productsToRebuildJson) > 10 ? '...' : ''));
                 }
                 
                 // Build the payload with addOrUpdate format for File Container API
@@ -1199,7 +1189,7 @@ class ProductSync extends AbstractModel
                                 }
                                 if ($tableName) {
                                     foreach ($updateProducts as $recordId) {
-                                        $this->updateSyncTableData($tableName, $recordId);
+                                        $this->deleteSyncedRecords($tableName, $recordId);
                                     }
                                 }
                                 $this->coveoLogger->info("Delta sync completed: " . count($addOrUpdateProducts) . " products updated via File Container API");
@@ -1308,7 +1298,7 @@ class ProductSync extends AbstractModel
      * @param int|null $recordId Single record ID to delete, or null to delete all pending (now synced)
      * @return bool
      */
-    public function updateSyncTableData($tableName, $recordId = null)
+    public function deleteSyncedRecords($tableName, $recordId = null)
     {
         try {
             $connection = $this->resourceConnection->getConnection();
@@ -1318,7 +1308,7 @@ class ProductSync extends AbstractModel
                 // Delete specific record after successful sync
                 $deletedCount = $connection->delete($table, [Data::RECORD_ID . ' = ?' => $recordId]);
                 if ($this->dataHelper->getDebugMode() == 1) {
-                    $this->coveoLogger->info("Deleted record_id {$recordId} from sync table after successful sync");
+                    $this->coveoLogger->info("Deleted {$deletedCount} record(s) with record_id {$recordId} from sync table after successful sync");
                 }
             } else {
                 // Delete all pending records (they were just synced)
@@ -1427,7 +1417,7 @@ class ProductSync extends AbstractModel
                     $connection = $this->resourceConnection->getConnection();
                     $connection->update($connection->getTableName($tableName), [Data::SYNC_STATUS => Data::PENDING, Data::ACTION => 'D', Data::TIMESTAMP => $this->dateTime->gmtDate(), Data::JSON_STRING => json_encode($productData)], [Data::RECORD_ID . ' = ?' => $tableRecord[Data::RECORD_ID]]);
                     if ($productData[Data::OBJECTTYPE] == Data::PRODUCT) {
-                        $productId = $productData[Data::PARMANENTID];
+                        $productId = $productData[Data::PERMANENTID];
                         $tableChildRecordArray = $this->checkDataExist($tableName, null, $productId, 'All');
                         if (!empty($tableChildRecordArray)) {
                             foreach ($tableChildRecordArray as $tableChildRecord) {
@@ -1756,7 +1746,7 @@ class ProductSync extends AbstractModel
                             }
                             if ($tableName) {
                                 foreach ($updateProducts as $recordId) {
-                                    $this->updateSyncTableData($tableName, $recordId);
+                                    $this->deleteSyncedRecords($tableName, $recordId);
                                 }
                             }
                             $this->coveoLogger->info("Delete operation completed: " . count($getProductDataArray) . " products deleted via File Container API");
@@ -1936,9 +1926,10 @@ class ProductSync extends AbstractModel
                     unset($parentProductArray[Data::PARENT_PRODUCT_ARRAY][$child]);
                 }
             }
-            $productDataArray = isset($parentProductArray[Data::PARENT_PRODUCT_ARRAY]) 
-                ? $parentProductArray[Data::PARENT_PRODUCT_ARRAY] 
-                : [];
+            if (!isset($parentProductArray[Data::PARENT_PRODUCT_ARRAY])) {
+                throw new \RuntimeException('Expected key "PARENT_PRODUCT_ARRAY" missing from parentProductArray.');
+            }
+            $productDataArray = $parentProductArray[Data::PARENT_PRODUCT_ARRAY];
             $productConfigurableIDS = $this->dataHelper->getConfigurableParentIds($productId);
             $unsetArray = array();
             if (!empty($productConfigurableIDS)) {
@@ -2131,7 +2122,7 @@ class ProductSync extends AbstractModel
                                     }
                                     $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
                                     foreach ($updateRecordIds as $recordId) {
-                                        $this->updateSyncTableData($tableName, $recordId);
+                                        $this->deleteSyncedRecords($tableName, $recordId);
                                     }
                                 }
                             }
@@ -2279,7 +2270,7 @@ class ProductSync extends AbstractModel
                                                     }
                                                     $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
                                                     foreach ($updateRecordIds as $recordId) {
-                                                        $this->updateSyncTableData($tableName, $recordId);
+                                                        $this->deleteSyncedRecords($tableName, $recordId);
                                                     }
                                                 }
                                             }

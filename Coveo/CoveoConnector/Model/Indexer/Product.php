@@ -119,7 +119,7 @@ class Product implements ActionInterface, MviewActionInterface
      * @param int[] $ids Product entity IDs from the changelog
      * @return void
      */
-    public function execute($ids)
+    public function execute($ids): void
     {
         if (empty($ids)) {
             return;
@@ -137,7 +137,8 @@ class Product implements ActionInterface, MviewActionInterface
         );
         
         // Process in batches to avoid memory issues
-        $batchSize = 100;
+        // Use configured delta batch size, default to 100 if not set
+        $batchSize = $this->dataHelper->getDeltaSyncStoreLevelBatch() ?: 100;
         $chunks = array_chunk($ids, $batchSize);
 
         $totalQueued = 0;
@@ -159,7 +160,7 @@ class Product implements ActionInterface, MviewActionInterface
      *
      * @return void
      */
-    public function executeFull()
+    public function executeFull(): void
     {
         $this->coveoLogger->info(
             "Coveo MView Indexer: Full reindex requested. Use 'bin/magento coveo:sync:full' for full catalog sync."
@@ -172,7 +173,7 @@ class Product implements ActionInterface, MviewActionInterface
      * @param int[] $ids
      * @return void
      */
-    public function executeList(array $ids)
+    public function executeList(array $ids): void
     {
         $this->execute($ids);
     }
@@ -183,7 +184,7 @@ class Product implements ActionInterface, MviewActionInterface
      * @param int $id
      * @return void
      */
-    public function executeRow($id)
+    public function executeRow($id): void
     {
         $this->execute([$id]);
     }
@@ -231,10 +232,13 @@ class Product implements ActionInterface, MviewActionInterface
                 try {
                     $product = $this->productRepository->getById($productId, false, $primaryStoreId);
                 } catch (\Magento\Framework\Exception\NoSuchEntityException $e) {
-                    // Product was deleted - skip (deletions handled by observer)
+                    // Product was deleted - skip (deletions are handled by the delete observer)
+                    // By the time the indexer runs, the product is already removed from the database,
+                    // so we can't queue the deletion here. The observer fires before deletion and has
+                    // access to the SKU, allowing it to properly queue the deletion.
                     if ($debugMode == 1) {
                         $this->coveoLogger->info(
-                            "Coveo MView Indexer: Product ID {$productId} no longer exists; skipping"
+                            "Coveo MView Indexer: Product ID {$productId} no longer exists (deletion handled by observer)"
                         );
                     }
                     continue;
@@ -266,16 +270,24 @@ class Product implements ActionInterface, MviewActionInterface
                 $productCollection = $this->dataHelper->getProductsBySku($skuList, $storeCode);
                 
                 // Build JSON for all products at once
+                // getParentChildData returns a nested array: [parentId => [index => productData]]
                 $productCollectionArray = $this->productSync->getParentChildData($productCollection);
                 
-                // Queue each product to sync table
-                foreach ($productCollectionArray as $productData) {
-                    $sku = $productData['sku'] ?? null;
-                    if ($sku && isset($validSkus[$sku])) {
-                        $productId = $validSkus[$sku];
-                        // manageProductCollection expects an array with one product
-                        $this->productSync->manageProductCollection([$productData], $productId, $sku, $tableName);
-                        $count++;
+                // manageProductCollection needs to be called for each parent product grouping
+                // The observer does this by passing a single product's data
+                if (!empty($productCollectionArray)) {
+                    // Flatten the nested structure and call manageProductCollection for each parent grouping
+                    foreach ($productCollectionArray as $parentId => $parentProducts) {
+                        // Get the main product (first in the group) to extract SKU and ID
+                        $firstProduct = reset($parentProducts);
+                        $productSku = $firstProduct['cat_']['sku'] ?? $firstProduct['ec_skus'] ?? null;
+                        $productId = $firstProduct['cat_']['entity_id'] ?? $firstProduct['permanentid'] ?? $parentId;
+                        
+                        if ($productSku) {
+                            // Pass just this parent grouping to manageProductCollection
+                            $this->productSync->manageProductCollection([$parentId => $parentProducts], $productId, $productSku, $tableName);
+                            $count += count($parentProducts);
+                        }
                     }
                 }
                 
@@ -325,6 +337,7 @@ class Product implements ActionInterface, MviewActionInterface
             );
             
             if (!$existingRecord) {
+                $rowsInserted = 0;
                 try {
                     $rowsInserted = (int)$connection->insert($tableName, [
                         'product_sku' => $sku,

@@ -71,7 +71,8 @@ class ProcessChangelog
     /**
      * Process MView changelog and queue products for delta sync
      * 
-     * This runs every 5 minutes (configurable in crontab.xml) and:
+     * This runs on a schedule set via the Magento admin configuration
+     * (crontab.xml references a config_path, allowing interval to be customized) and:
      * 1. Gets pending product IDs from coveo_products_cl changelog
      * 2. Queues them in coveo_record_sync table
      * 3. Updates the MView state version
@@ -80,7 +81,7 @@ class ProcessChangelog
      *
      * @return bool
      */
-    public function execute()
+    public function execute(): bool
     {
         try {
             $isEnabled = $this->dataHelper->isActive();
