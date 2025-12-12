@@ -151,13 +151,17 @@ echo -e "${BLUE}Step 3: Cleaning generated code and cache...${NC}"
 docker exec "$CONTAINER" bash -c "find /var/www/html/generated/code -type f -delete 2>/dev/null; rm -rf /var/www/html/generated/code/* 2>/dev/null; rm -rf /var/www/html/generated/metadata /var/www/html/var/cache /var/www/html/var/page_cache /var/www/html/var/view_preprocessed 2>/dev/null" || true
 echo -e "${GREEN}✓ Generated code and cache cleaned${NC}"
 
-# Skip setup:upgrade due to Commerce Cloud schema incompatibility
-# The imported database has Commerce staging tables (row_id, created_in, updated_in)
-# that conflict with Open Source schema expectations
+# Run setup:upgrade to install/update database schema and data
 echo ""
-echo -e "${BLUE}Step 4: Skipping setup:upgrade (Commerce Cloud schema incompatibility)...${NC}"
-echo -e "${YELLOW}Note: setup:upgrade is skipped because the database was imported from Commerce Cloud${NC}"
-echo -e "${YELLOW}      and has staging tables that are incompatible with Open Source schema.${NC}"
+echo -e "${BLUE}Step 4: Running setup:upgrade...${NC}"
+docker exec "$CONTAINER" bin/magento setup:upgrade
+
+if [ $? -ne 0 ]; then
+    echo -e "${RED}✗ setup:upgrade failed${NC}"
+    exit 1
+fi
+
+echo -e "${GREEN}✓ setup:upgrade completed${NC}"
 
 # Run DI compile
 echo ""
