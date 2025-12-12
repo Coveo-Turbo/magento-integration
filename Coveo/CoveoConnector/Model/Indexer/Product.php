@@ -270,23 +270,30 @@ class Product implements ActionInterface, MviewActionInterface
                 $productCollection = $this->dataHelper->getProductsBySku($skuList, $storeCode);
                 
                 // Build JSON for all products at once
-                // getParentChildData returns a nested array: [parentId => [index => productData]]
+                // getParentChildData returns an array with keys: parentProductArray, childProductArray, etc.
                 $productCollectionArray = $this->productSync->getParentChildData($productCollection);
                 
-                // manageProductCollection needs to be called for each parent product grouping
+                // manageProductCollection needs to be called for each parent product
                 // The observer does this by passing a single product's data
-                if (!empty($productCollectionArray)) {
-                    // Flatten the nested structure and call manageProductCollection for each parent grouping
-                    foreach ($productCollectionArray as $parentId => $parentProducts) {
-                        // Get the main product (first in the group) to extract SKU and ID
-                        $firstProduct = reset($parentProducts);
-                        $productSku = $firstProduct['cat_']['sku'] ?? $firstProduct['ec_skus'] ?? null;
-                        $productId = $firstProduct['cat_']['entity_id'] ?? $firstProduct['permanentid'] ?? $parentId;
+                if (!empty($productCollectionArray['parentProductArray'])) {
+                    // Process each parent product individually
+                    foreach ($productCollectionArray['parentProductArray'] as $parentId => $productData) {
+                        // Extract SKU and ID from the product data
+                        $productSku = $productData['cat_']['sku'] ?? $productData['ec_skus'] ?? null;
+                        $productId = $productData['cat_']['entity_id'] ?? $productData['permanentid'] ?? $parentId;
                         
                         if ($productSku) {
-                            // Pass just this parent grouping to manageProductCollection
-                            $this->productSync->manageProductCollection([$parentId => $parentProducts], $productId, $productSku, $tableName);
-                            $count += count($parentProducts);
+                            // Build the structure expected by manageProductCollection:
+                            // ['parentProductArray' => [productId => productData], 'childProductArray' => [...], ...]
+                            $singleProductArray = [
+                                'parentProductArray' => [$parentId => $productData],
+                                'childProductArray' => [],
+                                'unsetChildArray' => []
+                            ];
+                            
+                            // Pass this single product to manageProductCollection
+                            $this->productSync->manageProductCollection($singleProductArray, $productId, $productSku, $tableName);
+                            $count++;
                         }
                     }
                 }

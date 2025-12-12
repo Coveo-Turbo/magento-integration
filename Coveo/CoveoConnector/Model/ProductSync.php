@@ -1187,10 +1187,9 @@ class ProductSync extends AbstractModel
                                 if ($debugMode == 1) {
                                     $this->coveoLogger->info("Delta sync successful - updating " . count($updateProducts) . " records in $tableName");
                                 }
-                                if ($tableName) {
-                                    foreach ($updateProducts as $recordId) {
-                                        $this->deleteSyncedRecords($tableName, $recordId);
-                                    }
+                                if ($tableName && !empty($updateProducts)) {
+                                    // Batch delete all synced records in one query
+                                    $this->deleteSyncedRecords($tableName, $updateProducts);
                                 }
                                 $this->coveoLogger->info("Delta sync completed: " . count($addOrUpdateProducts) . " products updated via File Container API");
                             } else {
@@ -1295,7 +1294,7 @@ class ProductSync extends AbstractModel
      * as "Completed" to keep the table clean and prevent unbounded growth.
      *
      * @param string $tableName
-     * @param int|null $recordId Single record ID to delete, or null to delete all pending (now synced)
+     * @param int|array|null $recordId Single record ID, array of record IDs, or null to delete all pending
      * @return bool
      */
     public function deleteSyncedRecords($tableName, $recordId = null)
@@ -1305,10 +1304,18 @@ class ProductSync extends AbstractModel
             $table = $connection->getTableName($tableName);
             
             if ($recordId) {
-                // Delete specific record after successful sync
-                $deletedCount = $connection->delete($table, [Data::RECORD_ID . ' = ?' => $recordId]);
-                if ($this->dataHelper->getDebugMode() == 1) {
-                    $this->coveoLogger->info("Deleted {$deletedCount} record(s) with record_id {$recordId} from sync table after successful sync");
+                if (is_array($recordId)) {
+                    // Batch delete multiple records
+                    $deletedCount = $connection->delete($table, [Data::RECORD_ID . ' IN (?)' => $recordId]);
+                    if ($this->dataHelper->getDebugMode() == 1) {
+                        $this->coveoLogger->info("Deleted {$deletedCount} record(s) from sync table after successful sync");
+                    }
+                } else {
+                    // Delete specific record after successful sync
+                    $deletedCount = $connection->delete($table, [Data::RECORD_ID . ' = ?' => $recordId]);
+                    if ($this->dataHelper->getDebugMode() == 1) {
+                        $this->coveoLogger->info("Deleted {$deletedCount} record(s) with record_id {$recordId} from sync table after successful sync");
+                    }
                 }
             } else {
                 // Delete all pending records (they were just synced)
@@ -1744,10 +1751,9 @@ class ProductSync extends AbstractModel
                             if ($debugMode == 1) {
                                 $this->coveoLogger->info("Delete operation successful - updating " . count($updateProducts) . " records in $tableName");
                             }
-                            if ($tableName) {
-                                foreach ($updateProducts as $recordId) {
-                                    $this->deleteSyncedRecords($tableName, $recordId);
-                                }
+                            if ($tableName && !empty($updateProducts)) {
+                                // Batch delete all synced records in one query
+                                $this->deleteSyncedRecords($tableName, $updateProducts);
                             }
                             $this->coveoLogger->info("Delete operation completed: " . count($getProductDataArray) . " products deleted via File Container API");
                         } else {
@@ -2121,8 +2127,9 @@ class ProductSync extends AbstractModel
                                         }
                                     }
                                     $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
-                                    foreach ($updateRecordIds as $recordId) {
-                                        $this->deleteSyncedRecords($tableName, $recordId);
+                                    // Batch delete all synced records in one query
+                                    if (!empty($updateRecordIds)) {
+                                        $this->deleteSyncedRecords($tableName, $updateRecordIds);
                                     }
                                 }
                             }
@@ -2269,8 +2276,9 @@ class ProductSync extends AbstractModel
                                                         }
                                                     }
                                                     $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
-                                                    foreach ($updateRecordIds as $recordId) {
-                                                        $this->deleteSyncedRecords($tableName, $recordId);
+                                                    // Batch delete all synced records in one query
+                                                    if (!empty($updateRecordIds)) {
+                                                        $this->deleteSyncedRecords($tableName, $updateRecordIds);
                                                     }
                                                 }
                                             }
