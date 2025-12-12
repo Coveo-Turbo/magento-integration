@@ -1982,6 +1982,7 @@ class ProductSync extends AbstractModel
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            throw $e;
         }
     }
 
