@@ -66,13 +66,15 @@
             <table name="catalog_product_index_price" entity_column="entity_id" />
             <table name="catalogrule_product_price" entity_column="product_id" />
             
-            <!-- Media gallery 
-                 catalog_product_entity_media_gallery_value already tracks product media changes via entity_id.
-                 catalog_product_entity_media_gallery_value_to_entity provides additional tracking for
-                 product-media associations (supports multiple products sharing same media).
+            <!-- Media gallery
+                 - catalog_product_entity_media_gallery: base gallery table, uses value_id
+                 - catalog_product_entity_media_gallery_value: gallery values with entity_id
+                 
+                 NOTE: We do NOT subscribe to catalog_product_entity_media_gallery_value_to_entity
+                 because in Magento Commerce (EE) it only has (value_id, row_id) - no entity_id column
             -->
+            <table name="catalog_product_entity_media_gallery" entity_column="value_id" />
             <table name="catalog_product_entity_media_gallery_value" entity_column="entity_id" />
-            <table name="catalog_product_entity_media_gallery_value_to_entity" entity_column="entity_id" />
         </subscriptions>
     </view>
 </config>
