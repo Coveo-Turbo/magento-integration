@@ -159,7 +159,7 @@ class ProcessChangelogCommand extends Command
             $latestVersion = $changelog->getVersion();
             
             $output->writeln("<comment>Indexer ID:</comment> coveo_products");
-            $output->writeln("<comment>Indexer Mode:</comment> " . $indexer->isScheduled() ? 'Update by Schedule' : 'Update on Save');
+            $output->writeln("<comment>Indexer Mode:</comment> " . ($indexer->isScheduled() ? 'Update by Schedule' : 'Update on Save'));
             $output->writeln("<comment>State Version:</comment> {$currentVersion}");
             $output->writeln("<comment>Changelog Version:</comment> {$latestVersion}");
             $output->writeln('');

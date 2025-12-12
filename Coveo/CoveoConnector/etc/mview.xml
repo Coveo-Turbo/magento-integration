@@ -48,6 +48,21 @@
             <table name="cataloginventory_stock_item" entity_column="product_id" />
             
             <!-- Pricing -->
+            <!--
+                We intentionally subscribe to the computed price tables:
+                - catalog_product_index_price
+                - catalogrule_product_price
+
+                Reason: product prices used by the connector (e.g., final price) can change due to
+                catalog price rules / price reindexing without any change to the base EAV price
+                (catalog_product_entity_decimal). The <dependencies> on catalog_product_price only
+                affects indexer execution order; it does not cause Coveo's MView to record changes
+                unless the relevant tables are subscribed.
+
+                Race concern: these subscriptions only write product IDs to coveo_products_cl.
+                Processing happens later (cron / explicit command), so in practice it captures the
+                post-indexed price state.
+            -->
             <table name="catalog_product_index_price" entity_column="entity_id" />
             <table name="catalogrule_product_price" entity_column="product_id" />
             

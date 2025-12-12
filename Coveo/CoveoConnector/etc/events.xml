@@ -24,11 +24,16 @@
                   instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductSaveBeforeObserver"/>
     </event>
     -->
+    <!-- Keep delete observer enabled: MView changelog processing cannot reliably queue deletions because SKU
+             is typically removed from catalog_product_entity by the time the changelog is processed. -->
     <event name="catalog_product_delete_after">
         <observer name="product_delete_after" instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductDeleteAfterObserver" />
     </event>
+    <!-- Mass attribute update observer disabled - using MView triggers for change detection -->
+    <!--
     <event name="catalog_product_attribute_update_before">
         <observer name="product_attribute_mass_update"
                   instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductAttributeUpdateObserver"/>
     </event>
+    -->
 </config>

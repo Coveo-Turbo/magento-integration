@@ -23,6 +23,7 @@ use Magento\Framework\Indexer\IndexerRegistry;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Stdlib\DateTime\DateTime;
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -67,6 +68,11 @@ class Product implements ActionInterface, MviewActionInterface
      * @var CoveoLogger
      */
     private $coveoLogger;
+    
+    /**
+     * @var DateTime
+     */
+    private $dateTime;
 
     /**
      * @param IndexerRegistry $indexerRegistry
@@ -75,6 +81,7 @@ class Product implements ActionInterface, MviewActionInterface
      * @param ResourceConnection $resourceConnection
      * @param Data $dataHelper
      * @param CoveoLogger $coveoLogger
+     * @param DateTime $dateTime
      */
     public function __construct(
         IndexerRegistry $indexerRegistry,
@@ -82,12 +89,14 @@ class Product implements ActionInterface, MviewActionInterface
         StoreManagerInterface $storeManager,
         ResourceConnection $resourceConnection,
         Data $dataHelper,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        DateTime $dateTime
     ) {
         $this->indexerRegistry = $indexerRegistry;
         $this->productRepository = $productRepository;
         $this->storeManager = $storeManager;
         $this->resourceConnection = $resourceConnection;
+        $this->dateTime = $dateTime;
         $this->dataHelper = $dataHelper;
         $this->coveoLogger = $coveoLogger;
     }
@@ -121,13 +130,15 @@ class Product implements ActionInterface, MviewActionInterface
         // Process in batches to avoid memory issues
         $batchSize = 100;
         $chunks = array_chunk($ids, $batchSize);
+
+        $totalQueued = 0;
         
         foreach ($chunks as $chunk) {
-            $this->queueProductsForSync($chunk);
+            $totalQueued += $this->queueProductsForSync($chunk);
         }
         
         $this->coveoLogger->info(
-            "Coveo MView Indexer: Queued " . count($ids) . " products for delta sync"
+            "Coveo MView Indexer: Queued " . $totalQueued . " products for delta sync"
         );
     }
     
@@ -175,7 +186,7 @@ class Product implements ActionInterface, MviewActionInterface
      * with 'Pending' status for the delta sync cron to process.
      *
      * @param int[] $productIds
-     * @return int Number of products queued
+    * @return int Number of products queued
      */
     protected function queueProductsForSync(array $productIds): int
     {
@@ -200,9 +211,15 @@ class Product implements ActionInterface, MviewActionInterface
                 try {
                     $product = $this->productRepository->getById($productId, false, $primaryStoreId);
                 } catch (\Magento\Framework\Exception\NoSuchEntityException $e) {
-                    // Product was deleted - queue for deletion
-                    $this->queueProductDeletion($productId, $connection, $tableName);
-                    $count++;
+                    // Product was deleted.
+                    // We cannot reliably queue a Coveo deletion from MView here because the SKU is typically
+                    // removed from catalog_product_entity by the time the changelog is processed.
+                    // Deletions initiated through Magento are handled by the delete observer.
+                    if ($debugMode == 1) {
+                        $this->coveoLogger->info(
+                            "Coveo MView Indexer: Product ID {$productId} no longer exists; skipping deletion queue in indexer"
+                        );
+                    }
                     continue;
                 }
                 
@@ -212,8 +229,7 @@ class Product implements ActionInterface, MviewActionInterface
                 
                 if ($status != \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED) {
                     // Product is disabled - queue for deletion from Coveo
-                    $this->queueProductDeletion($productId, $connection, $tableName);
-                    $count++;
+                    $count += $this->queueProductDeletion($productId, $connection, $tableName, (string)$product->getSku());
                     continue;
                 }
                 
@@ -232,14 +248,23 @@ class Product implements ActionInterface, MviewActionInterface
                 if (!$existingRecord) {
                     // Insert new pending record
                     // Note: json_string will be populated by the delta sync command
-                    $connection->insert($tableName, [
+                    $rowsInserted = (int)$connection->insert($tableName, [
                         'product_sku' => $sku,
                         'parent_id' => null,
                         'sync_status' => Data::PENDING,
                         'json_string' => null, // Will be built by delta sync
                         'action' => 'U',
-                        'timestamp' => date('Y-m-d H:i:s')
+                        'timestamp' => $this->dateTime->gmtDate(),
+                        'new_record' => 1
                     ]);
+
+                    if ($rowsInserted > 0) {
+                        $count += $rowsInserted;
+                    } else {
+                        $this->coveoLogger->warning(
+                            "Coveo MView Indexer: Insert returned 0 rows for SKU {$sku} (ID: {$productId})"
+                        );
+                    }
                     
                     if ($debugMode == 1) {
                         $this->coveoLogger->info(
@@ -253,9 +278,6 @@ class Product implements ActionInterface, MviewActionInterface
                         );
                     }
                 }
-                
-                $count++;
-                
             } catch (\Exception $e) {
                 $this->coveoLogger->error(
                     "Coveo MView Indexer: Error queuing product ID {$productId}: " . $e->getMessage()
@@ -272,19 +294,21 @@ class Product implements ActionInterface, MviewActionInterface
      * @param int $productId
      * @param \Magento\Framework\DB\Adapter\AdapterInterface $connection
      * @param string $tableName
-     * @return void
+     * @return int Number of records queued (0 or 1)
      */
-    protected function queueProductDeletion($productId, $connection, $tableName): void
+    protected function queueProductDeletion($productId, $connection, $tableName, ?string $sku = null): int
     {
         $debugMode = $this->dataHelper->getDebugMode();
-        
-        // Try to get SKU from the product entity table directly
-        $productTable = $this->resourceConnection->getTableName('catalog_product_entity');
-        $sku = $connection->fetchOne(
-            $connection->select()
-                ->from($productTable, ['sku'])
-                ->where('entity_id = ?', $productId)
-        );
+
+        if ($sku === null || $sku === '') {
+            // Try to get SKU from the product entity table directly
+            $productTable = $this->resourceConnection->getTableName('catalog_product_entity');
+            $sku = $connection->fetchOne(
+                $connection->select()
+                    ->from($productTable, ['sku'])
+                    ->where('entity_id = ?', $productId)
+            );
+        }
         
         if ($sku) {
             // Check if already queued for deletion
@@ -297,26 +321,45 @@ class Product implements ActionInterface, MviewActionInterface
             );
             
             if (!$existingRecord) {
-                $connection->insert($tableName, [
-                    'product_sku' => $sku,
-                    'parent_id' => null,
-                    'sync_status' => Data::PENDING,
-                    'json_string' => null,
-                    'action' => 'D',
-                    'timestamp' => date('Y-m-d H:i:s'),
-                    'new_record' => 1
-                ]);
+                try {
+                    $rowsInserted = (int)$connection->insert($tableName, [
+                        'product_sku' => $sku,
+                        'parent_id' => null,
+                        'sync_status' => Data::PENDING,
+                        'json_string' => null,
+                        'action' => 'D',
+                        'timestamp' => $this->dateTime->gmtDate(),
+                        'new_record' => 1
+                    ]);
+
+                    if ($rowsInserted <= 0) {
+                        $this->coveoLogger->warning(
+                            "Coveo MView Indexer: Insert returned 0 rows for deletion SKU {$sku} (ID: {$productId})"
+                        );
+                    }
+                } catch (\Exception $e) {
+                    $this->coveoLogger->error(
+                        "Coveo MView Indexer: Failed to queue product SKU {$sku} (ID: {$productId}) for deletion. Error: " . $e->getMessage()
+                    );
+                    return 0;
+                }
                 
                 if ($debugMode == 1) {
                     $this->coveoLogger->info(
                         "Coveo MView Indexer: Queued product SKU {$sku} (ID: {$productId}) for deletion"
                     );
                 }
+
+                return $rowsInserted;
             }
+
+            return 0;
         } else {
             $this->coveoLogger->warning(
                 "Coveo MView Indexer: Could not find SKU for deleted product ID {$productId}"
             );
         }
+
+        return 0;
     }
 }
