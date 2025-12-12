@@ -26,6 +26,7 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
+use Coveo\CoveoConnector\Model\ProductSync;
 
 /**
  * Class Product
@@ -75,6 +76,11 @@ class Product implements ActionInterface, MviewActionInterface
     private $dateTime;
 
     /**
+     * @var ProductSync
+     */
+    private $productSync;
+
+    /**
      * @param IndexerRegistry $indexerRegistry
      * @param ProductRepositoryInterface $productRepository
      * @param StoreManagerInterface $storeManager
@@ -82,6 +88,7 @@ class Product implements ActionInterface, MviewActionInterface
      * @param Data $dataHelper
      * @param CoveoLogger $coveoLogger
      * @param DateTime $dateTime
+     * @param ProductSync $productSync
      */
     public function __construct(
         IndexerRegistry $indexerRegistry,
@@ -90,7 +97,8 @@ class Product implements ActionInterface, MviewActionInterface
         ResourceConnection $resourceConnection,
         Data $dataHelper,
         CoveoLogger $coveoLogger,
-        DateTime $dateTime
+        DateTime $dateTime,
+        ProductSync $productSync
     ) {
         $this->indexerRegistry = $indexerRegistry;
         $this->productRepository = $productRepository;
@@ -99,6 +107,7 @@ class Product implements ActionInterface, MviewActionInterface
         $this->dateTime = $dateTime;
         $this->dataHelper = $dataHelper;
         $this->coveoLogger = $coveoLogger;
+        $this->productSync = $productSync;
     }
     
     /**
@@ -180,22 +189,22 @@ class Product implements ActionInterface, MviewActionInterface
     }
     
     /**
-     * Queue products for Coveo sync by inserting them into the sync table
+     * Queue products for Coveo sync by building JSON and inserting into the sync table
      * 
-     * This method loads product data and inserts records into coveo_record_sync
-     * with 'Pending' status for the delta sync cron to process.
+     * This method uses the same ProductSync methods as the observer to build
+     * the full product JSON and insert records into coveo_record_sync.
      *
      * @param int[] $productIds
-    * @return int Number of products queued
+     * @return int Number of products queued
      */
     protected function queueProductsForSync(array $productIds): int
     {
         $connection = $this->resourceConnection->getConnection();
-        $tableName = $this->resourceConnection->getTableName(Data::COVEO_RECORD_TABLE);
+        $tableName = Data::COVEO_RECORD_TABLE;
         $count = 0;
         $debugMode = $this->dataHelper->getDebugMode();
         
-        // Get the primary store ID from configuration
+        // Get the primary store from configuration
         $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
         
         if (empty($primaryStoreId)) {
@@ -205,82 +214,77 @@ class Product implements ActionInterface, MviewActionInterface
             return 0;
         }
         
+        try {
+            $primaryStore = $this->storeManager->getStore($primaryStoreId);
+            $storeCode = $primaryStore->getCode();
+        } catch (\Exception $e) {
+            $this->coveoLogger->error(
+                "Coveo MView Indexer: Could not get primary store: " . $e->getMessage()
+            );
+            return 0;
+        }
+        
+        // Build SKU list for valid, enabled products
+        $validSkus = [];
         foreach ($productIds as $productId) {
             try {
-                // Check if product exists and is valid
                 try {
                     $product = $this->productRepository->getById($productId, false, $primaryStoreId);
                 } catch (\Magento\Framework\Exception\NoSuchEntityException $e) {
-                    // Product was deleted.
-                    // We cannot reliably queue a Coveo deletion from MView here because the SKU is typically
-                    // removed from catalog_product_entity by the time the changelog is processed.
-                    // Deletions initiated through Magento are handled by the delete observer.
+                    // Product was deleted - skip (deletions handled by observer)
                     if ($debugMode == 1) {
                         $this->coveoLogger->info(
-                            "Coveo MView Indexer: Product ID {$productId} no longer exists; skipping deletion queue in indexer"
+                            "Coveo MView Indexer: Product ID {$productId} no longer exists; skipping"
                         );
                     }
                     continue;
                 }
                 
-                // Skip if product is not visible or not enabled
+                $sku = $product->getSku();
                 $status = $product->getStatus();
-                $visibility = $product->getVisibility();
                 
                 if ($status != \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED) {
                     // Product is disabled - queue for deletion from Coveo
-                    $count += $this->queueProductDeletion($productId, $connection, $tableName, (string)$product->getSku());
+                    $count += $this->queueProductDeletion($productId, $connection, $this->resourceConnection->getTableName($tableName), $sku);
                     continue;
                 }
                 
-                // Queue for update - insert a minimal record
-                // The actual JSON will be built by the delta sync process
-                $sku = $product->getSku();
-                
-                // Check if record already exists with Pending status
-                $existingRecord = $connection->fetchOne(
-                    $connection->select()
-                        ->from($tableName, ['record_id'])
-                        ->where('product_sku = ?', $sku)
-                        ->where('sync_status = ?', Data::PENDING)
-                );
-                
-                if (!$existingRecord) {
-                    // Insert new pending record
-                    // Note: json_string will be populated by the delta sync command
-                    $rowsInserted = (int)$connection->insert($tableName, [
-                        'product_sku' => $sku,
-                        'parent_id' => null,
-                        'sync_status' => Data::PENDING,
-                        'json_string' => null, // Will be built by delta sync
-                        'action' => 'U',
-                        'timestamp' => $this->dateTime->gmtDate(),
-                        'new_record' => 1
-                    ]);
-
-                    if ($rowsInserted > 0) {
-                        $count += $rowsInserted;
-                    } else {
-                        $this->coveoLogger->warning(
-                            "Coveo MView Indexer: Insert returned 0 rows for SKU {$sku} (ID: {$productId})"
-                        );
-                    }
-                    
-                    if ($debugMode == 1) {
-                        $this->coveoLogger->info(
-                            "Coveo MView Indexer: Queued product SKU {$sku} (ID: {$productId}) for sync"
-                        );
-                    }
-                } else {
-                    if ($debugMode == 1) {
-                        $this->coveoLogger->info(
-                            "Coveo MView Indexer: Product SKU {$sku} already pending, skipping"
-                        );
-                    }
-                }
+                // Add to batch for processing
+                $validSkus[$sku] = $productId;
             } catch (\Exception $e) {
                 $this->coveoLogger->error(
-                    "Coveo MView Indexer: Error queuing product ID {$productId}: " . $e->getMessage()
+                    "Coveo MView Indexer: Error checking product ID {$productId}: " . $e->getMessage()
+                );
+            }
+        }
+        
+        // Process all valid products in one batch
+        if (!empty($validSkus)) {
+            try {
+                // Get all products at once by their SKUs
+                $skuList = array_keys($validSkus);
+                $productCollection = $this->dataHelper->getProductsBySku($skuList, $storeCode);
+                
+                // Build JSON for all products at once
+                $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                
+                // Queue each product to sync table
+                foreach ($productCollectionArray as $productData) {
+                    $sku = $productData['sku'] ?? null;
+                    if ($sku && isset($validSkus[$sku])) {
+                        $productId = $validSkus[$sku];
+                        // manageProductCollection expects an array with one product
+                        $this->productSync->manageProductCollection([$productData], $productId, $sku, $tableName);
+                        $count++;
+                    }
+                }
+                
+                $this->coveoLogger->info(
+                    "Coveo MView Indexer: Queued {$count} products for sync"
+                );
+            } catch (\Exception $e) {
+                $this->coveoLogger->error(
+                    "Coveo MView Indexer: Error batch processing products: " . $e->getMessage()
                 );
             }
         }

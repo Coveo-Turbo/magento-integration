@@ -1115,8 +1115,18 @@ class ProductSync extends AbstractModel
                 // Collect all products to update in a single file container operation
                 $addOrUpdateProducts = array();
                 $updateProducts = array();
+                $productsToRebuildJson = array(); // Track products that need JSON built
                 
                 foreach ($allProductDataArray as $productData) {
+                    // Check if json_string is null (happens when indexer queues products without building JSON)
+                    if ($productData[Data::JSON_STRING] === null || $productData[Data::JSON_STRING] === '') {
+                        if ($debugMode == 1) {
+                            $this->coveoLogger->info("Product SKU {$productData[Data::PRODUCT_SKU]} has null json_string - will skip for now (needs separate JSON building step)");
+                        }
+                        $productsToRebuildJson[] = $productData[Data::PRODUCT_SKU];
+                        continue;
+                    }
+                    
                     $productDataDecodeArray = (array)json_decode($productData[Data::JSON_STRING]);
                     $updateProducts[] = $productData[Data::RECORD_ID];
                     // Remove internal flags but keep documentId and all other fields
@@ -1124,6 +1134,10 @@ class ProductSync extends AbstractModel
                         unset($productDataDecodeArray[Data::NEW_RECORD]);
                     }
                     $addOrUpdateProducts[] = $productDataDecodeArray;
+                }
+                
+                if (!empty($productsToRebuildJson)) {
+                    $this->coveoLogger->warning("Delta sync: " . count($productsToRebuildJson) . " products have null json_string and were skipped. These products need their JSON built first. SKUs: " . implode(', ', array_slice($productsToRebuildJson, 0, 10)) . (count($productsToRebuildJson) > 10 ? '...' : ''));
                 }
                 
                 // Build the payload with addOrUpdate format for File Container API
@@ -1285,27 +1299,31 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Update custom coveo sync table record
+     * Delete synced records from the sync table
      *
-     * @param int $tableName
-     * @param int|null $recordId
+     * After successful sync to Coveo, records are deleted rather than marked
+     * as "Completed" to keep the table clean and prevent unbounded growth.
+     *
+     * @param string $tableName
+     * @param int|null $recordId Single record ID to delete, or null to delete all pending (now synced)
      * @return bool
      */
     public function updateSyncTableData($tableName, $recordId = null)
     {
         try {
             $connection = $this->resourceConnection->getConnection();
+            $table = $connection->getTableName($tableName);
+            
             if ($recordId) {
-                $tableData = $this->checkDataExist($tableName, null, null, null, $recordId);
-                if (!empty($tableData)) {
-                    $jsonArray = (array)json_decode($tableData[Data::JSON_STRING]);
-                    if (array_key_exists(Data::NEW_RECORD, $jsonArray)) {
-                        unset($jsonArray[Data::NEW_RECORD]);
-                    }
-                    $connection->update($connection->getTableName($tableName), [Data::SYNC_STATUS => Data::COMPLETED, Data::JSON_STRING => json_encode($jsonArray), Data::TIMESTAMP => $this->dateTime->gmtDate()], [Data::RECORD_ID . ' = ?' => $recordId]);
+                // Delete specific record after successful sync
+                $deletedCount = $connection->delete($table, [Data::RECORD_ID . ' = ?' => $recordId]);
+                if ($this->dataHelper->getDebugMode() == 1) {
+                    $this->coveoLogger->info("Deleted record_id {$recordId} from sync table after successful sync");
                 }
             } else {
-                $connection->update($connection->getTableName($tableName), [Data::SYNC_STATUS => Data::COMPLETED, Data::TIMESTAMP => $this->dateTime->gmtDate()], [Data::SYNC_STATUS . ' = ?' => Data::PENDING]);
+                // Delete all pending records (they were just synced)
+                $deletedCount = $connection->delete($table, [Data::SYNC_STATUS . ' = ?' => Data::PENDING]);
+                $this->coveoLogger->info("Deleted {$deletedCount} synced records from {$tableName}");
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

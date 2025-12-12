@@ -200,12 +200,19 @@ class ProcessChangelogCommand extends Command
             $output->writeln('<info>Processing changelog...</info>');
             $this->coveoLogger->info("CLI: Processing MView changelog with " . count($productIds) . " product IDs");
             
-            // Run the indexer's execute method to queue products
-            // For MView-based indexers, we need to get the view and execute it
-            $view = $this->viewCollectionFactory->create()->getItemById('coveo_products');
-            if ($view) {
-                $view->getActionInstance()->execute($productIds);
-            }
+            // Load the Product indexer action class directly via object manager
+            // The indexer/view mechanism doesn't properly instantiate our action class in this context
+            $objectManager = \Magento\Framework\App\ObjectManager::getInstance();
+            $actionInstance = $objectManager->get('Coveo\CoveoConnector\Model\Indexer\Product');
+            
+            $actionClassName = get_class($actionInstance);
+            $this->coveoLogger->info("CLI: Action instance class: {$actionClassName}");
+            $this->coveoLogger->info("CLI: Calling execute() with " . count($productIds) . " IDs: " . json_encode(array_slice($productIds, 0, 10)));
+            
+            // Execute the indexer to queue the products
+            $actionInstance->execute($productIds);
+            
+            $this->coveoLogger->info("CLI: execute() call completed");
             
             // Update the state version to mark these as processed
             $state->setVersionId($latestVersion);
