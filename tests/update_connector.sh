@@ -6,7 +6,8 @@
 set -e
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-CONNECTOR_SOURCE="${SCRIPT_DIR}/Coveo"
+PARENT_DIR="$( cd "${SCRIPT_DIR}/.." && pwd )"
+CONNECTOR_SOURCE="${PARENT_DIR}/Coveo"
 
 # Colors for output
 RED='\033[0;31m'
