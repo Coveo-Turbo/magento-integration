@@ -32,6 +32,8 @@ SYNC_MEDIA=false
 SKIP_PRODUCTS=false
 PRODUCTS_ONLY=false
 RUN_OSS_MIGRATION=true
+USE_LOCAL_DUMP=false
+LOCAL_DUMP_PATH=""
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -51,6 +53,14 @@ while [[ $# -gt 0 ]]; do
             PRODUCTS_ONLY=true
             shift
             ;;
+        --local-dump)
+            USE_LOCAL_DUMP=true
+            shift
+            if [[ $# -gt 0 ]]; then
+                LOCAL_DUMP_PATH="$1"
+                shift
+            fi
+            ;;
         --help)
             echo "Usage: $0 [OPTIONS]"
             echo ""
@@ -59,6 +69,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --skip-oss-migration  Skip post-import Commerce->OSS DB migration (entity_id backfills + DEFINER hygiene)"
             echo "  --skip-products   Skip product sync (only sync config/stores)"
             echo "  --products-only   Only sync products (skip config/stores)"
+            echo "  --local-dump [PATH]  Use local dump file instead of exporting from cloud (optionally provide path)"
             echo "  --help           Show this help message"
             echo ""
             exit 0
@@ -76,37 +87,70 @@ echo -e "${BLUE}Magento Cloud to Local Sync${NC}"
 echo -e "${BLUE}========================================${NC}"
 echo ""
 
-# Select SSH host
-if [ -f "${SSH_HOSTS_FILE}" ]; then
-    echo -e "${CYAN}Available SSH hosts:${NC}"
-    SSH_HOSTS=($(grep -v '^#' "${SSH_HOSTS_FILE}" | grep -v '^[[:space:]]*$'))
+# Handle local dump or SSH host selection
+if [ "$USE_LOCAL_DUMP" = true ]; then
+    # If local dump path not provided, ask user
+    if [ -z "$LOCAL_DUMP_PATH" ]; then
+        read -p "Enter path to local dump file [./remote_dump.sql.gz]: " LOCAL_DUMP_PATH
+        LOCAL_DUMP_PATH="${LOCAL_DUMP_PATH:=./remote_dump.sql.gz}"
+    fi
 
-    for i in "${!SSH_HOSTS[@]}"; do
-        echo "  $((i+1)). ${SSH_HOSTS[$i]}"
-    done
-
-    echo ""
-    read -p "Select host number (1-${#SSH_HOSTS[@]}): " host_num
-
-    if [ "$host_num" -ge 1 ] && [ "$host_num" -le "${#SSH_HOSTS[@]}" ]; then
-        REMOTE_SSH_HOST="${SSH_HOSTS[$((host_num-1))]}"
-    else
-        echo -e "${RED}Invalid selection${NC}"
+    if [ ! -f "$LOCAL_DUMP_PATH" ]; then
+        echo -e "${RED}Dump file not found: ${LOCAL_DUMP_PATH}${NC}"
         exit 1
     fi
-else
-    echo -e "${YELLOW}SSH hosts file not found at: ${SSH_HOSTS_FILE}${NC}"
-    echo ""
-    read -p "Enter SSH host (e.g., user@host.magento.cloud): " REMOTE_SSH_HOST
 
-    if [ -z "$REMOTE_SSH_HOST" ]; then
-        echo -e "${RED}SSH host cannot be empty${NC}"
-        exit 1
+    echo -e "${CYAN}Using local dump: ${LOCAL_DUMP_PATH}${NC}"
+    REMOTE_DUMP="${LOCAL_DUMP_PATH}"
+else
+    # Select SSH host or local dump
+    if [ -f "${SSH_HOSTS_FILE}" ]; then
+        echo -e "${CYAN}Available SSH hosts:${NC}"
+        SSH_HOSTS=($(grep -v '^#' "${SSH_HOSTS_FILE}" | grep -v '^[[:space:]]*$'))
+
+        for i in "${!SSH_HOSTS[@]}"; do
+            echo "  $((i+1)). ${SSH_HOSTS[$i]}"
+        done
+        echo "  $((${#SSH_HOSTS[@]}+1)). Use local dump file"
+
+        echo ""
+        read -p "Select host number (1-$((${#SSH_HOSTS[@]}+1))): " host_num
+
+        if [ "$host_num" -ge 1 ] && [ "$host_num" -le "${#SSH_HOSTS[@]}" ]; then
+            REMOTE_SSH_HOST="${SSH_HOSTS[$((host_num-1))]}"
+        elif [ "$host_num" -eq "$((${#SSH_HOSTS[@]}+1))" ]; then
+            USE_LOCAL_DUMP=true
+            read -p "Enter path to local dump file [./remote_dump.sql.gz]: " LOCAL_DUMP_PATH
+            LOCAL_DUMP_PATH="${LOCAL_DUMP_PATH:=./remote_dump.sql.gz}"
+            if [ ! -f "$LOCAL_DUMP_PATH" ]; then
+                echo -e "${RED}Dump file not found: ${LOCAL_DUMP_PATH}${NC}"
+                exit 1
+            fi
+            echo -e "${CYAN}Using local dump: ${LOCAL_DUMP_PATH}${NC}"
+            REMOTE_DUMP="${LOCAL_DUMP_PATH}"
+        else
+            echo -e "${RED}Invalid selection${NC}"
+            exit 1
+        fi
+    else
+        echo -e "${YELLOW}SSH hosts file not found at: ${SSH_HOSTS_FILE}${NC}"
+        echo ""
+        USE_LOCAL_DUMP=true
+        read -p "Enter path to local dump file [./remote_dump.sql.gz]: " LOCAL_DUMP_PATH
+        LOCAL_DUMP_PATH="${LOCAL_DUMP_PATH:=./remote_dump.sql.gz}"
+        if [ ! -f "$LOCAL_DUMP_PATH" ]; then
+            echo -e "${RED}Dump file not found: ${LOCAL_DUMP_PATH}${NC}"
+            exit 1
+        fi
+        echo -e "${CYAN}Using local dump: ${LOCAL_DUMP_PATH}${NC}"
+        REMOTE_DUMP="${LOCAL_DUMP_PATH}"
+    fi
+
+    if [ "$USE_LOCAL_DUMP" = false ]; then
+        echo ""
+        echo -e "${CYAN}Selected host: ${REMOTE_SSH_HOST}${NC}"
     fi
 fi
-
-echo ""
-echo -e "${CYAN}Selected host: ${REMOTE_SSH_HOST}${NC}"
 echo ""
 
 # Display what will be synced
@@ -136,22 +180,24 @@ fi
 # Create temp directory
 mkdir -p "${TEMP_DIR}"
 
-# Test SSH connection
-echo ""
-echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}Testing SSH Connection${NC}"
-echo -e "${BLUE}========================================${NC}"
+# Test SSH connection (only if not using local dump)
+if [ "$USE_LOCAL_DUMP" = false ]; then
+    echo ""
+    echo -e "${BLUE}========================================${NC}"
+    echo -e "${BLUE}Testing SSH Connection${NC}"
+    echo -e "${BLUE}========================================${NC}"
 
-echo -e "${YELLOW}Testing connection to ${REMOTE_SSH_HOST}...${NC}"
-if ssh -o ConnectTimeout=10 "${REMOTE_SSH_HOST}" "echo 'Connection successful'" > /dev/null 2>&1; then
-    echo -e "${GREEN}✓ SSH connection successful${NC}"
-else
-    echo -e "${RED}✗ Failed to connect to remote host${NC}"
-    echo "Please check:"
-    echo "  - SSH keys are set up correctly"
-    echo "  - Host is reachable"
-    echo "  - Host string is correct"
-    exit 1
+    echo -e "${YELLOW}Testing connection to ${REMOTE_SSH_HOST}...${NC}"
+    if ssh -o ConnectTimeout=10 "${REMOTE_SSH_HOST}" "echo 'Connection successful'" > /dev/null 2>&1; then
+        echo -e "${GREEN}✓ SSH connection successful${NC}"
+    else
+        echo -e "${RED}✗ Failed to connect to remote host${NC}"
+        echo "Please check:"
+        echo "  - SSH keys are set up correctly"
+        echo "  - Host is reachable"
+        echo "  - Host string is correct"
+        exit 1
+    fi
 fi
 
 echo ""
@@ -212,21 +258,23 @@ SET FOREIGN_KEY_CHECKS = 1;
     fi
 fi
 
-echo ""
-echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}Step 3: Export Data from Cloud${NC}"
-echo -e "${BLUE}========================================${NC}"
+# Export data from Cloud (skip if using local dump)
+if [ "$USE_LOCAL_DUMP" = false ]; then
+    echo ""
+    echo -e "${BLUE}========================================${NC}"
+    echo -e "${BLUE}Step 3: Export Data from Cloud${NC}"
+    echo -e "${BLUE}========================================${NC}"
 
-echo -e "${YELLOW}Exporting data from: ${REMOTE_SSH_HOST}${NC}"
-echo "This may take several minutes..."
+    echo -e "${YELLOW}Exporting data from: ${REMOTE_SSH_HOST}${NC}"
+    echo "This may take several minutes..."
 
-# Export full database using proper Magento Cloud connection
-REMOTE_DUMP="${TEMP_DIR}/remote_dump.sql.gz"
+    # Export full database using proper Magento Cloud connection
+    REMOTE_DUMP="${TEMP_DIR}/remote_dump.sql.gz"
 
-echo -e "${YELLOW}Exporting remote database...${NC}"
+    echo -e "${YELLOW}Exporting remote database...${NC}"
 
-# Get database credentials from Magento Cloud relationships
-ssh "${REMOTE_SSH_HOST}" '
+    # Get database credentials from Magento Cloud relationships
+    ssh "${REMOTE_SSH_HOST}" '
 DB_HOST=$(echo $MAGENTO_CLOUD_RELATIONSHIPS | base64 -d | jq -r ".database[0].host")
 DB_PORT=$(echo $MAGENTO_CLOUD_RELATIONSHIPS | base64 -d | jq -r ".database[0].port")
 DB_NAME=$(echo $MAGENTO_CLOUD_RELATIONSHIPS | base64 -d | jq -r ".database[0].path")
@@ -235,12 +283,21 @@ DB_PASS=$(echo $MAGENTO_CLOUD_RELATIONSHIPS | base64 -d | jq -r ".database[0].pa
 mysqldump -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" -p"$DB_PASS" --single-transaction --quick --no-tablespaces "$DB_NAME"
 ' | gzip > "${REMOTE_DUMP}"
 
-if [ $? -eq 0 ] && [ -f "${REMOTE_DUMP}" ]; then
-    DUMP_SIZE=$(du -h "${REMOTE_DUMP}" | cut -f1)
-    echo -e "${GREEN}✓ Remote database exported (Size: ${DUMP_SIZE})${NC}"
+    if [ $? -eq 0 ] && [ -f "${REMOTE_DUMP}" ]; then
+        DUMP_SIZE=$(du -h "${REMOTE_DUMP}" | cut -f1)
+        echo -e "${GREEN}✓ Remote database exported (Size: ${DUMP_SIZE})${NC}"
+    else
+        echo -e "${RED}✗ Failed to export remote database${NC}"
+        exit 1
+    fi
 else
-    echo -e "${RED}✗ Failed to export remote database${NC}"
-    exit 1
+    echo ""
+    echo -e "${BLUE}========================================${NC}"
+    echo -e "${BLUE}Step 3: Verify Local Dump${NC}"
+    echo -e "${BLUE}========================================${NC}"
+
+    DUMP_SIZE=$(du -h "${REMOTE_DUMP}" | cut -f1)
+    echo -e "${GREEN}✓ Using local dump file (Size: ${DUMP_SIZE})${NC}"
 fi
 
 echo ""
