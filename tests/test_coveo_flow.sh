@@ -46,6 +46,19 @@ mysql_query() {
     docker exec "${DB_CONTAINER}" mysql -h "${DB_HOST}" -u "${DB_USER}" -p"${DB_PASS}" "${DB_NAME}" -N -B -e "$1" 2>&1 | sed '/Warning/d'
 }
 
+# Detect link field (row_id for Commerce Cloud, entity_id for Open Source)
+detect_link_field() {
+    local columns_output=$(mysql_query "DESCRIBE catalog_product_entity;")
+    if echo "$columns_output" | grep -q "row_id"; then
+        echo "row_id"
+    else
+        echo "entity_id"
+    fi
+}
+
+LINK_FIELD=$(detect_link_field)
+echo "Detected link field: ${LINK_FIELD}"
+
 # Colors for output
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -155,11 +168,11 @@ case "$MODE" in
 UPDATE catalog_product_entity_decimal cped
 JOIN eav_attribute ea ON ea.attribute_id = cped.attribute_id
 JOIN (
-    SELECT entity_id
+    SELECT ${LINK_FIELD}
     FROM catalog_product_entity
     WHERE type_id = 'simple'
     LIMIT ${UPDATE_LIMIT}
-) picked ON picked.entity_id = cped.entity_id
+) picked ON picked.${LINK_FIELD} = cped.${LINK_FIELD}
 SET cped.value = cped.value + 5
 WHERE ea.attribute_code = '${PRICE_ATTRIBUTE_CODE}';
 SELECT ROW_COUNT() AS updated_rows;
@@ -171,11 +184,11 @@ EOSQL
 UPDATE catalog_product_entity_decimal cped
 JOIN eav_attribute ea ON ea.attribute_id = cped.attribute_id
 JOIN (
-    SELECT entity_id
+    SELECT ${LINK_FIELD}
     FROM catalog_product_entity
     WHERE type_id = 'configurable'
     LIMIT ${UPDATE_LIMIT}
-) picked ON picked.entity_id = cped.entity_id
+) picked ON picked.${LINK_FIELD} = cped.${LINK_FIELD}
 SET cped.value = cped.value + 5
 WHERE ea.attribute_code = '${PRICE_ATTRIBUTE_CODE}';
 SELECT ROW_COUNT() AS updated_rows;
@@ -185,11 +198,11 @@ EOSQL
         echo "   Updating ${UPDATE_LIMIT} enabled products..."
         # Get the IDs of products to update (enabled = status != 2)
         UPDATED_IDS=$(mysql_query "
-            SELECT GROUP_CONCAT(entity_id) FROM (
-                SELECT cpe.entity_id
+            SELECT GROUP_CONCAT(${LINK_FIELD}) FROM (
+                SELECT cpe.${LINK_FIELD}
                 FROM catalog_product_entity cpe
                 LEFT JOIN catalog_product_entity_int status_attr
-                    ON cpe.entity_id = status_attr.entity_id
+                    ON cpe.${LINK_FIELD} = status_attr.${LINK_FIELD}
                     AND status_attr.store_id = 0
                 LEFT JOIN eav_attribute ea ON ea.attribute_id = status_attr.attribute_id
                 WHERE cpe.type_id IN ('simple', 'configurable')
@@ -208,33 +221,33 @@ UPDATE catalog_product_entity_decimal cped
 JOIN eav_attribute ea ON ea.attribute_id = cped.attribute_id
 SET cped.value = cped.value + 5
 WHERE ea.attribute_code = '${PRICE_ATTRIBUTE_CODE}'
-AND cped.entity_id IN (${UPDATED_IDS});
+AND cped.${LINK_FIELD} IN (${UPDATED_IDS});
 SELECT ROW_COUNT() AS updated_rows;
 EOSQL
         
         echo "   Disabling ${DISABLE_LIMIT} different enabled products..."
         DISABLED_IDS=$(mysql_query "
-            SELECT GROUP_CONCAT(entity_id) FROM (
-                SELECT cpe.entity_id
+            SELECT GROUP_CONCAT(${LINK_FIELD}) FROM (
+                SELECT cpe.${LINK_FIELD}
                 FROM catalog_product_entity cpe
                 LEFT JOIN catalog_product_entity_int status_attr
-                    ON cpe.entity_id = status_attr.entity_id
+                    ON cpe.${LINK_FIELD} = status_attr.${LINK_FIELD}
                     AND status_attr.store_id = 0
                 LEFT JOIN eav_attribute status_ea ON status_ea.attribute_id = status_attr.attribute_id
                 WHERE cpe.type_id IN ('simple', 'configurable')
                 AND (status_ea.attribute_code != '${STATUS_ATTRIBUTE_CODE}' OR status_attr.value IS NULL OR status_attr.value != 2)
-                AND cpe.entity_id NOT IN (${UPDATED_IDS})
+                AND cpe.${LINK_FIELD} NOT IN (${UPDATED_IDS})
                 LIMIT ${DISABLE_LIMIT}
             ) AS picked;
         " | tail -1)
 
         if [ -n "${DISABLED_IDS}" ] && [ "${DISABLED_IDS}" != "NULL" ]; then
             mysql_exec <<EOSQL
-INSERT INTO catalog_product_entity_int (attribute_id, store_id, entity_id, value)
-SELECT ea.attribute_id, 0, picked.entity_id, 2
+INSERT INTO catalog_product_entity_int (attribute_id, store_id, ${LINK_FIELD}, value)
+SELECT ea.attribute_id, 0, picked.${LINK_FIELD}, 2
 FROM eav_attribute ea
 CROSS JOIN (
-    SELECT entity_id FROM (SELECT entity_id FROM (SELECT CAST(SUBSTRING_INDEX(SUBSTRING_INDEX('${DISABLED_IDS}', ',', numbers.n), ',', -1) AS UNSIGNED) AS entity_id FROM (SELECT 1 n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9 UNION SELECT 10) numbers) AS t) AS picked
+    SELECT ${LINK_FIELD} FROM (SELECT ${LINK_FIELD} FROM (SELECT CAST(SUBSTRING_INDEX(SUBSTRING_INDEX('${DISABLED_IDS}', ',', numbers.n), ',', -1) AS UNSIGNED) AS ${LINK_FIELD} FROM (SELECT 1 n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9 UNION SELECT 10) numbers) AS t) AS picked
 ) picked
 WHERE ea.attribute_code = '${STATUS_ATTRIBUTE_CODE}'
 ON DUPLICATE KEY UPDATE value = VALUES(value);
@@ -248,20 +261,20 @@ EOSQL
         if [ -n "${DISABLED_IDS}" ] && [ "${DISABLED_IDS}" != "NULL" ]; then
             echo "   Enabling ${ENABLE_LIMIT} different already-disabled products (setting status=1 where status=2)..."
             mysql_exec <<EOSQL
-INSERT INTO catalog_product_entity_int (attribute_id, store_id, entity_id, value)
-SELECT ea.attribute_id, 0, picked.entity_id, 1
+INSERT INTO catalog_product_entity_int (attribute_id, store_id, ${LINK_FIELD}, value)
+SELECT ea.attribute_id, 0, picked.${LINK_FIELD}, 1
 FROM eav_attribute ea
 CROSS JOIN (
-    SELECT cpe.entity_id
+    SELECT cpe.${LINK_FIELD}
     FROM catalog_product_entity cpe
     JOIN catalog_product_entity_int status_attr
-        ON cpe.entity_id = status_attr.entity_id
+        ON cpe.${LINK_FIELD} = status_attr.${LINK_FIELD}
         AND status_attr.store_id = 0
     JOIN eav_attribute status_ea ON status_ea.attribute_id = status_attr.attribute_id
     WHERE cpe.type_id IN ('simple', 'configurable')
     AND status_ea.attribute_code = '${STATUS_ATTRIBUTE_CODE}'
     AND status_attr.value = 2
-    AND cpe.entity_id NOT IN (${DISABLED_IDS})
+    AND cpe.${LINK_FIELD} NOT IN (${DISABLED_IDS})
     LIMIT ${ENABLE_LIMIT}
 ) picked
 WHERE ea.attribute_code = '${STATUS_ATTRIBUTE_CODE}'
@@ -279,16 +292,16 @@ EOSQL
 UPDATE catalog_product_entity_decimal cped
 JOIN eav_attribute ea ON ea.attribute_id = cped.attribute_id
 JOIN (
-    SELECT cpe.entity_id
+    SELECT cpe.${LINK_FIELD}
     FROM catalog_product_entity cpe
     LEFT JOIN catalog_product_entity_int status_attr
-        ON cpe.entity_id = status_attr.entity_id
+        ON cpe.${LINK_FIELD} = status_attr.${LINK_FIELD}
         AND status_attr.store_id = 0
     LEFT JOIN eav_attribute status_ea ON status_ea.attribute_id = status_attr.attribute_id
     WHERE cpe.type_id IN ('simple', 'configurable')
     AND (status_ea.attribute_code != '${STATUS_ATTRIBUTE_CODE}' OR status_attr.value IS NULL OR status_attr.value != 2)
     LIMIT ${UPDATE_LIMIT}
-) picked ON picked.entity_id = cped.entity_id
+) picked ON picked.${LINK_FIELD} = cped.${LINK_FIELD}
 SET cped.value = cped.value + 5
 WHERE ea.attribute_code = '${PRICE_ATTRIBUTE_CODE}';
 SELECT ROW_COUNT() AS updated_rows;
@@ -297,14 +310,14 @@ EOSQL
     disable)
         echo "   Disabling ${DISABLE_LIMIT} enabled products (setting status=2)..."
         mysql_exec <<EOSQL
-INSERT INTO catalog_product_entity_int (attribute_id, store_id, entity_id, value)
-SELECT ea.attribute_id, 0, picked.entity_id, 2
+INSERT INTO catalog_product_entity_int (attribute_id, store_id, ${LINK_FIELD}, value)
+SELECT ea.attribute_id, 0, picked.${LINK_FIELD}, 2
 FROM eav_attribute ea
 CROSS JOIN (
-    SELECT cpe.entity_id
+    SELECT cpe.${LINK_FIELD}
     FROM catalog_product_entity cpe
     LEFT JOIN catalog_product_entity_int status_attr
-        ON cpe.entity_id = status_attr.entity_id
+        ON cpe.${LINK_FIELD} = status_attr.${LINK_FIELD}
         AND status_attr.store_id = 0
     LEFT JOIN eav_attribute status_ea ON status_ea.attribute_id = status_attr.attribute_id
     WHERE cpe.type_id IN ('simple', 'configurable')
@@ -319,14 +332,14 @@ EOSQL
     enable)
         echo "   Enabling ${ENABLE_LIMIT} disabled products (setting status=1 where status=2)..."
         mysql_exec <<EOSQL
-INSERT INTO catalog_product_entity_int (attribute_id, store_id, entity_id, value)
-SELECT ea.attribute_id, 0, picked.entity_id, 1
+INSERT INTO catalog_product_entity_int (attribute_id, store_id, ${LINK_FIELD}, value)
+SELECT ea.attribute_id, 0, picked.${LINK_FIELD}, 1
 FROM eav_attribute ea
 CROSS JOIN (
-    SELECT cpe.entity_id
+    SELECT cpe.${LINK_FIELD}
     FROM catalog_product_entity cpe
     JOIN catalog_product_entity_int status_attr
-        ON cpe.entity_id = status_attr.entity_id
+        ON cpe.${LINK_FIELD} = status_attr.${LINK_FIELD}
         AND status_attr.store_id = 0
     JOIN eav_attribute status_ea ON status_ea.attribute_id = status_attr.attribute_id
     WHERE cpe.type_id IN ('simple', 'configurable')
@@ -360,7 +373,7 @@ else
     docker exec "${PHP_CONTAINER}" bin/magento coveo:sync:changelog
     
     ROWS_BEFORE_DELTA=$(mysql_query "SELECT COUNT(*) FROM coveo_record_sync;")
-    BREAKDOWN_BEFORE_DELTA=$(docker exec "${DB_CONTAINER}" mysql -h "${DB_HOST}" -u "${DB_USER}" -p"${DB_PASS}" "${DB_NAME}" -N -B -e "SELECT CONCAT(COALESCE(action, 'unknown'), '|', COUNT(*)) FROM coveo_record_sync GROUP BY action ORDER BY COUNT(*) DESC;" 2>&1 | grep -v Warning)
+    BREAKDOWN_BEFORE_DELTA=$(docker exec "${DB_CONTAINER}" mysql -h "${DB_HOST}" -u "${DB_USER}" -p"${DB_PASS}" "${DB_NAME}" -N -B -e "SELECT CONCAT(COALESCE(action, 'unknown'), '|', COUNT(*)) FROM coveo_record_sync GROUP BY action ORDER BY COUNT(*) DESC;" 2>&1 | sed '/Warning/d')
     
     echo ""
     echo -e "${YELLOW}4. Running delta sync...${NC}"

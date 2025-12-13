@@ -31,11 +31,16 @@ LOCAL_DB_PASS="magento"
 SYNC_MEDIA=false
 SKIP_PRODUCTS=false
 PRODUCTS_ONLY=false
+RUN_OSS_MIGRATION=true
 
 while [[ $# -gt 0 ]]; do
     case $1 in
         --with-media)
             SYNC_MEDIA=true
+            shift
+            ;;
+        --skip-oss-migration)
+            RUN_OSS_MIGRATION=false
             shift
             ;;
         --skip-products)
@@ -51,6 +56,7 @@ while [[ $# -gt 0 ]]; do
             echo ""
             echo "Options:"
             echo "  --with-media      Also sync media files (pub/media)"
+            echo "  --skip-oss-migration  Skip post-import Commerce->OSS DB migration (entity_id backfills + DEFINER hygiene)"
             echo "  --skip-products   Skip product sync (only sync config/stores)"
             echo "  --products-only   Only sync products (skip config/stores)"
             echo "  --help           Show this help message"
@@ -74,14 +80,14 @@ echo ""
 if [ -f "${SSH_HOSTS_FILE}" ]; then
     echo -e "${CYAN}Available SSH hosts:${NC}"
     SSH_HOSTS=($(grep -v '^#' "${SSH_HOSTS_FILE}" | grep -v '^[[:space:]]*$'))
-    
+
     for i in "${!SSH_HOSTS[@]}"; do
         echo "  $((i+1)). ${SSH_HOSTS[$i]}"
     done
-    
+
     echo ""
     read -p "Select host number (1-${#SSH_HOSTS[@]}): " host_num
-    
+
     if [ "$host_num" -ge 1 ] && [ "$host_num" -le "${#SSH_HOSTS[@]}" ]; then
         REMOTE_SSH_HOST="${SSH_HOSTS[$((host_num-1))]}"
     else
@@ -92,7 +98,7 @@ else
     echo -e "${YELLOW}SSH hosts file not found at: ${SSH_HOSTS_FILE}${NC}"
     echo ""
     read -p "Enter SSH host (e.g., user@host.magento.cloud): " REMOTE_SSH_HOST
-    
+
     if [ -z "$REMOTE_SSH_HOST" ]; then
         echo -e "${RED}SSH host cannot be empty${NC}"
         exit 1
@@ -260,6 +266,37 @@ else
     exit 1
 fi
 
+if [ "$RUN_OSS_MIGRATION" = true ]; then
+    echo ""
+    echo -e "${BLUE}========================================${NC}"
+    echo -e "${BLUE}Step 4b: Migrate Commerce DB to OSS Schema${NC}"
+    echo -e "${BLUE}========================================${NC}"
+    echo -e "${YELLOW}Running OSS migration (adds/backfills entity_id columns, fixes DEFINER users, ensures MView triggers can be created)...${NC}"
+
+    MIGRATION_SCRIPT="${SCRIPT_DIR}/migrate_commerce_to_oss_batch.sh"
+    if [ ! -f "${MIGRATION_SCRIPT}" ]; then
+        echo -e "${RED}✗ Migration script not found: ${MIGRATION_SCRIPT}${NC}"
+        exit 1
+    fi
+
+    bash "${MIGRATION_SCRIPT}"
+    echo -e "${GREEN}✓ OSS migration completed${NC}"
+else
+    echo ""
+    echo -e "${YELLOW}Skipping OSS migration (--skip-oss-migration)${NC}"
+fi
+
+echo ""
+echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}Step 4c: Ensure Coveo MView Triggers${NC}"
+echo -e "${BLUE}========================================${NC}"
+echo -e "${YELLOW}Recreating Coveo triggers by toggling indexer mode (schedule)...${NC}"
+# docker exec "${LOCAL_CONTAINER}" bin/magento indexer:set-mode realtime coveo_products 2>/dev/null || true
+docker exec "${LOCAL_CONTAINER}" bin/magento indexer:set-mode schedule coveo_products 2>/dev/null || true
+
+TRIGGER_COUNT=$(docker exec "${LOCAL_DB_CONTAINER}" mysql -h localhost -u"${LOCAL_DB_USER}" -p"${LOCAL_DB_PASS}" "${LOCAL_DB_NAME}" -N -B -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND ACTION_STATEMENT LIKE '%coveo_products_cl%';" 2>/dev/null | tail -n 1)
+echo -e "${GREEN}✓ Coveo triggers referencing coveo_products_cl: ${TRIGGER_COUNT:-unknown}${NC}"
+
 # Sync media files if requested
 if [ "$SYNC_MEDIA" = true ]; then
     echo ""
@@ -270,8 +307,8 @@ if [ "$SYNC_MEDIA" = true ]; then
     echo -e "${YELLOW}Syncing media files from remote...${NC}"
     echo "This may take a long time depending on media size..."
 
-    LOCAL_MEDIA_PATH="${SCRIPT_DIR}/../../../Sites/magento247/src/pub/media"
-    
+    LOCAL_MEDIA_PATH="${HOME}/Sites/magento247/src/pub/media"
+
     if [ ! -d "$LOCAL_MEDIA_PATH" ]; then
         echo -e "${YELLOW}Creating local media directory: ${LOCAL_MEDIA_PATH}${NC}"
         mkdir -p "$LOCAL_MEDIA_PATH"
@@ -356,7 +393,7 @@ WHERE frontend_model LIKE '%TargetRule%' OR frontend_model LIKE '%GiftCard%' OR 
 -- Remove Table source models without options (causes errors)
 UPDATE eav_attribute 
 SET source_model = NULL 
-WHERE source_model = 'Magento\\\\Eav\\\\Model\\\\Entity\\\\Attribute\\\\Source\\\\Table'
+WHERE source_model = 'Magento\\Eav\\Model\\Entity\\Attribute\\Source\\Table'
 AND attribute_id NOT IN (SELECT DISTINCT attribute_id FROM eav_attribute_option WHERE attribute_id IS NOT NULL);
 " 2>/dev/null
 
@@ -474,6 +511,5 @@ echo "  • Temp files: ${TEMP_DIR}"
 echo "  • To remove: rm -rf ${TEMP_DIR}"
 echo ""
 echo -e "${YELLOW}To restore backup if needed:${NC}"
-echo "  gunzip -c ${BACKUP_FILE} | docker exec -i ${LOCAL_DB_CONTAINER} \\"
-echo "    mysql -u${LOCAL_DB_USER} -p${LOCAL_DB_PASS} ${LOCAL_DB_NAME}"
+echo "  gunzip -c ${BACKUP_FILE} | docker exec -i ${LOCAL_DB_CONTAINER} mysql -u${LOCAL_DB_USER} -p${LOCAL_DB_PASS} ${LOCAL_DB_NAME}"
 echo ""
