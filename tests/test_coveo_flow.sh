@@ -5,7 +5,7 @@
 # Modes:
 #   simple     - Update simple products only
 #   configurable - Update configurable products only
-#   mixed      - Update and disable products [DEFAULT]
+#   mixed      - Update, disable, and enable products [DEFAULT]
 #   fullsync   - Use full sync instead of changelog/delta
 #   disable    - Disable products only and test deletion
 #   enable     - Enable disabled products only (set status=1 where status=2)
@@ -31,9 +31,9 @@ DB_USER="root"
 DB_PASS="magento"
 DB_NAME="magento"
 
-# Magento EAV attribute IDs (adjust if your schema differs)
-PRICE_ATTRIBUTE_ID=77
-STATUS_ATTRIBUTE_ID=97
+# Magento EAV attribute codes (resolved directly in SQL queries)
+PRICE_ATTRIBUTE_CODE="price"
+STATUS_ATTRIBUTE_CODE="status"
 
 mysql_exec() {
     # Reads SQL from stdin.
@@ -46,6 +46,13 @@ mysql_query() {
     docker exec "${DB_CONTAINER}" mysql -h "${DB_HOST}" -u "${DB_USER}" -p"${DB_PASS}" "${DB_NAME}" -N -B -e "$1" 2>&1 | sed '/Warning/d'
 }
 
+# Colors for output
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+RED='\033[0;31m'
+NC='\033[0m'
+
 require_number() {
     local flag_name="$1"
     local value="$2"
@@ -53,6 +60,32 @@ require_number() {
         echo "${flag_name} must be a non-negative integer (got: ${value})" >&2
         exit 1
     fi
+}
+
+show_usage() {
+    echo ""
+    echo -e "${YELLOW}Usage examples:${NC}"
+    echo "  ./test_coveo_flow.sh              - Test updates, disables, and enables (mixed mode, default, no deploy)"
+    echo "  ./test_coveo_flow.sh mixed        - Update, disable, and enable products"
+    echo "  ./test_coveo_flow.sh simple       - Update simple products only"
+    echo "  ./test_coveo_flow.sh configurable - Update configurable products only"
+    echo "  ./test_coveo_flow.sh disable      - Disable products only"
+    echo "  ./test_coveo_flow.sh enable       - Enable disabled products only"
+    echo "  ./test_coveo_flow.sh fullsync     - Use full sync instead of changelog/delta"
+    echo ""
+    echo -e "${YELLOW}Advanced options:${NC}"
+    echo "  --deploy           - Deploy connector before testing"
+    echo "  --limit N          - Set update limit for products (default: 50)"
+    echo "  --disable-limit N  - Set disable limit for products (default: 20)"
+    echo "  --enable-limit N   - Set enable limit for products (default: 20)"
+    echo ""
+    echo -e "${YELLOW}Examples with limits:${NC}"
+    echo "  ./test_coveo_flow.sh simple --limit 100                         - Update 100 simple products"
+    echo "  ./test_coveo_flow.sh mixed --limit 75 --disable-limit 15 --enable-limit 10 - Update 75, disable 15, enable 10"
+    echo "  ./test_coveo_flow.sh disable --disable-limit 50                 - Disable 50 products"
+    echo "  ./test_coveo_flow.sh enable --enable-limit 50                  - Enable 50 disabled products"
+    echo "  ./test_coveo_flow.sh simple --deploy                            - Deploy and update simple products"
+    echo ""
 }
 
 # Parse arguments
@@ -82,18 +115,12 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         *)
-            echo "Unknown argument: $1"
+            echo "Unknown argument: $1" >&2
+            show_usage
             exit 1
             ;;
     esac
 done 
-
-# Colors for output
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-RED='\033[0;31m'
-NC='\033[0m'
 
 echo -e "${BLUE}=========================================${NC}"
 echo -e "${BLUE}Coveo Connector Test Flow (Mode: ${MODE})${NC}"
@@ -112,13 +139,13 @@ fi
 
 echo ""
 if [ "$MODE" = "disable" ]; then
-    echo -e "${YELLOW}2. Disabling products (attribute_id=${STATUS_ATTRIBUTE_ID}, status=2)...${NC}"
+    echo -e "${YELLOW}2. Disabling products (attribute=${STATUS_ATTRIBUTE_CODE}, status=2)...${NC}"
 elif [ "$MODE" = "enable" ]; then
-    echo -e "${YELLOW}2. Enabling products (attribute_id=${STATUS_ATTRIBUTE_ID}, status=1 where status=2)...${NC}"
+    echo -e "${YELLOW}2. Enabling products (attribute=${STATUS_ATTRIBUTE_CODE}, status=1 where status=2)...${NC}"
 elif [ "$MODE" = "mixed" ]; then
     echo -e "${YELLOW}2. Updating and disabling products...${NC}"
 else
-    echo -e "${YELLOW}2. Updating products (attribute_id=${PRICE_ATTRIBUTE_ID}, value += 5)...${NC}"
+    echo -e "${YELLOW}2. Updating products (attribute=${PRICE_ATTRIBUTE_CODE}, value += 5)...${NC}"
 fi
 
 case "$MODE" in
@@ -126,6 +153,7 @@ case "$MODE" in
         echo "   Updating ${UPDATE_LIMIT} simple products..."
         mysql_exec <<EOSQL
 UPDATE catalog_product_entity_decimal cped
+JOIN eav_attribute ea ON ea.attribute_id = cped.attribute_id
 JOIN (
     SELECT entity_id
     FROM catalog_product_entity
@@ -133,7 +161,7 @@ JOIN (
     LIMIT ${UPDATE_LIMIT}
 ) picked ON picked.entity_id = cped.entity_id
 SET cped.value = cped.value + 5
-WHERE cped.attribute_id = ${PRICE_ATTRIBUTE_ID};
+WHERE ea.attribute_code = '${PRICE_ATTRIBUTE_CODE}';
 SELECT ROW_COUNT() AS updated_rows;
 EOSQL
         ;;
@@ -141,6 +169,7 @@ EOSQL
         echo "   Updating ${UPDATE_LIMIT} configurable products..."
         mysql_exec <<EOSQL
 UPDATE catalog_product_entity_decimal cped
+JOIN eav_attribute ea ON ea.attribute_id = cped.attribute_id
 JOIN (
     SELECT entity_id
     FROM catalog_product_entity
@@ -148,7 +177,7 @@ JOIN (
     LIMIT ${UPDATE_LIMIT}
 ) picked ON picked.entity_id = cped.entity_id
 SET cped.value = cped.value + 5
-WHERE cped.attribute_id = ${PRICE_ATTRIBUTE_ID};
+WHERE ea.attribute_code = '${PRICE_ATTRIBUTE_CODE}';
 SELECT ROW_COUNT() AS updated_rows;
 EOSQL
         ;;
@@ -161,10 +190,10 @@ EOSQL
                 FROM catalog_product_entity cpe
                 LEFT JOIN catalog_product_entity_int status_attr
                     ON cpe.entity_id = status_attr.entity_id
-                    AND status_attr.attribute_id = ${STATUS_ATTRIBUTE_ID}
                     AND status_attr.store_id = 0
+                LEFT JOIN eav_attribute ea ON ea.attribute_id = status_attr.attribute_id
                 WHERE cpe.type_id IN ('simple', 'configurable')
-                AND (status_attr.value IS NULL OR status_attr.value != 2)
+                AND (ea.attribute_code != '${STATUS_ATTRIBUTE_CODE}' OR status_attr.value IS NULL OR status_attr.value != 2)
                 LIMIT ${UPDATE_LIMIT}
             ) AS picked;
         " | tail -1)
@@ -175,51 +204,93 @@ EOSQL
         fi
         
         mysql_exec <<EOSQL
-UPDATE catalog_product_entity_decimal
-SET value = value + 5
-WHERE attribute_id = ${PRICE_ATTRIBUTE_ID}
-AND entity_id IN (${UPDATED_IDS});
+UPDATE catalog_product_entity_decimal cped
+JOIN eav_attribute ea ON ea.attribute_id = cped.attribute_id
+SET cped.value = cped.value + 5
+WHERE ea.attribute_code = '${PRICE_ATTRIBUTE_CODE}'
+AND cped.entity_id IN (${UPDATED_IDS});
 SELECT ROW_COUNT() AS updated_rows;
 EOSQL
         
         echo "   Disabling ${DISABLE_LIMIT} different enabled products..."
-        mysql_exec <<EOSQL
+        DISABLED_IDS=$(mysql_query "
+            SELECT GROUP_CONCAT(entity_id) FROM (
+                SELECT cpe.entity_id
+                FROM catalog_product_entity cpe
+                LEFT JOIN catalog_product_entity_int status_attr
+                    ON cpe.entity_id = status_attr.entity_id
+                    AND status_attr.store_id = 0
+                LEFT JOIN eav_attribute status_ea ON status_ea.attribute_id = status_attr.attribute_id
+                WHERE cpe.type_id IN ('simple', 'configurable')
+                AND (status_ea.attribute_code != '${STATUS_ATTRIBUTE_CODE}' OR status_attr.value IS NULL OR status_attr.value != 2)
+                AND cpe.entity_id NOT IN (${UPDATED_IDS})
+                LIMIT ${DISABLE_LIMIT}
+            ) AS picked;
+        " | tail -1)
+
+        if [ -n "${DISABLED_IDS}" ] && [ "${DISABLED_IDS}" != "NULL" ]; then
+            mysql_exec <<EOSQL
 INSERT INTO catalog_product_entity_int (attribute_id, store_id, entity_id, value)
-SELECT ${STATUS_ATTRIBUTE_ID}, 0, picked.entity_id, 2
-FROM (
-    SELECT cpe.entity_id
-    FROM catalog_product_entity cpe
-    LEFT JOIN catalog_product_entity_int status_attr
-        ON cpe.entity_id = status_attr.entity_id
-        AND status_attr.attribute_id = ${STATUS_ATTRIBUTE_ID}
-        AND status_attr.store_id = 0
-    WHERE cpe.type_id IN ('simple', 'configurable')
-    AND (status_attr.value IS NULL OR status_attr.value != 2)
-    AND cpe.entity_id NOT IN (${UPDATED_IDS})
-    LIMIT ${DISABLE_LIMIT}
+SELECT ea.attribute_id, 0, picked.entity_id, 2
+FROM eav_attribute ea
+CROSS JOIN (
+    SELECT entity_id FROM (SELECT entity_id FROM (SELECT CAST(SUBSTRING_INDEX(SUBSTRING_INDEX('${DISABLED_IDS}', ',', numbers.n), ',', -1) AS UNSIGNED) AS entity_id FROM (SELECT 1 n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9 UNION SELECT 10) numbers) AS t) AS picked
 ) picked
+WHERE ea.attribute_code = '${STATUS_ATTRIBUTE_CODE}'
 ON DUPLICATE KEY UPDATE value = VALUES(value);
 SELECT ROW_COUNT() AS disabled_rows;
 EOSQL
+        else
+            echo -e "${YELLOW}No products to disable${NC}"
+            DISABLED_IDS=""
+        fi
+
+        if [ -n "${DISABLED_IDS}" ] && [ "${DISABLED_IDS}" != "NULL" ]; then
+            echo "   Enabling ${ENABLE_LIMIT} different already-disabled products (setting status=1 where status=2)..."
+            mysql_exec <<EOSQL
+INSERT INTO catalog_product_entity_int (attribute_id, store_id, entity_id, value)
+SELECT ea.attribute_id, 0, picked.entity_id, 1
+FROM eav_attribute ea
+CROSS JOIN (
+    SELECT cpe.entity_id
+    FROM catalog_product_entity cpe
+    JOIN catalog_product_entity_int status_attr
+        ON cpe.entity_id = status_attr.entity_id
+        AND status_attr.store_id = 0
+    JOIN eav_attribute status_ea ON status_ea.attribute_id = status_attr.attribute_id
+    WHERE cpe.type_id IN ('simple', 'configurable')
+    AND status_ea.attribute_code = '${STATUS_ATTRIBUTE_CODE}'
+    AND status_attr.value = 2
+    AND cpe.entity_id NOT IN (${DISABLED_IDS})
+    LIMIT ${ENABLE_LIMIT}
+) picked
+WHERE ea.attribute_code = '${STATUS_ATTRIBUTE_CODE}'
+ON DUPLICATE KEY UPDATE value = VALUES(value);
+SELECT ROW_COUNT() AS enabled_rows;
+EOSQL
+        else
+            echo -e "${YELLOW}No disabled products available to enable (other than those we just disabled)${NC}"
+        fi
         ;;
     fullsync)
         # fullsync is just a flag, update mixed products
         echo "   Updating ${UPDATE_LIMIT} simple and configurable products..."
         mysql_exec <<EOSQL
 UPDATE catalog_product_entity_decimal cped
+JOIN eav_attribute ea ON ea.attribute_id = cped.attribute_id
 JOIN (
     SELECT cpe.entity_id
     FROM catalog_product_entity cpe
     LEFT JOIN catalog_product_entity_int status_attr
         ON cpe.entity_id = status_attr.entity_id
-        AND status_attr.attribute_id = ${STATUS_ATTRIBUTE_ID}
         AND status_attr.store_id = 0
+    LEFT JOIN eav_attribute status_ea ON status_ea.attribute_id = status_attr.attribute_id
     WHERE cpe.type_id IN ('simple', 'configurable')
-    AND (status_attr.value IS NULL OR status_attr.value != 2)
+    AND (status_ea.attribute_code != '${STATUS_ATTRIBUTE_CODE}' OR status_attr.value IS NULL OR status_attr.value != 2)
     LIMIT ${UPDATE_LIMIT}
 ) picked ON picked.entity_id = cped.entity_id
 SET cped.value = cped.value + 5
-WHERE cped.attribute_id = ${PRICE_ATTRIBUTE_ID};
+WHERE ea.attribute_code = '${PRICE_ATTRIBUTE_CODE}';
 SELECT ROW_COUNT() AS updated_rows;
 EOSQL
         ;;
@@ -227,18 +298,20 @@ EOSQL
         echo "   Disabling ${DISABLE_LIMIT} enabled products (setting status=2)..."
         mysql_exec <<EOSQL
 INSERT INTO catalog_product_entity_int (attribute_id, store_id, entity_id, value)
-SELECT ${STATUS_ATTRIBUTE_ID}, 0, picked.entity_id, 2
-FROM (
+SELECT ea.attribute_id, 0, picked.entity_id, 2
+FROM eav_attribute ea
+CROSS JOIN (
     SELECT cpe.entity_id
     FROM catalog_product_entity cpe
     LEFT JOIN catalog_product_entity_int status_attr
         ON cpe.entity_id = status_attr.entity_id
-        AND status_attr.attribute_id = ${STATUS_ATTRIBUTE_ID}
         AND status_attr.store_id = 0
+    LEFT JOIN eav_attribute status_ea ON status_ea.attribute_id = status_attr.attribute_id
     WHERE cpe.type_id IN ('simple', 'configurable')
-    AND (status_attr.value IS NULL OR status_attr.value != 2)
+    AND (status_ea.attribute_code != '${STATUS_ATTRIBUTE_CODE}' OR status_attr.value IS NULL OR status_attr.value != 2)
     LIMIT ${DISABLE_LIMIT}
 ) picked
+WHERE ea.attribute_code = '${STATUS_ATTRIBUTE_CODE}'
 ON DUPLICATE KEY UPDATE value = VALUES(value);
 SELECT ROW_COUNT() AS disabled_rows;
 EOSQL
@@ -247,18 +320,21 @@ EOSQL
         echo "   Enabling ${ENABLE_LIMIT} disabled products (setting status=1 where status=2)..."
         mysql_exec <<EOSQL
 INSERT INTO catalog_product_entity_int (attribute_id, store_id, entity_id, value)
-SELECT ${STATUS_ATTRIBUTE_ID}, 0, picked.entity_id, 1
-FROM (
+SELECT ea.attribute_id, 0, picked.entity_id, 1
+FROM eav_attribute ea
+CROSS JOIN (
     SELECT cpe.entity_id
     FROM catalog_product_entity cpe
     JOIN catalog_product_entity_int status_attr
         ON cpe.entity_id = status_attr.entity_id
-        AND status_attr.attribute_id = ${STATUS_ATTRIBUTE_ID}
         AND status_attr.store_id = 0
+    JOIN eav_attribute status_ea ON status_ea.attribute_id = status_attr.attribute_id
     WHERE cpe.type_id IN ('simple', 'configurable')
+    AND status_ea.attribute_code = '${STATUS_ATTRIBUTE_CODE}'
     AND status_attr.value = 2
     LIMIT ${ENABLE_LIMIT}
 ) picked
+WHERE ea.attribute_code = '${STATUS_ATTRIBUTE_CODE}'
 ON DUPLICATE KEY UPDATE value = VALUES(value);
 SELECT ROW_COUNT() AS enabled_rows;
 EOSQL
@@ -273,6 +349,7 @@ esac
 echo -e "${GREEN}✓ Products updated${NC}"
 
 # Check sync mode
+ROWS_BEFORE_DELTA=""
 if [ "$MODE" = "fullsync" ]; then
     echo ""
     echo -e "${YELLOW}3. Running full sync...${NC}"
@@ -282,42 +359,41 @@ else
     echo -e "${YELLOW}3. Processing changelog...${NC}"
     docker exec "${PHP_CONTAINER}" bin/magento coveo:sync:changelog
     
+    ROWS_BEFORE_DELTA=$(mysql_query "SELECT COUNT(*) FROM coveo_record_sync;")
+    BREAKDOWN_BEFORE_DELTA=$(docker exec "${DB_CONTAINER}" mysql -h "${DB_HOST}" -u "${DB_USER}" -p"${DB_PASS}" "${DB_NAME}" -N -B -e "SELECT CONCAT(COALESCE(action, 'unknown'), '|', COUNT(*)) FROM coveo_record_sync GROUP BY action ORDER BY COUNT(*) DESC;" 2>&1 | grep -v Warning)
+    
     echo ""
     echo -e "${YELLOW}4. Running delta sync...${NC}"
     docker exec "${PHP_CONTAINER}" bin/magento coveo:sync:delta
 fi
 echo ""
-echo -e "${YELLOW}5. Checking sync table...${NC}"
-mysql_query "SELECT COUNT(*) as remaining_rows FROM coveo_record_sync;"
+echo -e "${YELLOW}Verification:${NC}"
+echo ""
+echo "Sync table:"
+if [ -n "${ROWS_BEFORE_DELTA}" ]; then
+    echo "   Pending records before delta sync: ${ROWS_BEFORE_DELTA}"
+    if [ -n "${BREAKDOWN_BEFORE_DELTA}" ]; then
+        echo "   Breakdown by operation:"
+        echo "${BREAKDOWN_BEFORE_DELTA}" | while IFS='|' read -r action count; do
+            if [ -n "$action" ] && [ -n "$count" ]; then
+                echo "      $action: $count"
+            fi
+        done
+    fi
+fi
+ROWS_AFTER=$(mysql_query "SELECT COUNT(*) FROM coveo_record_sync;")
+echo "   Pending records after sync: ${ROWS_AFTER}"
 
 echo ""
-echo -e "${YELLOW}6. Checking product counts...${NC}"
-mysql_query "SELECT COUNT(*) as product_count, type_id FROM catalog_product_entity GROUP BY type_id;"
+echo "Product counts:"
+SIMPLE_COUNT=$(mysql_query "SELECT COUNT(*) FROM catalog_product_entity WHERE type_id = 'simple';")
+CONFIGURABLE_COUNT=$(mysql_query "SELECT COUNT(*) FROM catalog_product_entity WHERE type_id = 'configurable';")
+TOTAL_COUNT=$(mysql_query "SELECT COUNT(*) FROM catalog_product_entity;")
+echo "   Simple products: ${SIMPLE_COUNT}"
+echo "   Configurable products: ${CONFIGURABLE_COUNT}"
+echo "   Total products: ${TOTAL_COUNT}"
 
 echo ""
 echo -e "${BLUE}=========================================${NC}"
 echo -e "${GREEN}✓ Test flow completed successfully!${NC}"
 echo -e "${BLUE}=========================================${NC}"
-
-echo ""
-echo -e "${YELLOW}Usage examples:${NC}"
-echo "  ./test_coveo_flow.sh              - Test updates and deletions (default, no deploy)"
-echo "  ./test_coveo_flow.sh simple       - Update simple products only"
-echo "  ./test_coveo_flow.sh configurable - Update configurable products only"
-echo "  ./test_coveo_flow.sh disable      - Disable products only"
-echo "  ./test_coveo_flow.sh enable       - Enable disabled products only"
-echo "  ./test_coveo_flow.sh fullsync     - Use full sync instead of changelog/delta"
-echo ""
-echo -e "${YELLOW}Advanced options:${NC}"
-echo "  --deploy           - Deploy connector before testing"
-echo "  --limit N          - Set update limit for products (default: 50)"
-echo "  --disable-limit N  - Set disable limit for products (default: 20)"
-echo "  --enable-limit N   - Set enable limit for products (default: 20)"
-echo ""
-echo -e "${YELLOW}Examples with limits:${NC}"
-echo "  ./test_coveo_flow.sh simple --limit 100                    - Update 100 simple products"
-echo "  ./test_coveo_flow.sh mixed --limit 75 --disable-limit 15   - Update 75 and disable 15"
-echo "  ./test_coveo_flow.sh disable --disable-limit 50            - Disable 50 products"
-echo "  ./test_coveo_flow.sh enable --enable-limit 50             - Enable 50 disabled products"
-echo "  ./test_coveo_flow.sh simple --deploy                       - Deploy and update simple products"
-echo ""
