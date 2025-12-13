@@ -22,6 +22,8 @@ LOCAL_CONTAINER="magento247-phpfpm-1"
 LOCAL_DB_CONTAINER="magento247-db-1"
 MAGENTO_ROOT="/var/www/html"
 
+ADMIN_FIX_SCRIPT="${SCRIPT_DIR}/fix_admin_theme.sh"
+
 # Database credentials for local
 LOCAL_DB_NAME="magento"
 LOCAL_DB_USER="magento"
@@ -414,6 +416,19 @@ WHERE path LIKE 'system/full_page_cache/caching_application';
 "
 
 echo -e "${GREEN}✓ Configuration updated for local environment${NC}"
+
+echo ""
+echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}Step 6b: Fix Admin Theme/URL Redirects${NC}"
+echo -e "${BLUE}========================================${NC}"
+
+if [ -f "${ADMIN_FIX_SCRIPT}" ]; then
+    echo -e "${YELLOW}Running admin fix (theme_dir, /admin frontName, base_url/base_link_url)...${NC}"
+    # Non-fatal: if this fails, user can still run the script manually.
+    bash "${ADMIN_FIX_SCRIPT}" || echo -e "${YELLOW}⚠ Admin fix script failed; you can rerun: ${ADMIN_FIX_SCRIPT}${NC}"
+else
+    echo -e "${YELLOW}⚠ Admin fix script not found (skipping): ${ADMIN_FIX_SCRIPT}${NC}"
+fi
 
 echo ""
 echo -e "${BLUE}========================================${NC}"
