@@ -921,7 +921,6 @@ class ProductSync extends AbstractModel
                                 if (empty($ParentChildTableRecord)) {
                                     $checkChildTableRecord = $this->checkDataExist($tableName, $productDataDecodeArray[Data::EC_SKUS], $keyArray[1]);
                                     if (empty($checkChildTableRecord)) {
-                                        $productDataDecodeArray[Data::NEW_RECORD] = 1;
                                         $data[Data::JSON_STRING] = json_encode($productDataDecodeArray);
                                         $connection->insert($tableName, $data);
                                     }
@@ -932,7 +931,6 @@ class ProductSync extends AbstractModel
                                 } else {
                                     $checkTableRecord = $this->checkDataExist($tableName, $productDataDecodeArray[Data::EC_SKUS], $keyArray[1]);
                                     if (empty($checkTableRecord)) {
-                                        $productDataDecodeArray[Data::NEW_RECORD] = 1;
                                         $data[Data::JSON_STRING] = json_encode($productDataDecodeArray);
                                         $connection->insert($tableName, $data);
                                     } else {
@@ -948,7 +946,6 @@ class ProductSync extends AbstractModel
                             $childProductData[Data::OBJECTTYPE] = Data::VARIANT;
                             $childProductData[Data::EC_PARENT_ID] = $keyArray[1];
                             $childProductData[Data::EC_VARIANT_ID] = $variantId;
-                            $childProductData[Data::NEW_RECORD] = 1;
                             if ($sharedCatalogPrice) {
                                 $childProductData[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                             }
@@ -1014,7 +1011,6 @@ class ProductSync extends AbstractModel
                             }
                             $connection->update($connection->getTableName($tableName), $data, [Data::RECORD_ID . ' = ?' => $tableRecord[Data::RECORD_ID]]);
                         } else {
-                            $productData[Data::NEW_RECORD] = 1;
                             $data[Data::JSON_STRING] = json_encode($productData);
                             $connection->insert($tableName, $data);
                         }
@@ -1133,10 +1129,6 @@ class ProductSync extends AbstractModel
                 foreach ($allProductDataArray as $productData) {
                     $productDataDecodeArray = (array)json_decode($productData[Data::JSON_STRING]);
                     $updateProducts[] = $productData[Data::RECORD_ID];
-                    // Remove internal flags but keep documentId and all other fields
-                    if (array_key_exists(Data::NEW_RECORD, $productDataDecodeArray)) {
-                        unset($productDataDecodeArray[Data::NEW_RECORD]);
-                    }
                     // cat_ container already removed before saving to sync table
                     $addOrUpdateProducts[] = $productDataDecodeArray;
                 }
