@@ -907,6 +907,8 @@ class ProductSync extends AbstractModel
                             if ($sharedCatalogPrice) {
                                 $productDataDecodeArray[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                             }
+                            // Remove cat_ container before saving to sync table
+                            unset($productDataDecodeArray[Data::CAT]);
                             $data = [
                                 Data::PRODUCT_SKU => $productDataDecodeArray[Data::EC_SKUS],
                                 Data::SYNC_STATUS => Data::PENDING,
@@ -950,6 +952,8 @@ class ProductSync extends AbstractModel
                             if ($sharedCatalogPrice) {
                                 $childProductData[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                             }
+                            // Remove cat_ container before saving to sync table
+                            unset($childProductData[Data::CAT]);
                             $data[Data::JSON_STRING] = json_encode($childProductData);
                             $data = [
                                 Data::PRODUCT_SKU => $childProductData[Data::EC_SKUS],
@@ -988,6 +992,8 @@ class ProductSync extends AbstractModel
                 if ($deltaSync) {
                     try {
                         $connection->getTableName($tableName);
+                        // Remove cat_ container before saving to sync table
+                        unset($productData[Data::CAT]);
                         $data = [
                             Data::PRODUCT_SKU => $productData[Data::EC_SKUS],
                             Data::SYNC_STATUS => Data::PENDING,
@@ -1041,6 +1047,10 @@ class ProductSync extends AbstractModel
     public function getSyncToCoveoSource($productDataArray, $apiUrl, $apiKey)
     {
         try {
+            // Remove cat_ container object from each product before sending to Coveo
+            foreach ($productDataArray as &$product) {
+                unset($product[Data::CAT]);
+            }                        
             // Data.php now handles empty value filtering at source
             $addOrUpdateArray[Data::ADDORUPDATE] = $productDataArray;
             $addOrUpdateJson = json_encode($addOrUpdateArray);
@@ -1127,6 +1137,7 @@ class ProductSync extends AbstractModel
                     if (array_key_exists(Data::NEW_RECORD, $productDataDecodeArray)) {
                         unset($productDataDecodeArray[Data::NEW_RECORD]);
                     }
+                    // cat_ container already removed before saving to sync table
                     $addOrUpdateProducts[] = $productDataDecodeArray;
                 }
                 
