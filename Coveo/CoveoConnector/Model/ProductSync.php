@@ -1004,11 +1004,7 @@ class ProductSync extends AbstractModel
                         }
                         $tableRecord = $this->checkDataExist($tableName, $data[Data::PRODUCT_SKU], $parentId);
                         if (!empty($tableRecord)) {
-                            $jsonStringArray = (array)json_decode($tableRecord[Data::JSON_STRING]);
-                            if (array_key_exists(Data::NEW_RECORD, $jsonStringArray)) {
-                                $productData[Data::NEW_RECORD] = 1;
-                                $data[Data::JSON_STRING] = json_encode($productData);
-                            }
+                            $data[Data::JSON_STRING] = json_encode($productData);
                             $connection->update($connection->getTableName($tableName), $data, [Data::RECORD_ID . ' = ?' => $tableRecord[Data::RECORD_ID]]);
                         } else {
                             $data[Data::JSON_STRING] = json_encode($productData);
