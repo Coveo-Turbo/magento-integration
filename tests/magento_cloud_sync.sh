@@ -399,10 +399,20 @@ docker exec "${LOCAL_DB_CONTAINER}" mysql \
     -u"${LOCAL_DB_USER}" \
     -p"${LOCAL_DB_PASS}" \
     "${LOCAL_DB_NAME}" -e "
--- Update base URLs for local development
+-- Update all base URLs and base_link_urls across all scopes to local
 UPDATE core_config_data 
 SET value = 'https://magento.test/' 
-WHERE path LIKE 'web/%/base_url';
+WHERE (path LIKE 'web/%/base_url' OR path LIKE 'web/%/base_link_url')
+  AND value LIKE 'http%';
+
+-- Disable admin custom URL/path settings that can redirect to remote domain
+UPDATE core_config_data 
+SET value = '0' 
+WHERE path = 'admin/url/use_custom';
+
+UPDATE core_config_data 
+SET value = '' 
+WHERE path = 'admin/url/custom';
 
 -- Disable HTTPS enforcement for local
 UPDATE core_config_data 
@@ -542,15 +552,13 @@ docker exec magento247-redis-1 redis-cli FLUSHALL
 echo -e "${YELLOW}Creating admin user (credentials: admin/Admin123!)...${NC}"
 docker exec "${LOCAL_CONTAINER}" bin/magento admin:user:create \
     --admin-user=admin \
-    --admin-password=Admin123! \
+    --admin-password='Admin123!' \
     --admin-email=admin@example.com \
     --admin-firstname=Admin \
-    --admin-lastname=User
+    --admin-lastname=User 2>&1 | grep -E "(Created|already exists|Error)" || true
 
 echo -e "${YELLOW}Flushing cache after admin user creation...${NC}"
 docker exec "${LOCAL_CONTAINER}" bin/magento cache:flush
-
-echo -e "${GREEN}✓ Admin user created and sessions cleared${NC}"
 
 echo ""
 echo -e "${GREEN}========================================${NC}"
