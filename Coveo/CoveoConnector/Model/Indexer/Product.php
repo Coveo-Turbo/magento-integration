@@ -357,8 +357,7 @@ class Product implements ActionInterface, MviewActionInterface
                         'sync_status' => Data::PENDING,
                         'json_string' => json_encode($deleteData),
                         'action' => 'D',
-                        'timestamp' => $this->dateTime->gmtDate(),
-                        'new_record' => 1
+                        'timestamp' => $this->dateTime->gmtDate()
                     ]);
 
                     if ($rowsInserted <= 0) {

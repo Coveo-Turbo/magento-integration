@@ -161,7 +161,6 @@ class Data extends AbstractHelper
     const VALUE = 'value';
     const FIELD_VALUE_REPLACE = 'fieldValueReplace';
     const PARTIAL_UPDATE = 'partialUpdate';
-    const NEW_RECORD = 'new_record';
     const CAT_SC_CUSTOM_PRICE = 'cat_sc_custom_price';
     const IS_CHANGED = 'is_changed';
     const CATALOG_PRODUCT_ENTITY = 'catalog_product_entity';
