@@ -26,5 +26,9 @@
         <job instance="Coveo\CoveoConnector\Cron\SharedcatalogLevelDeltaSync" method="execute" name="delta_sync_sharedcatalog_cron_job">
             <config_path>crontab/default/jobs/delta_sync_sharedcatalog_cron_job/schedule/cron_expr</config_path>
         </job>
+        <!-- MView Changelog Processing - captures RapidFlow and other direct DB changes -->
+        <job instance="Coveo\CoveoConnector\Cron\ProcessChangelog" method="execute" name="coveo_process_changelog_cron_job">
+            <config_path>crontab/default/jobs/coveo_process_changelog_cron_job/schedule/cron_expr</config_path>
+        </job>
     </group>
 </config>

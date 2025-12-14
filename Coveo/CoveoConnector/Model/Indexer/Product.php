@@ -1,0 +1,393 @@
+<?php
+/**
+ * Coveo Products Indexer
+ * 
+ * This indexer captures product changes from the MView changelog (coveo_products_cl)
+ * and queues them for Coveo delta sync. It works with ALL product modifications including:
+ * - Admin UI saves
+ * - API updates  
+ * - Direct database imports (RapidFlow, etc.)
+ * - Mass actions
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * @author: Perficient and Coveo
+ */
+
+namespace Coveo\CoveoConnector\Model\Indexer;
+
+use Magento\Framework\Indexer\ActionInterface;
+use Magento\Framework\Mview\ActionInterface as MviewActionInterface;
+use Magento\Framework\Indexer\IndexerRegistry;
+use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Store\Model\StoreManagerInterface;
+use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Stdlib\DateTime\DateTime;
+use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
+use Coveo\CoveoConnector\Model\ProductSync;
+
+/**
+ * Class Product
+ * 
+ * Implements both ActionInterface (for full reindex) and MviewActionInterface (for changelog processing)
+ */
+class Product implements ActionInterface, MviewActionInterface
+{
+    /**
+     * Indexer ID - must match the id in indexer.xml
+     */
+    const INDEXER_ID = 'coveo_products';
+    
+    /**
+     * @var IndexerRegistry
+     */
+    private $indexerRegistry;
+    
+    /**
+     * @var ProductRepositoryInterface
+     */
+    private $productRepository;
+    
+    /**
+     * @var StoreManagerInterface
+     */
+    private $storeManager;
+    
+    /**
+     * @var ResourceConnection
+     */
+    private $resourceConnection;
+    
+    /**
+     * @var Data
+     */
+    private $dataHelper;
+    
+    /**
+     * @var CoveoLogger
+     */
+    private $coveoLogger;
+    
+    /**
+     * @var DateTime
+     */
+    private $dateTime;
+
+    /**
+     * @var ProductSync
+     */
+    private $productSync;
+
+    /**
+     * @param IndexerRegistry $indexerRegistry
+     * @param ProductRepositoryInterface $productRepository
+     * @param StoreManagerInterface $storeManager
+     * @param ResourceConnection $resourceConnection
+     * @param Data $dataHelper
+     * @param CoveoLogger $coveoLogger
+     * @param DateTime $dateTime
+     * @param ProductSync $productSync
+     */
+    public function __construct(
+        IndexerRegistry $indexerRegistry,
+        ProductRepositoryInterface $productRepository,
+        StoreManagerInterface $storeManager,
+        ResourceConnection $resourceConnection,
+        Data $dataHelper,
+        CoveoLogger $coveoLogger,
+        DateTime $dateTime,
+        ProductSync $productSync
+    ) {
+        $this->indexerRegistry = $indexerRegistry;
+        $this->productRepository = $productRepository;
+        $this->storeManager = $storeManager;
+        $this->resourceConnection = $resourceConnection;
+        $this->dateTime = $dateTime;
+        $this->dataHelper = $dataHelper;
+        $this->coveoLogger = $coveoLogger;
+        $this->productSync = $productSync;
+    }
+    
+    /**
+     * Execute materialized view update (called by MView when changelog has entries)
+     * 
+     * This is the main method called when processing the changelog.
+     * It receives product entity IDs that have been modified since the last run.
+     *
+     * @param int[] $ids Product entity IDs from the changelog
+     * @return void
+     */
+    public function execute($ids): void
+    {
+        if (empty($ids)) {
+            return;
+        }
+        
+        // Remove duplicates and filter
+        $ids = array_unique(array_filter($ids));
+        
+        if (empty($ids)) {
+            return;
+        }
+        
+        $this->coveoLogger->info(
+            "Coveo MView Indexer: Processing " . count($ids) . " product IDs from changelog"
+        );
+        
+        // Process in batches to avoid memory issues
+        // Use configured delta batch size, default to 100 if not set
+        $batchSize = $this->dataHelper->getDeltaSyncStoreLevelBatch() ?: 100;
+        $chunks = array_chunk($ids, $batchSize);
+
+        $totalQueued = 0;
+        
+        foreach ($chunks as $chunk) {
+            $totalQueued += $this->queueProductsForSync($chunk);
+        }
+        
+        $this->coveoLogger->info(
+            "Coveo MView Indexer: Queued " . $totalQueued . " products for delta sync"
+        );
+    }
+    
+    /**
+     * Execute full reindex
+     * 
+     * For Coveo, we don't want to trigger a full sync automatically.
+     * Use the coveo:sync:full command instead.
+     *
+     * @return void
+     */
+    public function executeFull(): void
+    {
+        $this->coveoLogger->info(
+            "Coveo MView Indexer: Full reindex requested. Use 'bin/magento coveo:sync:full' for full catalog sync."
+        );
+    }
+    
+    /**
+     * Execute partial indexing by ID list
+     *
+     * @param int[] $ids
+     * @return void
+     */
+    public function executeList(array $ids): void
+    {
+        $this->execute($ids);
+    }
+    
+    /**
+     * Execute partial indexing by single ID
+     *
+     * @param int $id
+     * @return void
+     */
+    public function executeRow($id): void
+    {
+        $this->execute([$id]);
+    }
+    
+    /**
+     * Queue products for Coveo sync by building JSON and inserting into the sync table
+     * 
+     * This method uses the same ProductSync methods as the observer to build
+     * the full product JSON and insert records into coveo_record_sync.
+     *
+     * @param int[] $productIds
+     * @return int Number of products queued
+     */
+    protected function queueProductsForSync(array $productIds): int
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $tableName = Data::COVEO_RECORD_TABLE;
+        $count = 0;
+        $debugMode = $this->dataHelper->getDebugMode();
+        
+        // Get the primary store from configuration
+        $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+        
+        if (empty($primaryStoreId)) {
+            $this->coveoLogger->warning(
+                "Coveo MView Indexer: No primary store configured. Skipping queue."
+            );
+            return 0;
+        }
+        
+        try {
+            $primaryStore = $this->storeManager->getStore($primaryStoreId);
+            $storeCode = $primaryStore->getCode();
+        } catch (\Exception $e) {
+            $this->coveoLogger->error(
+                "Coveo MView Indexer: Could not get primary store: " . $e->getMessage()
+            );
+            return 0;
+        }
+        
+        // Build SKU list for valid, enabled products
+        $validSkus = [];
+        foreach ($productIds as $productId) {
+            try {
+                try {
+                    $product = $this->productRepository->getById($productId, false, $primaryStoreId);
+                } catch (\Magento\Framework\Exception\NoSuchEntityException $e) {
+                    // Product was deleted - skip (deletions are handled by the delete observer)
+                    // By the time the indexer runs, the product is already removed from the database,
+                    // so we can't queue the deletion here. The observer fires before deletion and has
+                    // access to the SKU, allowing it to properly queue the deletion.
+                    if ($debugMode == 1) {
+                        $this->coveoLogger->info(
+                            "Coveo MView Indexer: Product ID {$productId} no longer exists (deletion handled by observer)"
+                        );
+                    }
+                    continue;
+                }
+                
+                $sku = $product->getSku();
+                $status = $product->getStatus();
+                
+                if ($status != \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED) {
+                    // Product is disabled - queue for deletion from Coveo
+                    $count += $this->queueProductDeletion($productId, $connection, $this->resourceConnection->getTableName($tableName), $sku);
+                    continue;
+                }
+                
+                // Add to batch for processing
+                $validSkus[$sku] = $productId;
+            } catch (\Exception $e) {
+                $this->coveoLogger->error(
+                    "Coveo MView Indexer: Error checking product ID {$productId}: " . $e->getMessage()
+                );
+            }
+        }
+        
+        // Process all valid products in one batch
+        if (!empty($validSkus)) {
+            try {
+                // Get all products at once by their SKUs
+                $skuList = array_keys($validSkus);
+                $productCollection = $this->dataHelper->getProductsBySku($skuList, $storeCode);
+                
+                // Build JSON for all products at once
+                // getParentChildData returns an array with keys: parentProductArray, childProductArray, etc.
+                $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                
+                // manageProductCollection needs to be called for each parent product
+                // The observer does this by passing a single product's data
+                if (!empty($productCollectionArray['parentProductArray'])) {
+                    // Process each parent product individually
+                    foreach ($productCollectionArray['parentProductArray'] as $parentId => $productData) {
+                        // Extract SKU and ID from the product data
+                        $productSku = $productData['cat_']['sku'] ?? $productData['ec_skus'] ?? null;
+                        $productId = $productData['cat_']['entity_id'] ?? $productData['permanentid'] ?? $parentId;
+                        
+                        if ($productSku) {
+                            // Build the structure expected by manageProductCollection:
+                            // ['parentProductArray' => [productId => productData], 'childProductArray' => [...], ...]
+                            $singleProductArray = [
+                                'parentProductArray' => [$parentId => $productData],
+                                'childProductArray' => [],
+                                'unsetChildArray' => []
+                            ];
+                            
+                            // Pass this single product to manageProductCollection
+                            $this->productSync->manageProductCollection($singleProductArray, $productId, $productSku, $tableName);
+                            $count++;
+                        }
+                    }
+                }
+                
+                $this->coveoLogger->info(
+                    "Coveo MView Indexer: Queued {$count} products for sync"
+                );
+            } catch (\Exception $e) {
+                $this->coveoLogger->error(
+                    "Coveo MView Indexer: Error batch processing products: " . $e->getMessage()
+                );
+            }
+        }
+        
+        return $count;
+    }
+    
+    /**
+     * Queue a product for deletion from Coveo
+     *
+     * @param int $productId
+     * @param \Magento\Framework\DB\Adapter\AdapterInterface $connection
+     * @param string $tableName
+     * @return int Number of records queued (0 or 1)
+     */
+    protected function queueProductDeletion($productId, $connection, $tableName, ?string $sku = null): int
+    {
+        $debugMode = $this->dataHelper->getDebugMode();
+
+        if ($sku === null || $sku === '') {
+            // Try to get SKU from the product entity table directly
+            $productTable = $this->resourceConnection->getTableName('catalog_product_entity');
+            $sku = $connection->fetchOne(
+                $connection->select()
+                    ->from($productTable, ['sku'])
+                    ->where('entity_id = ?', $productId)
+            );
+        }
+        
+        if ($sku) {
+            // Check if already queued for deletion
+            $existingRecord = $connection->fetchOne(
+                $connection->select()
+                    ->from($tableName, ['record_id'])
+                    ->where('product_sku = ?', $sku)
+                    ->where('sync_status = ?', Data::PENDING)
+                    ->where('action = ?', 'D')
+            );
+            
+            if (!$existingRecord) {
+                $rowsInserted = 0;
+                try {
+                    // Build minimal JSON with documentId for deletion
+                    $deleteData = [
+                        Data::DOCUMENTID => 'product://' . $productId
+                    ];
+                    
+                    $rowsInserted = (int)$connection->insert($tableName, [
+                        'product_sku' => $sku,
+                        'parent_id' => null,
+                        'sync_status' => Data::PENDING,
+                        'json_string' => json_encode($deleteData),
+                        'action' => 'D',
+                        'timestamp' => $this->dateTime->gmtDate()
+                    ]);
+
+                    if ($rowsInserted <= 0) {
+                        $this->coveoLogger->warning(
+                            "Coveo MView Indexer: Insert returned 0 rows for deletion SKU {$sku} (ID: {$productId})"
+                        );
+                    }
+                } catch (\Exception $e) {
+                    $this->coveoLogger->error(
+                        "Coveo MView Indexer: Failed to queue product SKU {$sku} (ID: {$productId}) for deletion. Error: " . $e->getMessage()
+                    );
+                    return 0;
+                }
+                
+                if ($debugMode == 1) {
+                    $this->coveoLogger->info(
+                        "Coveo MView Indexer: Queued product SKU {$sku} (ID: {$productId}) for deletion"
+                    );
+                }
+
+                return $rowsInserted;
+            }
+
+            return 0;
+        } else {
+            $this->coveoLogger->warning(
+                "Coveo MView Indexer: Could not find SKU for deleted product ID {$productId}"
+            );
+        }
+
+        return 0;
+    }
+}

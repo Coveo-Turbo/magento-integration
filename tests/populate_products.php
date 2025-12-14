@@ -137,11 +137,14 @@ for ($batch = 0; $batch < $totalBatches; $batch++) {
             // Generate unique SKU and name
             $sku = sprintf('TEST-PRODUCT-%08d', $productIndex);
             $name = sprintf('Test Product %d', $productIndex);
+            // Generate unique URL key with random suffix to avoid conflicts
+            $urlKey = strtolower($sku) . '-' . substr(md5(microtime(true) . $productIndex), 0, 8);
             
             // Create product
             $product = $productFactory->create();
             $product->setSku($sku);
             $product->setName($name);
+            $product->setUrlKey($urlKey);
             $product->setAttributeSetId($attributeSetId);
             $product->setStatus(Status::STATUS_ENABLED);
             $product->setVisibility(Visibility::VISIBILITY_BOTH);
@@ -224,9 +227,10 @@ echo "Final product count in catalog: {$finalCount}\n";
  * Format seconds into human-readable time
  */
 function formatTime($seconds) {
-    $hours = floor($seconds / 3600);
-    $minutes = floor(($seconds % 3600) / 60);
-    $secs = $seconds % 60;
+    $seconds = (int)$seconds;
+    $hours = (int)floor($seconds / 3600);
+    $minutes = (int)floor(($seconds % 3600) / 60);
+    $secs = (int)($seconds % 60);
     
     if ($hours > 0) {
         return sprintf("%dh %dm %ds", $hours, $minutes, $secs);

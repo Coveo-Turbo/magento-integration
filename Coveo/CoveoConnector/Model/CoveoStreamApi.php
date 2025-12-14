@@ -69,6 +69,26 @@ class CoveoStreamApi
     }
 
     /**
+     * Reset cURL options that can leak between requests.
+     * 
+     * The same Curl instance is reused for all API calls. Some methods set
+     * CURLOPT_CUSTOMREQUEST to PUT or POST, and that option persists across calls.
+     * This can cause unexpected HTTP methods (e.g., a POST becoming a PUT) if not reset.
+     * 
+     * Call this at the start of each public request method to ensure a clean state.
+     *
+     * @return void
+     */
+    protected function resetCurlState()
+    {
+        // Reset custom request method - this is the main source of state leaks
+        // Setting to null tells cURL to use the default method for the request type
+        $this->curl->setOption(CURLOPT_CUSTOMREQUEST, null);
+        // Clear any leftover POST fields from previous requests
+        $this->curl->setOption(CURLOPT_POSTFIELDS, null);
+    }
+
+    /**
      * Save JSON request to file for debugging
      *
      * @param string $jsonData
@@ -127,6 +147,7 @@ class CoveoStreamApi
      */
     public function getOpenStream($apiUrl, $apiKey, $organizationId, $sourceId)
     {
+        $this->resetCurlState();
         try {
             $debugMode = $this->dataHelper->getDebugMode();
             
@@ -181,6 +202,7 @@ class CoveoStreamApi
      */
     public function getAddUpdateStream($apiUrl, $apiKey, $jsonData)
     {
+        $this->resetCurlState();
         try {
             $debugMode = $this->dataHelper->getDebugMode();
             
@@ -256,6 +278,7 @@ class CoveoStreamApi
      */
     public function getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId)
     {
+        $this->resetCurlState();
         try {
             $debugMode = $this->dataHelper->getDebugMode();
             
@@ -315,6 +338,7 @@ class CoveoStreamApi
      */
     public function getChunkForStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId)
     {
+        $this->resetCurlState();
         try {
             $debugMode = $this->dataHelper->getDebugMode();
             
@@ -380,6 +404,7 @@ class CoveoStreamApi
      */
     public function getOpenFileContainer($apiUrl, $apiKey, $organizationId)
     {
+        $this->resetCurlState();
         try {
             $debugMode = $this->dataHelper->getDebugMode();
             $EnableEmailDeltaSync = $this->dataHelper->getEnableEmailDelta();
@@ -392,7 +417,8 @@ class CoveoStreamApi
                 'Authorization' => 'Bearer ' . $apiKey
             ]);
             $this->curl->setTimeout(300);
-            
+
+            // POST to create a new file container
             $this->curl->post($url, json_encode($data));
             
             $responseBody = $this->curl->getBody();
@@ -420,6 +446,7 @@ class CoveoStreamApi
      */
     public function getFileUpdateContainer($apiUrl, $jsonData)
     {
+        $this->resetCurlState();
         try {
             $debugMode = $this->dataHelper->getDebugMode();
             
@@ -486,6 +513,7 @@ class CoveoStreamApi
      */
     public function getCloseFileContainer($apiUrl, $apiKey, $organizationId, $fieldId, $sourceId)
     {
+        $this->resetCurlState();
         try {
             $debugMode = $this->dataHelper->getDebugMode();
             $EnableEmailDeltaSync = $this->dataHelper->getEnableEmailDelta();

@@ -77,7 +77,7 @@ class Data extends AbstractHelper
     const PRODUCT_SKU = 'product_sku';
     const RECORD_ID = 'record_id';
     const DOCUMENTID = 'documentId';
-    const PARMANENTID = 'permanentid';
+    const PERMANENTID = 'permanentid';
     const EC_IN_STOCK = 'ec_in_stock';
     const EC_NAME = 'ec_name';
     const EC_SKUS = 'ec_skus';
@@ -161,7 +161,6 @@ class Data extends AbstractHelper
     const VALUE = 'value';
     const FIELD_VALUE_REPLACE = 'fieldValueReplace';
     const PARTIAL_UPDATE = 'partialUpdate';
-    const NEW_RECORD = 'new_record';
     const CAT_SC_CUSTOM_PRICE = 'cat_sc_custom_price';
     const IS_CHANGED = 'is_changed';
     const CATALOG_PRODUCT_ENTITY = 'catalog_product_entity';
@@ -2782,8 +2781,8 @@ class Data extends AbstractHelper
             $categoryLevel1 = $allCategoryLevels[1] ?? '';
             $categoryLevel2 = $allCategoryLevels[2] ?? '';
             $categoryLevel3 = $allCategoryLevels[3] ?? '';
-            $productDataArray[self::DOCUMENTID] = $productUrl;
-            $productDataArray[self::PARMANENTID] = $product->getEntityId();
+            $productDataArray[self::DOCUMENTID] = 'product://' . $product->getId();
+            $productDataArray[self::PERMANENTID] = $product->getEntityId();
             $productDataArray[self::EC_PARENT_ID] = $product->getEntityId();
             $productDataArray[self::EC_IN_STOCK] = $this->getStockStatusCached($product->getEntityId());
             $productDataArray[self::STORE_ID] = $product->getStoreId();

@@ -89,8 +89,14 @@ if [ -f "${SSH_HOSTS_FILE}" ]; then
         exit 1
     fi
 else
-    echo -e "${YELLOW}SSH hosts file not found. Using default.${NC}"
-    REMOTE_SSH_HOST="1.ent-izd7dnu5hj7jm-staging3-nf5kgsq@ssh.ap-3.magento.cloud"
+    echo -e "${YELLOW}SSH hosts file not found at: ${SSH_HOSTS_FILE}${NC}"
+    echo ""
+    read -p "Enter SSH host (e.g., user@host.magento.cloud): " REMOTE_SSH_HOST
+    
+    if [ -z "$REMOTE_SSH_HOST" ]; then
+        echo -e "${RED}SSH host cannot be empty${NC}"
+        exit 1
+    fi
 fi
 
 echo ""
