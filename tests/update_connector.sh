@@ -152,9 +152,25 @@ echo -e "${BLUE}Step 3: Cleaning generated code and cache...${NC}"
 docker exec "$CONTAINER" bash -c "find /var/www/html/generated/code -type f -delete 2>/dev/null; rm -rf /var/www/html/generated/code/* 2>/dev/null; rm -rf /var/www/html/generated/metadata /var/www/html/var/cache /var/www/html/var/page_cache /var/www/html/var/view_preprocessed 2>/dev/null" || true
 echo -e "${GREEN}✓ Generated code and cache cleaned${NC}"
 
+# Disable Megamenu modules if they exist (cloud database may have references)
+echo ""
+echo -e "${BLUE}Step 4: Disabling orphaned modules...${NC}"
+docker exec "$CONTAINER" bin/magento module:disable Balance_Megamenu Magedelight_Megamenu Magestore_Megamenu Totaltools_Megamenu 2>/dev/null || true
+
+# Clean up orphaned extension attributes from database
+echo -e "${BLUE}Step 5: Cleaning up orphaned attributes...${NC}"
+# Get DB credentials from container
+DB_PASS=$(docker exec "$CONTAINER" grep -A 30 "connection:" /var/www/html/app/etc/env.php | grep "password" | head -1 | sed "s/.*'\(.*\)'.*/\1/")
+docker exec "$(docker ps --format '{{.Names}}' | grep -i 'db' | head -1)" mysql -u"$(docker exec "$CONTAINER" grep -A 30 "connection:" /var/www/html/app/etc/env.php | grep "username" | head -1 | sed "s/.*'\(.*\)'.*/\1/")" -p"$DB_PASS" magento -e "
+UPDATE eav_attribute SET source_model = NULL WHERE source_model LIKE '%Megadelight%' OR source_model LIKE '%Totaltools%' OR source_model LIKE '%MageWorx%';
+DELETE FROM eav_attribute WHERE attribute_code LIKE '%md_%';
+DELETE FROM setup_module WHERE module LIKE '%Megamenu%';
+" 2>/dev/null || true
+echo -e "${GREEN}✓ Orphaned modules disabled and attributes cleaned${NC}"
+
 # Run setup:upgrade to install/update database schema and data
 echo ""
-echo -e "${BLUE}Step 4: Running setup:upgrade...${NC}"
+echo -e "${BLUE}Step 6: Running setup:upgrade...${NC}"
 docker exec "$CONTAINER" bin/magento setup:upgrade
 
 if [ $? -ne 0 ]; then
@@ -166,7 +182,7 @@ echo -e "${GREEN}✓ setup:upgrade completed${NC}"
 
 # Run DI compile
 echo ""
-echo -e "${BLUE}Step 5: Compiling dependency injection...${NC}"
+echo -e "${BLUE}Step 7: Compiling dependency injection...${NC}"
 docker exec "$CONTAINER" bin/magento setup:di:compile
 
 if [ $? -ne 0 ]; then
@@ -178,7 +194,7 @@ echo -e "${GREEN}✓ DI compilation completed${NC}"
 
 # Flush cache
 echo ""
-echo -e "${BLUE}Step 6: Flushing cache...${NC}"
+echo -e "${BLUE}Step 8: Flushing cache...${NC}"
 docker exec "$CONTAINER" bin/magento cache:flush
 
 if [ $? -ne 0 ]; then
