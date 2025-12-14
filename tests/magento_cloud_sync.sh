@@ -352,6 +352,79 @@ else
     exit 1
 fi
 
+echo ""
+echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}Step 4a: Clean Up Remote-Specific Data${NC}"
+echo -e "${BLUE}========================================${NC}"
+
+echo -e "${YELLOW}Removing third-party extension references...${NC}"
+
+# Remove custom extension attribute models
+docker exec "${LOCAL_DB_CONTAINER}" mysql \
+    -u"${LOCAL_DB_USER}" \
+    -p"${LOCAL_DB_PASS}" \
+    "${LOCAL_DB_NAME}" -e "
+-- Remove third-party extension source/backend/frontend models
+UPDATE eav_attribute SET source_model = NULL 
+WHERE source_model LIKE '%Totaltools%' OR source_model LIKE '%Magedelight%' OR source_model LIKE '%Amasty%' OR source_model LIKE '%Meta%' OR source_model LIKE '%MageWorx%';
+
+UPDATE eav_attribute SET backend_model = NULL 
+WHERE backend_model LIKE '%Totaltools%' OR backend_model LIKE '%Magedelight%' OR backend_model LIKE '%Amasty%' OR backend_model LIKE '%MageWorx%';
+
+UPDATE eav_attribute SET frontend_model = NULL 
+WHERE frontend_model LIKE '%Totaltools%' OR frontend_model LIKE '%Magedelight%' OR frontend_model LIKE '%Amasty%' OR frontend_model LIKE '%MageWorx%';
+
+-- Remove Commerce-specific models (TargetRule, GiftCard, Reward, CustomerBalance, Enterprise, Rma, VisualMerchandiser, Banner, CustomerSegment)
+UPDATE eav_attribute SET backend_model = NULL 
+WHERE backend_model LIKE '%TargetRule%' OR backend_model LIKE '%GiftCard%' OR backend_model LIKE '%Reward%' OR backend_model LIKE '%CustomerBalance%' OR backend_model LIKE '%Enterprise%' OR backend_model LIKE '%Rma%' OR backend_model LIKE '%VisualMerchandiser%' OR backend_model LIKE '%Banner%' OR backend_model LIKE '%CustomerSegment%';
+
+UPDATE eav_attribute SET source_model = NULL 
+WHERE source_model LIKE '%TargetRule%' OR source_model LIKE '%GiftCard%' OR source_model LIKE '%Reward%' OR source_model LIKE '%CustomerBalance%' OR source_model LIKE '%Enterprise%' OR source_model LIKE '%Rma%' OR source_model LIKE '%VisualMerchandiser%' OR source_model LIKE '%Banner%' OR source_model LIKE '%CustomerSegment%';
+
+UPDATE eav_attribute SET frontend_model = NULL 
+WHERE frontend_model LIKE '%TargetRule%' OR frontend_model LIKE '%GiftCard%' OR frontend_model LIKE '%Reward%' OR frontend_model LIKE '%CustomerBalance%' OR frontend_model LIKE '%Enterprise%' OR frontend_model LIKE '%Rma%' OR frontend_model LIKE '%VisualMerchandiser%' OR frontend_model LIKE '%Banner%' OR frontend_model LIKE '%CustomerSegment%';
+
+-- Remove Table source models without options (causes errors)
+UPDATE eav_attribute 
+SET source_model = NULL 
+WHERE source_model = 'Magento\\Eav\\Model\\Entity\\Attribute\\Source\\Table'
+AND attribute_id NOT IN (SELECT DISTINCT attribute_id FROM eav_attribute_option WHERE attribute_id IS NOT NULL);
+" 2>/dev/null
+
+echo -e "${GREEN}✓ Extension references cleaned${NC}"
+
+echo -e "${YELLOW}Removing duplicate CMS content...${NC}"
+
+# Remove duplicate CMS blocks and pages (can occur when syncing from Commerce to Open Source)
+docker exec "${LOCAL_DB_CONTAINER}" mysql \
+    -u"${LOCAL_DB_USER}" \
+    -p"${LOCAL_DB_PASS}" \
+    "${LOCAL_DB_NAME}" -e "
+-- Remove duplicate CMS blocks
+CREATE TEMPORARY TABLE IF NOT EXISTS unique_blocks AS
+SELECT MIN(row_id) as keep_row_id, block_id 
+FROM cms_block 
+GROUP BY block_id;
+
+DELETE FROM cms_block 
+WHERE row_id NOT IN (SELECT keep_row_id FROM unique_blocks);
+
+DROP TEMPORARY TABLE IF EXISTS unique_blocks;
+
+-- Remove duplicate CMS pages
+CREATE TEMPORARY TABLE IF NOT EXISTS unique_pages AS
+SELECT MIN(row_id) as keep_row_id, page_id 
+FROM cms_page 
+GROUP BY page_id;
+
+DELETE FROM cms_page 
+WHERE row_id NOT IN (SELECT keep_row_id FROM unique_pages);
+
+DROP TEMPORARY TABLE IF EXISTS unique_pages;
+" 2>/dev/null
+
+echo -e "${GREEN}✓ Duplicate CMS content removed${NC}"
+
 if [ "$RUN_OSS_MIGRATION" = true ]; then
     echo ""
     echo -e "${BLUE}========================================${NC}"
@@ -469,80 +542,7 @@ fi
 
 echo ""
 echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}Step 7: Clean Up Remote-Specific Data${NC}"
-echo -e "${BLUE}========================================${NC}"
-
-echo -e "${YELLOW}Removing third-party extension references...${NC}"
-
-# Remove custom extension attribute models
-docker exec "${LOCAL_DB_CONTAINER}" mysql \
-    -u"${LOCAL_DB_USER}" \
-    -p"${LOCAL_DB_PASS}" \
-    "${LOCAL_DB_NAME}" -e "
--- Remove third-party extension source/backend/frontend models
-UPDATE eav_attribute SET source_model = NULL 
-WHERE source_model LIKE '%Totaltools%' OR source_model LIKE '%Magedelight%' OR source_model LIKE '%Amasty%' OR source_model LIKE '%Meta%' OR source_model LIKE '%MageWorx%';
-
-UPDATE eav_attribute SET backend_model = NULL 
-WHERE backend_model LIKE '%Totaltools%' OR backend_model LIKE '%Magedelight%' OR backend_model LIKE '%Amasty%' OR backend_model LIKE '%MageWorx%';
-
-UPDATE eav_attribute SET frontend_model = NULL 
-WHERE frontend_model LIKE '%Totaltools%' OR frontend_model LIKE '%Magedelight%' OR frontend_model LIKE '%Amasty%' OR frontend_model LIKE '%MageWorx%';
-
--- Remove Commerce-specific models (TargetRule, GiftCard, Reward, CustomerBalance, Enterprise, Rma, VisualMerchandiser, Banner, CustomerSegment)
-UPDATE eav_attribute SET backend_model = NULL 
-WHERE backend_model LIKE '%TargetRule%' OR backend_model LIKE '%GiftCard%' OR backend_model LIKE '%Reward%' OR backend_model LIKE '%CustomerBalance%' OR backend_model LIKE '%Enterprise%' OR backend_model LIKE '%Rma%' OR backend_model LIKE '%VisualMerchandiser%' OR backend_model LIKE '%Banner%' OR backend_model LIKE '%CustomerSegment%';
-
-UPDATE eav_attribute SET source_model = NULL 
-WHERE source_model LIKE '%TargetRule%' OR source_model LIKE '%GiftCard%' OR source_model LIKE '%Reward%' OR source_model LIKE '%CustomerBalance%' OR source_model LIKE '%Enterprise%' OR source_model LIKE '%Rma%' OR source_model LIKE '%VisualMerchandiser%' OR source_model LIKE '%Banner%' OR source_model LIKE '%CustomerSegment%';
-
-UPDATE eav_attribute SET frontend_model = NULL 
-WHERE frontend_model LIKE '%TargetRule%' OR frontend_model LIKE '%GiftCard%' OR frontend_model LIKE '%Reward%' OR frontend_model LIKE '%CustomerBalance%' OR frontend_model LIKE '%Enterprise%' OR frontend_model LIKE '%Rma%' OR frontend_model LIKE '%VisualMerchandiser%' OR frontend_model LIKE '%Banner%' OR frontend_model LIKE '%CustomerSegment%';
-
--- Remove Table source models without options (causes errors)
-UPDATE eav_attribute 
-SET source_model = NULL 
-WHERE source_model = 'Magento\\Eav\\Model\\Entity\\Attribute\\Source\\Table'
-AND attribute_id NOT IN (SELECT DISTINCT attribute_id FROM eav_attribute_option WHERE attribute_id IS NOT NULL);
-" 2>/dev/null
-
-echo -e "${GREEN}✓ Extension references cleaned${NC}"
-
-echo -e "${YELLOW}Removing duplicate CMS content...${NC}"
-
-# Remove duplicate CMS blocks and pages (can occur when syncing from Commerce to Open Source)
-docker exec "${LOCAL_DB_CONTAINER}" mysql \
-    -u"${LOCAL_DB_USER}" \
-    -p"${LOCAL_DB_PASS}" \
-    "${LOCAL_DB_NAME}" -e "
--- Remove duplicate CMS blocks
-CREATE TEMPORARY TABLE IF NOT EXISTS unique_blocks AS
-SELECT MIN(row_id) as keep_row_id, block_id 
-FROM cms_block 
-GROUP BY block_id;
-
-DELETE FROM cms_block 
-WHERE row_id NOT IN (SELECT keep_row_id FROM unique_blocks);
-
-DROP TEMPORARY TABLE IF EXISTS unique_blocks;
-
--- Remove duplicate CMS pages
-CREATE TEMPORARY TABLE IF NOT EXISTS unique_pages AS
-SELECT MIN(row_id) as keep_row_id, page_id 
-FROM cms_page 
-GROUP BY page_id;
-
-DELETE FROM cms_page 
-WHERE row_id NOT IN (SELECT keep_row_id FROM unique_pages);
-
-DROP TEMPORARY TABLE IF EXISTS unique_pages;
-" 2>/dev/null
-
-echo -e "${GREEN}✓ Duplicate CMS content removed${NC}"
-
-echo ""
-echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}Step 8: Clear Generated Code and Recompile${NC}"
+echo -e "${BLUE}Step 7: Clear Generated Code and Recompile${NC}"
 echo -e "${BLUE}========================================${NC}"
 
 echo -e "${YELLOW}Clearing UI bookmarks and generated code...${NC}"
@@ -563,7 +563,7 @@ echo -e "${GREEN}✓ Code regenerated${NC}"
 
 echo ""
 echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}Step 9: Reindex and Clean Cache${NC}"
+echo -e "${BLUE}Step 8: Reindex and Clean Cache${NC}"
 echo -e "${BLUE}========================================${NC}"
 
 echo -e "${YELLOW}Running Magento reindex...${NC}"
@@ -576,7 +576,7 @@ docker exec "${LOCAL_CONTAINER}" bin/magento cache:flush
 
 echo ""
 echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}Step 10: Fix Redis Sessions and Admin User${NC}"
+echo -e "${BLUE}Step 9: Fix Redis Sessions and Admin User${NC}"
 echo -e "${BLUE}========================================${NC}"
 
 echo -e "${YELLOW}Flushing Redis sessions...${NC}"
