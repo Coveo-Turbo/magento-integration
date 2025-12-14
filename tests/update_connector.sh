@@ -171,16 +171,16 @@ fi
 echo -e "${GREEN}✓ Modules disabled${NC}"
 
 # Run setup:upgrade to install/update database schema and data
-echo ""
-echo -e "${BLUE}Step 5: Running setup:upgrade...${NC}"
-docker exec "$CONTAINER" bin/magento setup:upgrade
+# echo ""
+# echo -e "${BLUE}Step 5: Running setup:upgrade...${NC}"
+# #docker exec "$CONTAINER" bin/magento setup:upgrade
 
-if [ $? -ne 0 ]; then
-    echo -e "${RED}✗ setup:upgrade failed${NC}"
-    exit 1
-fi
+# if [ $? -ne 0 ]; then
+#     echo -e "${RED}✗ setup:upgrade failed${NC}"
+#     exit 1
+# fi
 
-echo -e "${GREEN}✓ setup:upgrade completed${NC}"
+# echo -e "${GREEN}✓ setup:upgrade completed${NC}"
 
 # Run DI compile
 echo ""
