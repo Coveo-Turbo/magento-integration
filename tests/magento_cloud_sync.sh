@@ -36,6 +36,7 @@ PRODUCTS_ONLY=false
 RUN_OSS_MIGRATION=true
 USE_LOCAL_DUMP=false
 LOCAL_DUMP_PATH=""
+DROP_LOCAL_DB=true
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -63,16 +64,21 @@ while [[ $# -gt 0 ]]; do
                 shift
             fi
             ;;
+        --no-drop-db)
+            DROP_LOCAL_DB=false
+            shift
+            ;;
         --help)
             echo "Usage: $0 [OPTIONS]"
             echo ""
             echo "Options:"
-            echo "  --with-media      Also sync media files (pub/media)"
-            echo "  --skip-oss-migration  Skip post-import Commerce->OSS DB migration (entity_id backfills + DEFINER hygiene)"
-            echo "  --skip-products   Skip product sync (only sync config/stores)"
-            echo "  --products-only   Only sync products (skip config/stores)"
-            echo "  --local-dump [PATH]  Use local dump file instead of exporting from cloud (optionally provide path)"
-            echo "  --help           Show this help message"
+            echo "  --with-media           Also sync media files (pub/media)"
+            echo "  --skip-oss-migration   Skip post-import Commerce->OSS DB migration (entity_id backfills + DEFINER hygiene)"
+            echo "  --skip-products        Skip product sync (only sync config/stores)"
+            echo "  --products-only        Only sync products (skip config/stores)"
+            echo "  --local-dump [PATH]    Use local dump file instead of exporting from cloud (optionally provide path)"
+            echo "  --no-drop-db           Keep local database (default: drop and recreate for clean import)"
+            echo "  --help                 Show this help message"
             echo ""
             exit 0
             ;;
@@ -224,7 +230,28 @@ else
     exit 1
 fi
 
-if [ "$SKIP_PRODUCTS" = false ]; then
+if [ "$DROP_LOCAL_DB" = true ]; then
+    echo ""
+    echo -e "${BLUE}========================================${NC}"
+    echo -e "${BLUE}Step 2: Drop and Recreate Local Database${NC}"
+    echo -e "${BLUE}========================================${NC}"
+
+    echo -e "${YELLOW}Dropping and recreating database for clean import...${NC}"
+
+    docker exec "${LOCAL_DB_CONTAINER}" mysql \
+        -u"root" \
+        -p"magento" -e "
+DROP DATABASE IF EXISTS ${LOCAL_DB_NAME};
+CREATE DATABASE ${LOCAL_DB_NAME};
+" 2>/dev/null
+
+    if [ $? -eq 0 ]; then
+        echo -e "${GREEN}✓ Database dropped and recreated${NC}"
+    else
+        echo -e "${RED}✗ Failed to drop/recreate database${NC}"
+        exit 1
+    fi
+elif [ "$SKIP_PRODUCTS" = false ]; then
     echo ""
     echo -e "${BLUE}========================================${NC}"
     echo -e "${BLUE}Step 2: Delete Local Products${NC}"
