@@ -523,15 +523,11 @@ docker exec "${LOCAL_DB_CONTAINER}" mysql -u"${LOCAL_DB_USER}" -p"${LOCAL_DB_PAS
 
 docker exec "${LOCAL_CONTAINER}" rm -rf /var/www/html/generated/code /var/www/html/generated/metadata 2>/dev/null || true
 
-echo -e "${YELLOW}Disabling orphaned modules...${NC}"
-docker exec "${LOCAL_CONTAINER}" bin/magento module:disable Balance_Megamenu Magedelight_Megamenu Magestore_Megamenu Totaltools_Megamenu Magento_OpenSearch Magento_Elasticsearch7 Magento_Elasticsearch 2>/dev/null || true
-
-echo -e "${YELLOW}Cleaning up orphaned extension attributes...${NC}"
-docker exec "${LOCAL_DB_CONTAINER}" mysql -u"${LOCAL_DB_USER}" -p"${LOCAL_DB_PASS}" "${LOCAL_DB_NAME}" -e "
-UPDATE eav_attribute SET source_model = NULL WHERE source_model LIKE '%Megadelight%' OR source_model LIKE '%Totaltools%' OR source_model LIKE '%MageWorx%' OR source_model LIKE '%Magedelight%';
-DELETE FROM eav_attribute WHERE attribute_code LIKE '%md_%';
-DELETE FROM setup_module WHERE module LIKE '%Megamenu%';
-" 2>/dev/null || true
+echo -e "${YELLOW}Disabling modules that may not exist locally...${NC}"
+# Disable all problematic modules that don't exist in codebase
+for module in $(docker exec "${LOCAL_DB_CONTAINER}" mysql -u"${LOCAL_DB_USER}" -p"${LOCAL_DB_PASS}" "${LOCAL_DB_NAME}" -N -e "SELECT module FROM setup_module WHERE module LIKE 'Totaltools_%' OR module LIKE 'MageWorx_%' OR module LIKE '%Megamenu%' OR module IN ('Magento_OpenSearch', 'Magento_Elasticsearch7', 'Magento_Elasticsearch') ORDER BY module;" 2>/dev/null); do
+  docker exec "${LOCAL_CONTAINER}" bin/magento module:disable "$module" 2>/dev/null || true
+done
 
 echo -e "${YELLOW}Recompiling dependency injection...${NC}"
 docker exec "${LOCAL_CONTAINER}" bin/magento setup:di:compile 2>&1 | grep -E "(Proxies|Interceptors|generation|successfully)" || true
