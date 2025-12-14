@@ -550,11 +550,11 @@ docker exec "${LOCAL_DB_CONTAINER}" mysql -u"${LOCAL_DB_USER}" -p"${LOCAL_DB_PAS
 
 docker exec "${LOCAL_CONTAINER}" rm -rf /var/www/html/generated/code /var/www/html/generated/metadata 2>/dev/null || true
 
-echo -e "${YELLOW}Disabling modules that may not exist locally...${NC}"
-# Disable all problematic modules that don't exist in codebase
-for module in $(docker exec "${LOCAL_DB_CONTAINER}" mysql -u"${LOCAL_DB_USER}" -p"${LOCAL_DB_PASS}" "${LOCAL_DB_NAME}" -N -e "SELECT module FROM setup_module WHERE module LIKE 'Totaltools_%' OR module LIKE 'MageWorx_%' OR module LIKE '%Megamenu%' OR module IN ('Magento_OpenSearch', 'Magento_Elasticsearch7', 'Magento_Elasticsearch') ORDER BY module;" 2>/dev/null); do
-  docker exec "${LOCAL_CONTAINER}" bin/magento module:disable "$module" 2>/dev/null || true
-done
+# echo -e "${YELLOW}Disabling modules that may not exist locally...${NC}"
+# # Disable all problematic modules that don't exist in codebase
+# for module in $(docker exec "${LOCAL_DB_CONTAINER}" mysql -u"${LOCAL_DB_USER}" -p"${LOCAL_DB_PASS}" "${LOCAL_DB_NAME}" -N -e "SELECT module FROM setup_module WHERE module LIKE 'Totaltools_%' OR module LIKE 'MageWorx_%' OR module LIKE '%Megamenu%' OR module IN ('Magento_OpenSearch', 'Magento_Elasticsearch7', 'Magento_Elasticsearch') ORDER BY module;" 2>/dev/null); do
+#   docker exec "${LOCAL_CONTAINER}" bin/magento module:disable "$module" 2>/dev/null || true
+# done
 
 echo -e "${YELLOW}Recompiling dependency injection...${NC}"
 docker exec "${LOCAL_CONTAINER}" bin/magento setup:di:compile 2>&1 | grep -E "(Proxies|Interceptors|generation|successfully)" || true

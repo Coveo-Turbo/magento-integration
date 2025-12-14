@@ -163,12 +163,12 @@ DB_PASS=$(docker exec "$CONTAINER" grep -A 5 "db'" /var/www/html/app/etc/env.php
 DB_NAME=$(docker exec "$CONTAINER" grep -A 5 "db'" /var/www/html/app/etc/env.php 2>/dev/null | grep "dbname" | head -1 | sed "s/.*'\(.*\)'.*/\1/" || echo "magento")
 
 # Disable all problematic modules
-if [ -n "$DB_CONTAINER" ]; then
-  for module in $(docker exec "$DB_CONTAINER" mysql -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -e "SELECT module FROM setup_module WHERE module LIKE 'Totaltools_%' OR module LIKE 'MageWorx_%' OR module LIKE '%Megamenu%' OR module IN ('Magento_OpenSearch', 'Magento_Elasticsearch7', 'Magento_Elasticsearch') ORDER BY module;" 2>/dev/null); do
-    docker exec "$CONTAINER" bin/magento module:disable "$module" 2>/dev/null || true
-  done
-fi
-echo -e "${GREEN}✓ Modules disabled${NC}"
+# if [ -n "$DB_CONTAINER" ]; then
+#   for module in $(docker exec "$DB_CONTAINER" mysql -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -e "SELECT module FROM setup_module WHERE module LIKE 'Totaltools_%' OR module LIKE 'MageWorx_%' OR module LIKE '%Megamenu%' OR module IN ('Magento_OpenSearch', 'Magento_Elasticsearch7', 'Magento_Elasticsearch') ORDER BY module;" 2>/dev/null); do
+#     docker exec "$CONTAINER" bin/magento module:disable "$module" 2>/dev/null || true
+#   done
+# fi
+# echo -e "${GREEN}✓ Modules disabled${NC}"
 
 # Run setup:upgrade to install/update database schema and data
 # echo ""
