@@ -32,23 +32,23 @@ case $choice in
     1)
         echo ""
         echo -e "${GREEN}Running basic sync...${NC}"
-        "${SCRIPT_DIR}/magento_cloud_sync.sh"
+        "${SCRIPT_DIR}/tests/magento_cloud_sync.sh"
         ;;
     2)
         echo ""
         echo -e "${GREEN}Running sync with media...${NC}"
         echo -e "${YELLOW}Note: This may take several hours!${NC}"
-        "${SCRIPT_DIR}/magento_cloud_sync.sh" --with-media
+        "${SCRIPT_DIR}/tests/magento_cloud_sync.sh" --with-media
         ;;
     3)
         echo ""
         echo -e "${GREEN}Running products-only sync...${NC}"
-        "${SCRIPT_DIR}/magento_cloud_sync.sh" --products-only
+        "${SCRIPT_DIR}/tests/magento_cloud_sync.sh" --products-only
         ;;
     4)
         echo ""
         echo -e "${GREEN}Running configuration-only sync...${NC}"
-        "${SCRIPT_DIR}/magento_cloud_sync.sh" --skip-products
+        "${SCRIPT_DIR}/tests/magento_cloud_sync.sh" --skip-products
         ;;
     5)
         echo ""
@@ -67,3 +67,4 @@ case $choice in
         exit 1
         ;;
 esac
+

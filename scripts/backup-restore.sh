@@ -166,7 +166,7 @@ restore() {
     echo ""
     echo -e "${YELLOW}WARNING: This will restore containers and overwrite current data${NC}"
     read -p "Continue? (yes/no): " -r
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+    if [[ ! $REPLY =~ ^[Yy][Ee][Ss]$ ]]; then
         print_info "Restore cancelled"
         exit 0
     fi

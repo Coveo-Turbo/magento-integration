@@ -4,7 +4,7 @@ This directory contains scripts to sync your local Magento Docker instance with 
 
 ## Overview
 
-**magento_cloud_sync.sh** - Comprehensive sync script with selective options and media sync capabilities
+**tests/magento_cloud_sync.sh** - Comprehensive sync script with selective options and media sync capabilities
 
 ## Prerequisites
 
@@ -18,7 +18,7 @@ This directory contains scripts to sync your local Magento Docker instance with 
 ### Basic Sync (Recommended for first-time use)
 
 ```bash
-./magento_cloud_sync.sh
+./tests/magento_cloud_sync.sh
 ```
 
 This will:
@@ -34,13 +34,13 @@ This will:
 
 ```bash
 # Sync everything including media files
-./magento_cloud_sync.sh --with-media
+./tests/magento_cloud_sync.sh --with-media
 
 # Sync only products (skip store config)
-./magento_cloud_sync.sh --products-only
+./tests/magento_cloud_sync.sh --products-only
 
 # Sync only store config (skip products)
-./magento_cloud_sync.sh --skip-products
+./tests/magento_cloud_sync.sh --skip-products
 ```
 
 ## Available Options
@@ -88,7 +88,7 @@ This will:
 
 ## SSH Host Configuration
 
-The scripts read available SSH hosts from `ssh_hosts.md`. Format:
+The scripts read available SSH hosts from `tests/ssh_hosts.md`. Format:
 
 ```
 1.ent-izd7dnu5hj7jm-staging3-nf5kgsq@ssh.ap-3.magento.cloud
@@ -135,7 +135,7 @@ Scripts require explicit confirmation before proceeding with destructive operati
 
 ```bash
 # Full sync with media
-./magento_cloud_sync.sh --with-media
+./tests/magento_cloud_sync.sh --with-media
 ```
 
 **Result:** Complete replica of production environment locally
@@ -144,7 +144,7 @@ Scripts require explicit confirmation before proceeding with destructive operati
 
 ```bash
 # Sync only products
-./magento_cloud_sync.sh --products-only
+./tests/magento_cloud_sync.sh --products-only
 ```
 
 **Result:** Latest products while keeping your local configuration
@@ -153,7 +153,7 @@ Scripts require explicit confirmation before proceeding with destructive operati
 
 ```bash
 # Sync only configuration
-./magento_cloud_sync.sh --skip-products
+./tests/magento_cloud_sync.sh --skip-products
 ```
 
 **Result:** Latest store settings while keeping your test products
@@ -162,7 +162,7 @@ Scripts require explicit confirmation before proceeding with destructive operati
 
 ```bash
 # Basic sync (no media)
-./magento_cloud_sync.sh
+./tests/magento_cloud_sync.sh
 ```
 
 **Result:** Fast sync without large media files
@@ -290,7 +290,7 @@ After running sync, verify:
 Edit the script to add/remove tables:
 
 ```bash
-# In magento_cloud_sync.sh, modify:
+# In tests/magento_cloud_sync.sh, modify:
 TABLES_TO_EXPORT="catalog_product_% cataloginventory_% your_custom_table_%"
 ```
 
@@ -350,7 +350,7 @@ docker exec magento247-phpfpm-1 bin/magento coveo:monitor
 
 ## Scripts Reference
 
-### magento_cloud_sync.sh
+### tests/magento_cloud_sync.sh
 - **Purpose:** Complete cloud-to-local sync with selective options
 - **Use when:** You want to replicate cloud environment locally
 - **Options:** Full sync, products-only, config-only, with/without media
@@ -371,12 +371,12 @@ For issues:
 
 - [POPULATE_README.md](POPULATE_README.md) - Scripts for generating test products
 - [README.md](README.md) - Coveo Connector documentation
-- [ssh_hosts.md](ssh_hosts.md) - Available SSH hosts for sync
+- [tests/ssh_hosts.md](tests/ssh_hosts.md) - Available SSH hosts for sync
 
 ## Version History
 
 - **v1.0** - Initial release with basic sync
 - **v1.1** - Added advanced sync with selective options
 - **v1.2** - Added media sync capability
-- **v1.3** - Added automatic host selection from ssh_hosts.md
-- **v2.0** - Unified to single script (magento_cloud_sync.sh), added Redis session cleanup and admin user creation
+- **v1.3** - Added automatic host selection from tests/ssh_hosts.md
+- **v2.0** - Unified to single script (tests/magento_cloud_sync.sh), added Redis session cleanup and admin user creation

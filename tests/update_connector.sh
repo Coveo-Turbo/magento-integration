@@ -152,21 +152,39 @@ echo -e "${BLUE}Step 3: Cleaning generated code and cache...${NC}"
 docker exec "$CONTAINER" bash -c "find /var/www/html/generated/code -type f -delete 2>/dev/null; rm -rf /var/www/html/generated/code/* 2>/dev/null; rm -rf /var/www/html/generated/metadata /var/www/html/var/cache /var/www/html/var/page_cache /var/www/html/var/view_preprocessed 2>/dev/null" || true
 echo -e "${GREEN}✓ Generated code and cache cleaned${NC}"
 
-# Run setup:upgrade to install/update database schema and data
+# Disable modules that may not exist locally (prevents setup:upgrade from trying to process them)
 echo ""
-echo -e "${BLUE}Step 4: Running setup:upgrade...${NC}"
-docker exec "$CONTAINER" bin/magento setup:upgrade
+echo -e "${BLUE}Step 4: Disabling modules that may not exist locally...${NC}"
+# Get DB container name
+DB_CONTAINER=$(docker ps --format '{{.Names}}' | grep -i 'db' | head -1)
+# Get DB credentials from env file
+DB_USER=$(docker exec "$CONTAINER" grep -A 5 "db'" /var/www/html/app/etc/env.php 2>/dev/null | grep "username" | head -1 | sed "s/.*'\(.*\)'.*/\1/" || echo "magento")
+DB_PASS=$(docker exec "$CONTAINER" grep -A 5 "db'" /var/www/html/app/etc/env.php 2>/dev/null | grep "password" | head -1 | sed "s/.*'\(.*\)'.*/\1/" || echo "magento")
+DB_NAME=$(docker exec "$CONTAINER" grep -A 5 "db'" /var/www/html/app/etc/env.php 2>/dev/null | grep "dbname" | head -1 | sed "s/.*'\(.*\)'.*/\1/" || echo "magento")
 
-if [ $? -ne 0 ]; then
-    echo -e "${RED}✗ setup:upgrade failed${NC}"
-    exit 1
-fi
+# Disable all problematic modules
+# if [ -n "$DB_CONTAINER" ]; then
+#   for module in $(docker exec "$DB_CONTAINER" mysql -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -e "SELECT module FROM setup_module WHERE module LIKE 'Totaltools_%' OR module LIKE 'MageWorx_%' OR module LIKE '%Megamenu%' OR module IN ('Magento_OpenSearch', 'Magento_Elasticsearch7', 'Magento_Elasticsearch') ORDER BY module;" 2>/dev/null); do
+#     docker exec "$CONTAINER" bin/magento module:disable "$module" 2>/dev/null || true
+#   done
+# fi
+# echo -e "${GREEN}✓ Modules disabled${NC}"
 
-echo -e "${GREEN}✓ setup:upgrade completed${NC}"
+# Run setup:upgrade to install/update database schema and data
+# echo ""
+# echo -e "${BLUE}Step 5: Running setup:upgrade...${NC}"
+# #docker exec "$CONTAINER" bin/magento setup:upgrade
+
+# if [ $? -ne 0 ]; then
+#     echo -e "${RED}✗ setup:upgrade failed${NC}"
+#     exit 1
+# fi
+
+# echo -e "${GREEN}✓ setup:upgrade completed${NC}"
 
 # Run DI compile
 echo ""
-echo -e "${BLUE}Step 5: Compiling dependency injection...${NC}"
+echo -e "${BLUE}Step 6: Compiling dependency injection...${NC}"
 docker exec "$CONTAINER" bin/magento setup:di:compile
 
 if [ $? -ne 0 ]; then
@@ -178,7 +196,7 @@ echo -e "${GREEN}✓ DI compilation completed${NC}"
 
 # Flush cache
 echo ""
-echo -e "${BLUE}Step 6: Flushing cache...${NC}"
+echo -e "${BLUE}Step 7: Flushing cache...${NC}"
 docker exec "$CONTAINER" bin/magento cache:flush
 
 if [ $? -ne 0 ]; then
