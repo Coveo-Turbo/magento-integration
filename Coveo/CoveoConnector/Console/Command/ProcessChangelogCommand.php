@@ -25,6 +25,7 @@ use Magento\Framework\Indexer\IndexerRegistry;
 use Magento\Framework\Mview\ViewInterface;
 use Magento\Framework\Mview\View\CollectionFactory as ViewCollectionFactory;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Model\Indexer\Product as ProductIndexer;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Data;
@@ -77,6 +78,11 @@ class ProcessChangelogCommand extends Command
     protected $productIndexer;
 
     /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param IndexerRegistry $indexerRegistry
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
@@ -84,6 +90,7 @@ class ProcessChangelogCommand extends Command
      * @param State $state
      * @param ViewCollectionFactory $viewCollectionFactory
      * @param ProductIndexer $productIndexer
+     * @param SyncProgress $syncProgress
      * @param string|null $name
      */
     public function __construct(
@@ -94,6 +101,7 @@ class ProcessChangelogCommand extends Command
         State $state,
         ViewCollectionFactory $viewCollectionFactory,
         ProductIndexer $productIndexer,
+        SyncProgress $syncProgress,
         $name = null
     ) {
         $this->indexerRegistry = $indexerRegistry;
@@ -103,6 +111,7 @@ class ProcessChangelogCommand extends Command
         $this->state = $state;
         $this->viewCollectionFactory = $viewCollectionFactory;
         $this->productIndexer = $productIndexer;
+        $this->syncProgress = $syncProgress;
         parent::__construct($name);
     }
 
@@ -146,6 +155,15 @@ class ProcessChangelogCommand extends Command
                 $this->state->getAreaCode();
             } catch (\Magento\Framework\Exception\LocalizedException $e) {
                 $this->state->setAreaCode(Area::AREA_CRONTAB);
+            }
+            
+            // Check if a full sync is currently running
+            if ($this->syncProgress->isFullSyncRunning()) {
+                $output->writeln('');
+                $output->writeln('<info>Changelog processing skipped: Full sync is currently running.</info>');
+                $output->writeln('<comment>Changes will be captured by the full sync.</comment>');
+                $output->writeln('');
+                return Command::SUCCESS;
             }
             
             $output->writeln('');
