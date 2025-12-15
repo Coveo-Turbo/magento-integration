@@ -25,6 +25,7 @@ class SyncProgress
     
     // Lock timeout (0 = non-blocking check, -1 = wait forever)
     const LOCK_TIMEOUT = 0;
+    const LOCK_TIMEOUT_FULL_SYNC = 300; // 5 minutes - full sync waits for delta to finish
     
     // Sync types
     const SYNC_TYPE_FULL = 'full';
@@ -66,16 +67,25 @@ class SyncProgress
     
     /**
      * Acquire lock for full sync (blocks all other syncs)
+     * Waits up to 5 minutes for any running delta/changelog to finish
      * 
-     * @return bool True if lock acquired, false if another sync is running
+     * @return bool True if lock acquired, false if another full sync is running or timeout
      */
     public function acquireFullSyncLock(): bool
     {
-        // Try to acquire both locks - full sync blocks everything
-        if (!$this->lockManager->lock(self::LOCK_NAME_ANY, self::LOCK_TIMEOUT)) {
+        // First check if another FULL sync is already running (non-blocking check)
+        // We don't want to wait for another full sync - that should fail immediately
+        if ($this->lockManager->isLocked(self::LOCK_NAME_FULL)) {
             return false;
         }
         
+        // Wait for any delta/changelog to finish (up to 5 minutes)
+        // This allows full sync to proceed after delta completes
+        if (!$this->lockManager->lock(self::LOCK_NAME_ANY, self::LOCK_TIMEOUT_FULL_SYNC)) {
+            return false;
+        }
+        
+        // Now try to acquire the full sync lock (should succeed since we checked above)
         if (!$this->lockManager->lock(self::LOCK_NAME_FULL, self::LOCK_TIMEOUT)) {
             // Release the first lock if we can't get the second
             $this->lockManager->unlock(self::LOCK_NAME_ANY);
@@ -95,6 +105,26 @@ class SyncProgress
         $result1 = $this->lockManager->unlock(self::LOCK_NAME_FULL);
         $result2 = $this->lockManager->unlock(self::LOCK_NAME_ANY);
         return $result1 && $result2;
+    }
+    
+    /**
+     * Acquire lock for delta/changelog sync (blocks other delta/changelog, but not full sync check)
+     * 
+     * @return bool True if lock acquired, false if another sync is running
+     */
+    public function acquireDeltaSyncLock(): bool
+    {
+        return $this->lockManager->lock(self::LOCK_NAME_ANY, self::LOCK_TIMEOUT);
+    }
+    
+    /**
+     * Release delta/changelog sync lock
+     * 
+     * @return bool
+     */
+    public function releaseDeltaSyncLock(): bool
+    {
+        return $this->lockManager->unlock(self::LOCK_NAME_ANY);
     }
     
     /**

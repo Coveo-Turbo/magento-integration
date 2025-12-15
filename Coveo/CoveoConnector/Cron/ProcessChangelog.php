@@ -105,58 +105,68 @@ class ProcessChangelog
                 return true;
             }
             
-            // Get the Coveo indexer
-            $indexer = $this->indexerRegistry->get('coveo_products');
-            
-            // Only process if indexer is in "schedule" mode
-            if (!$indexer->isScheduled()) {
-                // Indexer is in "Update on Save" mode - observers handle changes
+            // Acquire lock to prevent concurrent changelog processing
+            if (!$this->syncProgress->acquireDeltaSyncLock()) {
+                $this->coveoLogger->info('Skipping changelog processing: Another sync is currently running');
                 return true;
             }
             
-            $view = $indexer->getView();
-            $state = $view->getState();
-            $changelog = $view->getChangelog();
-            
-            // Get version information
-            $currentVersion = $state->getVersionId();
-            $latestVersion = $changelog->getVersion();
-            
-            if ($currentVersion >= $latestVersion) {
-                // No pending changes
-                return true;
-            }
-            
-            // Get list of changed product IDs
-            $productIds = $changelog->getList($currentVersion, $latestVersion);
-            $productIds = array_unique($productIds);
-            
-            if (empty($productIds)) {
-                // Update state even if no IDs (version still changed)
+            try {
+                // Get the Coveo indexer
+                $indexer = $this->indexerRegistry->get('coveo_products');
+                
+                // Only process if indexer is in "schedule" mode
+                if (!$indexer->isScheduled()) {
+                    // Indexer is in "Update on Save" mode - observers handle changes
+                    return true;
+                }
+                
+                $view = $indexer->getView();
+                $state = $view->getState();
+                $changelog = $view->getChangelog();
+                
+                // Get version information
+                $currentVersion = $state->getVersionId();
+                $latestVersion = $changelog->getVersion();
+                
+                if ($currentVersion >= $latestVersion) {
+                    // No pending changes
+                    return true;
+                }
+                
+                // Get list of changed product IDs
+                $productIds = $changelog->getList($currentVersion, $latestVersion);
+                $productIds = array_unique($productIds);
+                
+                if (empty($productIds)) {
+                    // Update state even if no IDs (version still changed)
+                    $state->setVersionId($latestVersion);
+                    $state->save();
+                    return true;
+                }
+                
+                $this->coveoLogger->info(
+                    "Cron ProcessChangelog: Processing " . count($productIds) . 
+                    " product IDs from MView changelog (version {$currentVersion} to {$latestVersion})"
+                );
+                
+                // Run the indexer's execute method to queue products
+                $indexerAction = $indexer->getActionInstance();
+                $indexerAction->execute($productIds);
+                
+                // Update the state version to mark these as processed
                 $state->setVersionId($latestVersion);
                 $state->save();
+                
+                $this->coveoLogger->info(
+                    "Cron ProcessChangelog: Queued " . count($productIds) . 
+                    " products for delta sync, updated state to version {$latestVersion}"
+                );
+                
                 return true;
+            } finally {
+                $this->syncProgress->releaseDeltaSyncLock();
             }
-            
-            $this->coveoLogger->info(
-                "Cron ProcessChangelog: Processing " . count($productIds) . 
-                " product IDs from MView changelog (version {$currentVersion} to {$latestVersion})"
-            );
-            
-            // Run the indexer's execute method to queue products
-            $indexerAction = $indexer->getActionInstance();
-            $indexerAction->execute($productIds);
-            
-            // Update the state version to mark these as processed
-            $state->setVersionId($latestVersion);
-            $state->save();
-            
-            $this->coveoLogger->info(
-                "Cron ProcessChangelog: Queued " . count($productIds) . 
-                " products for delta sync, updated state to version {$latestVersion}"
-            );
-            
-            return true;
             
         } catch (\Exception $e) {
             $this->coveoLogger->error("Cron ProcessChangelog error: " . $e->getMessage());

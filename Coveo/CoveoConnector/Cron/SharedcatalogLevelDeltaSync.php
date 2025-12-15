@@ -74,8 +74,18 @@ class SharedcatalogLevelDeltaSync
                 return true;
             }
             
-            $this->productSync->getSharedcatalogLevelDeltaSync();
-            return true;
+            // Acquire lock to prevent concurrent delta syncs
+            if (!$this->syncProgress->acquireDeltaSyncLock()) {
+                $this->coveoLogger->info('Skipping SharedcatalogLevelDeltaSync: Another sync is currently running');
+                return true;
+            }
+            
+            try {
+                $this->productSync->getSharedcatalogLevelDeltaSync();
+                return true;
+            } finally {
+                $this->syncProgress->releaseDeltaSyncLock();
+            }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
