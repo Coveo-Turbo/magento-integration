@@ -19,13 +19,35 @@ class SyncProgress
     const CACHE_KEY = 'coveo_sync_progress';
     const CACHE_LIFETIME = 7200; // 2 hours
     
-    // Lock names for atomic locking
-    const LOCK_NAME_FULL = 'COVEO_FULL_SYNC_LOCK';
-    const LOCK_NAME_ANY = 'COVEO_SYNC_LOCK';
+    // Single lock for all sync operations - simpler, no race conditions
+    const LOCK_NAME = 'COVEO_SYNC_LOCK';
     
-    // Lock timeout (0 = non-blocking check, -1 = wait forever)
+    /**
+     * Lock timeout for delta/changelog sync (non-blocking)
+     * Value 0 means the lock attempt returns immediately:
+     * - Returns true if lock acquired successfully
+     * - Returns false if lock is held by another process (no waiting)
+     */
     const LOCK_TIMEOUT = 0;
-    const LOCK_TIMEOUT_FULL_SYNC = 300; // 5 minutes - full sync waits for delta to finish
+    
+    /**
+     * Lock timeout for full sync in seconds
+     * 
+     * Full sync will wait up to this duration for a running delta/changelog sync to finish.
+     * This allows full syncs to gracefully wait for short-running delta operations.
+     * 
+     * Behavior when timeout expires:
+     * - Magento's default LockManagerInterface (MySQL-based via GET_LOCK) returns false
+     * - The lock() method does NOT throw an exception on timeout
+     * - Caller should check return value and handle accordingly
+     * 
+     * Note: The actual timeout behavior depends on the LockManagerInterface implementation.
+     * Magento's default MySQL-based implementation (using GET_LOCK with timeout) supports
+     * this timeout parameter. Custom implementations should verify timeout support.
+     * 
+     * @see \Magento\Framework\Lock\Backend\Database for default implementation
+     */
+    const LOCK_TIMEOUT_FULL_SYNC = 300; // 5 minutes
     
     // Sync types
     const SYNC_TYPE_FULL = 'full';
@@ -66,33 +88,14 @@ class SyncProgress
     }
     
     /**
-     * Acquire lock for full sync (blocks all other syncs)
-     * Waits up to 5 minutes for any running delta/changelog to finish
+     * Acquire lock for full sync
+     * Waits up to 5 minutes for any running sync to finish
      * 
-     * @return bool True if lock acquired, false if another full sync is running or timeout
+     * @return bool True if lock acquired, false on timeout
      */
     public function acquireFullSyncLock(): bool
     {
-        // First check if another FULL sync is already running (non-blocking check)
-        // We don't want to wait for another full sync - that should fail immediately
-        if ($this->lockManager->isLocked(self::LOCK_NAME_FULL)) {
-            return false;
-        }
-        
-        // Wait for any delta/changelog to finish (up to 5 minutes)
-        // This allows full sync to proceed after delta completes
-        if (!$this->lockManager->lock(self::LOCK_NAME_ANY, self::LOCK_TIMEOUT_FULL_SYNC)) {
-            return false;
-        }
-        
-        // Now try to acquire the full sync lock (should succeed since we checked above)
-        if (!$this->lockManager->lock(self::LOCK_NAME_FULL, self::LOCK_TIMEOUT)) {
-            // Release the first lock if we can't get the second
-            $this->lockManager->unlock(self::LOCK_NAME_ANY);
-            return false;
-        }
-        
-        return true;
+        return $this->lockManager->lock(self::LOCK_NAME, self::LOCK_TIMEOUT_FULL_SYNC);
     }
     
     /**
@@ -102,19 +105,17 @@ class SyncProgress
      */
     public function releaseFullSyncLock(): bool
     {
-        $result1 = $this->lockManager->unlock(self::LOCK_NAME_FULL);
-        $result2 = $this->lockManager->unlock(self::LOCK_NAME_ANY);
-        return $result1 && $result2;
+        return $this->lockManager->unlock(self::LOCK_NAME);
     }
     
     /**
-     * Acquire lock for delta/changelog sync (blocks other delta/changelog, but not full sync check)
+     * Acquire lock for delta/changelog sync (non-blocking)
      * 
      * @return bool True if lock acquired, false if another sync is running
      */
     public function acquireDeltaSyncLock(): bool
     {
-        return $this->lockManager->lock(self::LOCK_NAME_ANY, self::LOCK_TIMEOUT);
+        return $this->lockManager->lock(self::LOCK_NAME, self::LOCK_TIMEOUT);
     }
     
     /**
@@ -124,27 +125,33 @@ class SyncProgress
      */
     public function releaseDeltaSyncLock(): bool
     {
-        return $this->lockManager->unlock(self::LOCK_NAME_ANY);
+        return $this->lockManager->unlock(self::LOCK_NAME);
     }
     
     /**
-     * Check if full sync lock is held (non-blocking)
+     * Check if sync lock is held (non-blocking)
      * 
      * @return bool
+     */
+    public function isSyncLocked(): bool
+    {
+        return $this->lockManager->isLocked(self::LOCK_NAME);
+    }
+    
+    /**
+     * @deprecated Use isSyncLocked() instead
      */
     public function isFullSyncLocked(): bool
     {
-        return $this->lockManager->isLocked(self::LOCK_NAME_FULL);
+        return $this->isSyncLocked();
     }
     
     /**
-     * Check if any sync lock is held (non-blocking)
-     * 
-     * @return bool
+     * @deprecated Use isSyncLocked() instead
      */
     public function isAnySyncLocked(): bool
     {
-        return $this->lockManager->isLocked(self::LOCK_NAME_ANY);
+        return $this->isSyncLocked();
     }
     
     /**
@@ -220,13 +227,45 @@ class SyncProgress
     
     /**
      * Check if a sync is currently running (uses atomic lock + cache fallback)
+     * 
+     * This is a read-only check with no side effects. Use detectAndHandleStaleSync()
+     * separately if you need to detect and report stale sync processes.
      *
      * @return bool
      */
     public function isSyncRunning()
     {
-        if ($this->isAnySyncLocked()) {
+        if ($this->isSyncLocked()) {
             return true;
+        }
+        
+        $progress = $this->getProgress();
+        if (!$progress || !in_array($progress['status'] ?? '', ['running', 'stopping'])) {
+            return false;
+        }
+        
+        // Check if sync is stale (process may have died) - no side effects, just return false
+        if ((time() - ($progress['last_update'] ?? 0)) > self::STALE_TIMEOUT) {
+            return false;
+        }
+        
+        return true;
+    }
+    
+    /**
+     * Detect and handle stale sync processes
+     * 
+     * Checks if a sync process appears to have died (no updates within STALE_TIMEOUT)
+     * and sets an error state if so. This method has side effects and should be called
+     * explicitly when stale sync detection and error reporting is needed.
+     *
+     * @return bool True if a stale sync was detected and handled
+     */
+    public function detectAndHandleStaleSync()
+    {
+        // Don't check if lock is held - process is still running
+        if ($this->isSyncLocked()) {
+            return false;
         }
         
         $progress = $this->getProgress();
@@ -237,10 +276,10 @@ class SyncProgress
         // Check if sync is stale (process may have died)
         if ((time() - ($progress['last_update'] ?? 0)) > self::STALE_TIMEOUT) {
             $this->setError('Sync process appears to have died (no updates for ' . self::STALE_TIMEOUT . ' seconds)');
-            return false;
+            return true;
         }
         
-        return true;
+        return false;
     }
     
     /**
@@ -253,7 +292,7 @@ class SyncProgress
         $progress = $this->getProgress();
         
         if (!$progress) {
-            return $this->isFullSyncLocked() ? self::SYNC_TYPE_FULL : null;
+            return $this->isSyncLocked() ? self::SYNC_TYPE_FULL : null;
         }
         
         if (!in_array($progress['status'] ?? '', ['running', 'stopping'])) {
@@ -264,26 +303,32 @@ class SyncProgress
     }
     
     /**
-     * Check if a full sync is currently running (uses atomic lock + cache fallback)
+     * Check if a full sync is currently running (uses atomic lock + cache for type)
+     * 
+     * First verifies the lock is actually held, then uses cache to determine sync type.
+     * This prevents false positives where stale cache might block delta syncs
+     * after a full sync has completed but cache hasn't been cleared yet.
      *
      * @return bool
      */
     public function isFullSyncRunning()
     {
-        if ($this->isFullSyncLocked()) {
-            return true;
+        // First check if any sync lock is actually held
+        if (!$this->isSyncLocked()) {
+            return false;
         }
         
+        // Lock is held - check cache to determine if it's a full sync
         $progress = $this->getProgress();
-        if (!$progress || !in_array($progress['status'] ?? '', ['running', 'stopping'])) {
-            return false;
+        
+        if ($progress && in_array($progress['status'] ?? '', ['running', 'stopping'])) {
+            if ((time() - ($progress['last_update'] ?? 0)) <= self::STALE_TIMEOUT) {
+                return ($progress['sync_type'] ?? self::SYNC_TYPE_FULL) === self::SYNC_TYPE_FULL;
+            }
         }
         
-        if ((time() - ($progress['last_update'] ?? 0)) > self::STALE_TIMEOUT) {
-            return false;
-        }
-        
-        return ($progress['sync_type'] ?? self::SYNC_TYPE_FULL) === self::SYNC_TYPE_FULL;
+        // Lock is held but no valid cache - assume full sync for safety
+        return true;
     }
     
     /**

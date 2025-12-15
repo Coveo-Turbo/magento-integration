@@ -111,17 +111,22 @@ class ProductSync extends AbstractModel
      * Store Product Data Full Sync
      *
      * @param string|null $cronRun
+     * @param bool $skipLock Skip lock acquisition (used when called from a method that already holds the lock)
      * @return array
      */
-    public function getFullSync($cronRun = null)
+    public function getFullSync($cronRun = null, $skipLock = false)
     {
-        // Acquire lock to prevent concurrent syncs
-        if (!$this->syncProgress->acquireFullSyncLock()) {
-            $this->coveoLogger->info('Full sync skipped: Could not acquire lock - another sync is running');
-            return false;
-        }
-        
+        $lockAcquired = false;
         try {
+            // Acquire lock to prevent concurrent syncs (unless already held by caller)
+            if (!$skipLock) {
+                if (!$this->syncProgress->acquireFullSyncLock()) {
+                    $this->coveoLogger->info('Full sync skipped: Could not acquire lock - another sync is running');
+                    return false;
+                }
+                $lockAcquired = true;
+            }
+            
             $debugMode = $this->dataHelper->getDebugMode();
             $isEnabled = $this->dataHelper->isActive();
             
@@ -449,7 +454,13 @@ class ProductSync extends AbstractModel
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
             return false;
         } finally {
-            $this->syncProgress->releaseFullSyncLock();
+            if ($lockAcquired) {
+                try {
+                    $this->syncProgress->releaseFullSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release full sync lock: ' . $lockException->getMessage());
+                }
+            }
         }
     }
 
@@ -467,13 +478,15 @@ class ProductSync extends AbstractModel
      */
     public function getSharedCatalogFullSync($sharedCatalogId, $cronRun = null)
     {
-        // Acquire lock to prevent concurrent syncs
-        if (!$this->syncProgress->acquireFullSyncLock()) {
-            $this->coveoLogger->info('Shared catalog full sync skipped: Could not acquire lock - another sync is running');
-            return false;
-        }
-        
+        $lockAcquired = false;
         try {
+            // Acquire lock to prevent concurrent syncs
+            if (!$this->syncProgress->acquireFullSyncLock()) {
+                $this->coveoLogger->info('Shared catalog full sync skipped: Could not acquire lock - another sync is running');
+                return false;
+            }
+            $lockAcquired = true;
+            
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
                 $sharedCatalog = $this->getSharedCatalog($sharedCatalogId);
@@ -601,7 +614,13 @@ class ProductSync extends AbstractModel
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
             return false;
         } finally {
-            $this->syncProgress->releaseFullSyncLock();
+            if ($lockAcquired) {
+                try {
+                    $this->syncProgress->releaseFullSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release full sync lock: ' . $lockException->getMessage());
+                }
+            }
         }
     }
 
@@ -2085,16 +2104,18 @@ class ProductSync extends AbstractModel
      */
     public function getStoreLevelFullSync()
     {
-        // Acquire lock to prevent concurrent syncs
-        if (!$this->syncProgress->acquireFullSyncLock()) {
-            $this->coveoLogger->info('Store level full sync skipped: Could not acquire lock - another sync is running');
-            return false;
-        }
-        
+        $lockAcquired = false;
         try {
+            // Acquire lock to prevent concurrent syncs
+            if (!$this->syncProgress->acquireFullSyncLock()) {
+                $this->coveoLogger->info('Store level full sync skipped: Could not acquire lock - another sync is running');
+                return false;
+            }
+            $lockAcquired = true;
+            
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
-                $this->getFullSync('cronRun');
+                $this->getFullSync('cronRun', true); // skipLock=true since we already hold the lock
                 
                 // Use single table (dictionary fields handle per-store values)
                 $apiKey = $this->dataHelper->getApiKey();
@@ -2175,7 +2196,13 @@ class ProductSync extends AbstractModel
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
             return false;
         } finally {
-            $this->syncProgress->releaseFullSyncLock();
+            if ($lockAcquired) {
+                try {
+                    $this->syncProgress->releaseFullSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release full sync lock: ' . $lockException->getMessage());
+                }
+            }
         }
     }
 
@@ -2350,7 +2377,15 @@ class ProductSync extends AbstractModel
             return true; // Return true to indicate intentional skip (not an error)
         }
         
+        $lockAcquired = false;
         try {
+            // Acquire delta sync lock for defense in depth
+            if (!$this->syncProgress->acquireDeltaSyncLock()) {
+                $this->coveoLogger->info('Store level delta sync skipped: Another sync operation is currently running');
+                return true; // Return true to indicate intentional skip (not an error)
+            }
+            $lockAcquired = true;
+            
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
                 // Use single table (dictionary fields handle per-store values)
@@ -2376,6 +2411,14 @@ class ProductSync extends AbstractModel
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
             return false;
+        } finally {
+            if ($lockAcquired) {
+                try {
+                    $this->syncProgress->releaseDeltaSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release delta sync lock: ' . $lockException->getMessage());
+                }
+            }
         }
     }
 
@@ -2392,7 +2435,15 @@ class ProductSync extends AbstractModel
             return true; // Return true to indicate intentional skip (not an error)
         }
         
+        $lockAcquired = false;
         try {
+            // Acquire delta sync lock for defense in depth
+            if (!$this->syncProgress->acquireDeltaSyncLock()) {
+                $this->coveoLogger->info('Shared catalog level delta sync skipped: Another sync operation is currently running');
+                return true; // Return true to indicate intentional skip (not an error)
+            }
+            $lockAcquired = true;
+            
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
                 // Check if SharedCatalog tables exist
@@ -2433,6 +2484,14 @@ class ProductSync extends AbstractModel
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
             return false;
+        } finally {
+            if ($lockAcquired) {
+                try {
+                    $this->syncProgress->releaseDeltaSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release delta sync lock: ' . $lockException->getMessage());
+                }
+            }
         }
     }
 }

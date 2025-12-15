@@ -74,8 +74,22 @@ class ProductDataSync
                 return true;
             }
             
-            $this->productSync->deltaSyncToCoveo('U');
-            return true;
+            // Acquire lock to prevent concurrent delta syncs
+            if (!$this->syncProgress->acquireDeltaSyncLock()) {
+                $this->coveoLogger->info('Skipping ProductDataSync: Another sync is currently running');
+                return true;
+            }
+            
+            try {
+                $this->productSync->deltaSyncToCoveo('U');
+                return true;
+            } finally {
+                try {
+                    $this->syncProgress->releaseDeltaSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release delta sync lock: ' . $lockException->getMessage());
+                }
+            }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
         }

@@ -165,7 +165,11 @@ class ProcessChangelog
                 
                 return true;
             } finally {
-                $this->syncProgress->releaseDeltaSyncLock();
+                try {
+                    $this->syncProgress->releaseDeltaSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release delta sync lock: ' . $lockException->getMessage());
+                }
             }
             
         } catch (\Exception $e) {
