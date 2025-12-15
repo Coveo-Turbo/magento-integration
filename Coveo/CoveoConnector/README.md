@@ -382,6 +382,10 @@ For technical support:
 - Extend stop operation to changelog and delta
 - Set setup_version='1.7.1' in module.xml (note that "bin/magento setup:upgrade" is required after connector update)
 
+### Version 1.7.2
+- Fix permanentid mapping fdor ML models (set to sku and remove leading dots)
+
+
 ---
 
 **Note**: This extension requires a valid Coveo Cloud Platform subscription and proper API credentials. Contact Coveo for platform access and API key generation.

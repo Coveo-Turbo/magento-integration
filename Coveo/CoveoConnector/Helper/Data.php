@@ -2782,7 +2782,7 @@ class Data extends AbstractHelper
             $categoryLevel2 = $allCategoryLevels[2] ?? '';
             $categoryLevel3 = $allCategoryLevels[3] ?? '';
             $productDataArray[self::DOCUMENTID] = 'product://' . $product->getId();
-            $productDataArray[self::PERMANENTID] = $product->getEntityId();
+            $productDataArray[self::PERMANENTID] = ltrim($product->getSku(), '.');
             $productDataArray[self::EC_PARENT_ID] = $product->getEntityId();
             $productDataArray[self::EC_IN_STOCK] = $this->getStockStatusCached($product->getEntityId());
             $productDataArray[self::STORE_ID] = $product->getStoreId();
