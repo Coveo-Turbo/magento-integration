@@ -24,7 +24,7 @@ use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Stdlib\DateTime\DateTime;
-use Magento\Framework\Api\SearchCriteriaBuilder;
+use Magento\Framework\Api\SearchCriteriaBuilderFactory;
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\ProductSync;
@@ -83,9 +83,9 @@ class Product implements ActionInterface, MviewActionInterface
     private $productSync;
 
     /**
-     * @var SearchCriteriaBuilder
+     * @var SearchCriteriaBuilderFactory
      */
-    private $searchCriteriaBuilder;
+    private $searchCriteriaBuilderFactory;
 
     /**
      * @var SyncProgress
@@ -101,7 +101,7 @@ class Product implements ActionInterface, MviewActionInterface
      * @param CoveoLogger $coveoLogger
      * @param DateTime $dateTime
      * @param ProductSync $productSync
-     * @param SearchCriteriaBuilder $searchCriteriaBuilder
+     * @param SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
      * @param SyncProgress $syncProgress
      */
     public function __construct(
@@ -113,7 +113,7 @@ class Product implements ActionInterface, MviewActionInterface
         CoveoLogger $coveoLogger,
         DateTime $dateTime,
         ProductSync $productSync,
-        SearchCriteriaBuilder $searchCriteriaBuilder,
+        SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
         SyncProgress $syncProgress
     ) {
         $this->indexerRegistry = $indexerRegistry;
@@ -124,7 +124,7 @@ class Product implements ActionInterface, MviewActionInterface
         $this->dataHelper = $dataHelper;
         $this->coveoLogger = $coveoLogger;
         $this->productSync = $productSync;
-        $this->searchCriteriaBuilder = $searchCriteriaBuilder;
+        $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
         $this->syncProgress = $syncProgress;
     }
     
@@ -258,7 +258,8 @@ class Product implements ActionInterface, MviewActionInterface
         
         try {
             // Build search criteria to fetch all products in one query
-            $searchCriteria = $this->searchCriteriaBuilder
+            // Use factory to create fresh builder for each batch (prevents filter accumulation)
+            $searchCriteria = $this->searchCriteriaBuilderFactory->create()
                 ->addFilter('entity_id', $productIds, 'in')
                 ->create();
             
