@@ -111,6 +111,10 @@ class ProcessChangelog
                 return true;
             }
             
+            // Clear any stale stop request from previous runs
+            // Stop flag is only for interrupting running syncs, not preventing new ones
+            $this->syncProgress->clearStopRequest();
+            
             try {
                 // Get the Coveo indexer
                 $indexer = $this->indexerRegistry->get('coveo_products');
@@ -135,8 +139,10 @@ class ProcessChangelog
                 }
                 
                 // Get list of changed product IDs
+                // Note: Duplicates are possible if a product was modified multiple times.
+                // Deduplication is handled downstream in Product::execute() to avoid
+                // redundant array_unique() calls on large arrays.
                 $productIds = $changelog->getList($currentVersion, $latestVersion);
-                $productIds = array_unique($productIds);
                 
                 if (empty($productIds)) {
                     // Update state even if no IDs (version still changed)

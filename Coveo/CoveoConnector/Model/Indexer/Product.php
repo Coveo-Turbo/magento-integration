@@ -24,9 +24,11 @@ use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Stdlib\DateTime\DateTime;
+use Magento\Framework\Api\SearchCriteriaBuilderFactory;
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 
 /**
  * Class Product
@@ -81,6 +83,16 @@ class Product implements ActionInterface, MviewActionInterface
     private $productSync;
 
     /**
+     * @var SearchCriteriaBuilderFactory
+     */
+    private $searchCriteriaBuilderFactory;
+
+    /**
+     * @var SyncProgress
+     */
+    private $syncProgress;
+
+    /**
      * @param IndexerRegistry $indexerRegistry
      * @param ProductRepositoryInterface $productRepository
      * @param StoreManagerInterface $storeManager
@@ -89,6 +101,8 @@ class Product implements ActionInterface, MviewActionInterface
      * @param CoveoLogger $coveoLogger
      * @param DateTime $dateTime
      * @param ProductSync $productSync
+     * @param SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
+     * @param SyncProgress $syncProgress
      */
     public function __construct(
         IndexerRegistry $indexerRegistry,
@@ -98,7 +112,9 @@ class Product implements ActionInterface, MviewActionInterface
         Data $dataHelper,
         CoveoLogger $coveoLogger,
         DateTime $dateTime,
-        ProductSync $productSync
+        ProductSync $productSync,
+        SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
+        SyncProgress $syncProgress
     ) {
         $this->indexerRegistry = $indexerRegistry;
         $this->productRepository = $productRepository;
@@ -108,6 +124,8 @@ class Product implements ActionInterface, MviewActionInterface
         $this->dataHelper = $dataHelper;
         $this->coveoLogger = $coveoLogger;
         $this->productSync = $productSync;
+        $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
+        $this->syncProgress = $syncProgress;
     }
     
     /**
@@ -144,6 +162,13 @@ class Product implements ActionInterface, MviewActionInterface
         $totalQueued = 0;
         
         foreach ($chunks as $chunk) {
+            // Check if stop was requested
+            if ($this->syncProgress->shouldStop()) {
+                $this->coveoLogger->info(
+                    "Coveo MView Indexer: Stop requested, halting after " . $totalQueued . " products queued"
+                );
+                break;
+            }
             $totalQueued += $this->queueProductsForSync($chunk);
         }
         
@@ -225,41 +250,59 @@ class Product implements ActionInterface, MviewActionInterface
             return 0;
         }
         
-        // Build SKU list for valid, enabled products
+        // PERFORMANCE: Use batch getList() instead of individual getById() calls
+        // This reduces N database queries to 1 query for the entire batch
         $validSkus = [];
-        foreach ($productIds as $productId) {
-            try {
-                try {
-                    $product = $this->productRepository->getById($productId, false, $primaryStoreId);
-                } catch (\Magento\Framework\Exception\NoSuchEntityException $e) {
-                    // Product was deleted - skip (deletions are handled by the delete observer)
-                    // By the time the indexer runs, the product is already removed from the database,
-                    // so we can't queue the deletion here. The observer fires before deletion and has
-                    // access to the SKU, allowing it to properly queue the deletion.
-                    if ($debugMode == 1) {
-                        $this->coveoLogger->info(
-                            "Coveo MView Indexer: Product ID {$productId} no longer exists (deletion handled by observer)"
-                        );
-                    }
-                    continue;
-                }
-                
+        $foundProductIds = [];
+        $deletionCount = 0;
+        
+        try {
+            // Build search criteria to fetch all products in one query
+            // Use factory to create fresh builder for each batch (prevents filter accumulation)
+            $searchCriteria = $this->searchCriteriaBuilderFactory->create()
+                ->addFilter('entity_id', $productIds, 'in')
+                ->create();
+            
+            $searchResult = $this->productRepository->getList($searchCriteria);
+            
+            // Process all products from the batch result
+            foreach ($searchResult->getItems() as $product) {
+                $productId = $product->getId();
+                $foundProductIds[] = $productId;
                 $sku = $product->getSku();
                 $status = $product->getStatus();
                 
                 if ($status != \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED) {
                     // Product is disabled - queue for deletion from Coveo
                     $count += $this->queueProductDeletion($productId, $connection, $this->resourceConnection->getTableName($tableName), $sku);
+                    $deletionCount++;
                     continue;
                 }
                 
                 // Add to batch for processing
                 $validSkus[$sku] = $productId;
-            } catch (\Exception $e) {
-                $this->coveoLogger->error(
-                    "Coveo MView Indexer: Error checking product ID {$productId}: " . $e->getMessage()
+            }
+            
+            // Log batch deletion summary instead of per-product messages
+            if ($deletionCount > 0 && $debugMode == 1) {
+                $this->coveoLogger->info(
+                    "Coveo MView Indexer: Queued {$deletionCount} disabled products for deletion"
                 );
             }
+            
+            // Log products that were not found (deleted between changelog entry and processing)
+            $missingIds = array_diff($productIds, $foundProductIds);
+            if (!empty($missingIds) && $debugMode == 1) {
+                $this->coveoLogger->info(
+                    "Coveo MView Indexer: " . count($missingIds) . " product IDs no longer exist (deletions handled by observer): " . 
+                    implode(', ', array_slice($missingIds, 0, 10)) . (count($missingIds) > 10 ? '...' : '')
+                );
+            }
+        } catch (\Exception $e) {
+            $this->coveoLogger->error(
+                "Coveo MView Indexer: Error batch loading products: " . $e->getMessage()
+            );
+            return $count;
         }
         
         // Process all valid products in one batch
@@ -268,6 +311,21 @@ class Product implements ActionInterface, MviewActionInterface
                 // Get all products at once by their SKUs
                 $skuList = array_keys($validSkus);
                 $productCollection = $this->dataHelper->getProductsBySku($skuList, $storeCode);
+                
+                // PERFORMANCE: Pre-load dictionary field values for the batch
+                // This replaces N×M×K productRepository calls with bulk SQL queries
+                $batchProductIds = [];
+                foreach ($productCollection as $product) {
+                    $batchProductIds[] = $product->getEntityId();
+                }
+                $this->dataHelper->preloadDictionaryValues($batchProductIds);
+                
+                // PERFORMANCE: Pre-load all categories for this batch in bulk
+                // This eliminates N+1 queries by loading all categories once instead of per-product
+                $this->dataHelper->preloadCategoriesForProducts($productCollection, $primaryStoreId);
+                
+                // PERFORMANCE: Pre-load stock status for all products in batch
+                $this->dataHelper->preloadStockStatus($batchProductIds);
                 
                 // Build JSON for all products at once
                 // getParentChildData returns an array with keys: parentProductArray, childProductArray, etc.
@@ -372,12 +430,6 @@ class Product implements ActionInterface, MviewActionInterface
                     return 0;
                 }
                 
-                if ($debugMode == 1) {
-                    $this->coveoLogger->info(
-                        "Coveo MView Indexer: Queued product SKU {$sku} (ID: {$productId}) for deletion"
-                    );
-                }
-
                 return $rowsInserted;
             }
 

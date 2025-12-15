@@ -151,6 +151,10 @@ class DeltaSyncCommand extends Command
                 $this->coveoLogger->info('CLI delta sync skipped: Another sync is currently running');
                 return Command::SUCCESS;
             }
+            
+            // Clear any stale stop request from previous runs
+            // Stop flag is only for interrupting running syncs, not preventing new ones
+            $this->syncProgress->clearStopRequest();
 
             try {
                 $output->writeln('<comment>Starting delta sync for pending product updates...</comment>');
