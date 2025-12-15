@@ -125,6 +125,10 @@ class ProductSync extends AbstractModel
                     return false;
                 }
                 $lockAcquired = true;
+                
+                // Clear any stale stop request from previous runs
+                // Stop flag is only for interrupting running syncs, not preventing new ones
+                $this->syncProgress->clearStopRequest();
             }
             
             $debugMode = $this->dataHelper->getDebugMode();

@@ -105,17 +105,15 @@ class ProcessChangelog
                 return true;
             }
             
-            // Check if stop was requested
-            if ($this->syncProgress->shouldStop()) {
-                $this->coveoLogger->info('Skipping changelog processing: Stop was requested');
-                return true;
-            }
-            
             // Acquire lock to prevent concurrent changelog processing
             if (!$this->syncProgress->acquireDeltaSyncLock()) {
                 $this->coveoLogger->info('Skipping changelog processing: Another sync is currently running');
                 return true;
             }
+            
+            // Clear any stale stop request from previous runs
+            // Stop flag is only for interrupting running syncs, not preventing new ones
+            $this->syncProgress->clearStopRequest();
             
             try {
                 // Get the Coveo indexer

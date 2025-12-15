@@ -152,15 +152,8 @@ class DeltaSyncCommand extends Command
                 return Command::SUCCESS;
             }
             
-            // Check if stop was requested
-            if ($this->syncProgress->shouldStop()) {
-                $output->writeln('<comment>Stop was requested. Clearing stop flag and exiting.</comment>');
-                $this->syncProgress->clearStopRequest();
-                $this->syncProgress->releaseDeltaSyncLock();
-                return Command::SUCCESS;
-            }
-            
             // Clear any stale stop request from previous runs
+            // Stop flag is only for interrupting running syncs, not preventing new ones
             $this->syncProgress->clearStopRequest();
 
             try {

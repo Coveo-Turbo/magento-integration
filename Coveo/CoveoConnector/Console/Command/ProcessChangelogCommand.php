@@ -173,6 +173,10 @@ class ProcessChangelogCommand extends Command
                 return Command::SUCCESS;
             }
             
+            // Clear any stale stop request from previous runs
+            // Stop flag is only for interrupting running syncs, not preventing new ones
+            $this->syncProgress->clearStopRequest();
+            
             try {
                 $output->writeln('');
                 $output->writeln('<info>========================================</info>');
