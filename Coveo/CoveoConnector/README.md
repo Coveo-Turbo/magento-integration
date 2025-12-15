@@ -377,7 +377,10 @@ For technical support:
 - Set setup_version='1.7' in module.xml (note that "bin/magento setup:upgrade" is required after connector update)
 
 
-
+### Version 1.7.1
+- Block concurrent execution of delta/changelog/full operationm
+- Extend stop operation to changelog and delta
+- Set setup_version='1.7.1' in module.xml (note that "bin/magento setup:upgrade" is required after connector update)
 
 ---
 
