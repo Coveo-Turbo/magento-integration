@@ -75,6 +75,7 @@ class ProductDataSync
             }
             
             // Acquire lock to prevent concurrent delta syncs
+            // (deltaSyncToCoveo() does not handle locking internally)
             if (!$this->syncProgress->acquireDeltaSyncLock()) {
                 $this->coveoLogger->info('Skipping ProductDataSync: Another sync is currently running');
                 return true;
@@ -92,6 +93,7 @@ class ProductDataSync
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            return false;
         }
     }
 }

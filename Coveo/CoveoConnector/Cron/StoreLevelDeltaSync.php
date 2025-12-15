@@ -74,22 +74,9 @@ class StoreLevelDeltaSync
                 return true;
             }
             
-            // Acquire lock to prevent concurrent delta syncs
-            if (!$this->syncProgress->acquireDeltaSyncLock()) {
-                $this->coveoLogger->info('Skipping delta sync: Another sync is currently running');
-                return true;
-            }
-            
-            try {
-                $this->productSync->getStoreLevelDeltaSync();
-                return true;
-            } finally {
-                try {
-                    $this->syncProgress->releaseDeltaSyncLock();
-                } catch (\Exception $lockException) {
-                    $this->coveoLogger->error('Failed to release delta sync lock: ' . $lockException->getMessage());
-                }
-            }
+            // Lock acquisition is handled internally by getStoreLevelDeltaSync() for defense in depth
+            $this->productSync->getStoreLevelDeltaSync();
+            return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);

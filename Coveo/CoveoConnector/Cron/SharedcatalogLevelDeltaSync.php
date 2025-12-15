@@ -74,22 +74,9 @@ class SharedcatalogLevelDeltaSync
                 return true;
             }
             
-            // Acquire lock to prevent concurrent delta syncs
-            if (!$this->syncProgress->acquireDeltaSyncLock()) {
-                $this->coveoLogger->info('Skipping SharedcatalogLevelDeltaSync: Another sync is currently running');
-                return true;
-            }
-            
-            try {
-                $this->productSync->getSharedcatalogLevelDeltaSync();
-                return true;
-            } finally {
-                try {
-                    $this->syncProgress->releaseDeltaSyncLock();
-                } catch (\Exception $lockException) {
-                    $this->coveoLogger->error('Failed to release delta sync lock: ' . $lockException->getMessage());
-                }
-            }
+            // Lock acquisition is handled internally by getSharedcatalogLevelDeltaSync() for defense in depth
+            $this->productSync->getSharedcatalogLevelDeltaSync();
+            return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
