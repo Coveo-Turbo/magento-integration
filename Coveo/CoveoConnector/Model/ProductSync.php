@@ -1137,6 +1137,12 @@ class ProductSync extends AbstractModel
     public function getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName = null)
     {
         try {
+            // Check if stop was requested before starting
+            if ($this->syncProgress->shouldStop()) {
+                $this->coveoLogger->info("Delta sync skipped: Stop was requested");
+                return false;
+            }
+            
             $debugMode = $this->dataHelper->getDebugMode();
             if ($debugMode == 1) {
                 $this->coveoLogger->info("getDeltaSyncToCoveoSource (File Container) called for table: $tableName, status: " . Data::PENDING . ", action: U");

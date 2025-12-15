@@ -70,32 +70,38 @@ class StopSyncCommand extends Command
         $output->writeln('');
         
         try {
+            // Check if any sync lock is held (full, delta, or changelog)
+            $isLocked = $this->syncProgress->isSyncLocked();
             $progress = $this->syncProgress->getProgress();
             
-            if (!$progress) {
-                $output->writeln('<error>No sync is currently running</error>');
+            if (!$isLocked && !$progress) {
+                $output->writeln('<comment>No sync appears to be running.</comment>');
+                $output->writeln('<info>Setting stop flag anyway in case a sync starts...</info>');
                 $output->writeln('');
-                return Command::FAILURE;
             }
             
-            if ($progress['status'] !== 'running') {
-                $output->writeln('<error>Sync is not running (status: ' . $progress['status'] . ')</error>');
-                $output->writeln('');
-                return Command::FAILURE;
-            }
-            
+            // Request stop - this sets a global flag that all sync types check
             $this->syncProgress->requestStop();
             $this->coveoLogger->info('Sync stop requested via CLI command');
             
             $output->writeln('<info>✓ Sync stop requested successfully</info>');
             $output->writeln('');
-            $output->writeln('The sync will stop after the current batch completes.');
+            $output->writeln('The sync will stop after the current operation completes.');
+            $output->writeln('This affects: Full Sync, Delta Sync, and Changelog Processing.');
             $output->writeln('');
-            $output->writeln('Current status:');
-            $output->writeln('  - Total batches: ' . $progress['total_batches']);
-            $output->writeln('  - Completed: ' . $progress['completed_batches']);
-            $output->writeln('  - Current batch: ' . $progress['current_batch']);
-            $output->writeln('');
+            
+            if ($progress && $progress['status'] === 'running') {
+                $output->writeln('Full sync status:');
+                $output->writeln('  - Total batches: ' . ($progress['total_batches'] ?? 'N/A'));
+                $output->writeln('  - Completed: ' . ($progress['completed_batches'] ?? 'N/A'));
+                $output->writeln('  - Current batch: ' . ($progress['current_batch'] ?? 'N/A'));
+                $output->writeln('');
+            }
+            
+            if ($isLocked) {
+                $output->writeln('<comment>A sync lock is currently held - waiting for release...</comment>');
+            }
+            
             $output->writeln('View progress in admin: Coveo > Sync Monitor');
             $output->writeln('');
             

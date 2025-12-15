@@ -17,7 +17,9 @@ use Magento\Framework\Lock\LockManagerInterface;
 class SyncProgress
 {
     const CACHE_KEY = 'coveo_sync_progress';
+    const CACHE_KEY_STOP_FLAG = 'coveo_sync_stop_requested';
     const CACHE_LIFETIME = 7200; // 2 hours
+    const STOP_FLAG_LIFETIME = 300; // 5 minutes - auto-expires to prevent stale flags
     
     // Single lock for all sync operations - simpler, no race conditions
     const LOCK_NAME = 'COVEO_SYNC_LOCK';
@@ -461,27 +463,65 @@ class SyncProgress
     
     /**
      * Check if sync should stop
+     * Checks both the full sync progress status and the global stop flag
      *
      * @return bool
      */
     public function shouldStop()
     {
+        // Check global stop flag (works for all sync types)
+        if ($this->isStopRequested()) {
+            return true;
+        }
+        
+        // Check full sync progress status (legacy behavior)
         $progress = $this->getProgress();
         return $progress && in_array($progress['status'], ['stopped', 'stopping']);
     }
     
     /**
-     * Request sync to stop
+     * Check if stop has been requested via the global flag
+     *
+     * @return bool
+     */
+    public function isStopRequested(): bool
+    {
+        $flag = $this->cache->load(self::CACHE_KEY_STOP_FLAG);
+        return $flag === '1';
+    }
+    
+    /**
+     * Request sync to stop (works for all sync types: full, delta, changelog)
      *
      * @return void
      */
     public function requestStop()
     {
+        // Set global stop flag that all sync types check
+        $this->cache->save(
+            '1',
+            self::CACHE_KEY_STOP_FLAG,
+            [\Magento\Framework\App\Cache\Type\Config::CACHE_TAG],
+            self::STOP_FLAG_LIFETIME
+        );
+        
+        // Also update full sync progress status if running (legacy behavior)
         $progress = $this->getProgress();
         if ($progress && $progress['status'] === 'running') {
             $progress['status'] = 'stopping';
             $progress['last_update'] = time();
             $this->updateProgress($progress);
         }
+    }
+    
+    /**
+     * Clear the stop request flag
+     * Should be called when starting a new sync
+     *
+     * @return void
+     */
+    public function clearStopRequest()
+    {
+        $this->cache->remove(self::CACHE_KEY_STOP_FLAG);
     }
 }

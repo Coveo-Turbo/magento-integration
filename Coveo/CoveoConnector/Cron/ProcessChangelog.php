@@ -105,6 +105,12 @@ class ProcessChangelog
                 return true;
             }
             
+            // Check if stop was requested
+            if ($this->syncProgress->shouldStop()) {
+                $this->coveoLogger->info('Skipping changelog processing: Stop was requested');
+                return true;
+            }
+            
             // Acquire lock to prevent concurrent changelog processing
             if (!$this->syncProgress->acquireDeltaSyncLock()) {
                 $this->coveoLogger->info('Skipping changelog processing: Another sync is currently running');
@@ -135,8 +141,10 @@ class ProcessChangelog
                 }
                 
                 // Get list of changed product IDs
+                // Note: Duplicates are possible if a product was modified multiple times.
+                // Deduplication is handled downstream in Product::execute() to avoid
+                // redundant array_unique() calls on large arrays.
                 $productIds = $changelog->getList($currentVersion, $latestVersion);
-                $productIds = array_unique($productIds);
                 
                 if (empty($productIds)) {
                     // Update state even if no IDs (version still changed)
