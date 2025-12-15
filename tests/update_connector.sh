@@ -194,9 +194,29 @@ fi
 
 echo -e "${GREEN}✓ DI compilation completed${NC}"
 
+# Update connector version in database
+echo ""
+# Extract version from module.xml
+CONNECTOR_VERSION=$(sed -n "s/.*setup_version='\([^']*\)'.*/\1/p" "${CONNECTOR_SOURCE}/CoveoConnector/etc/module.xml" | head -1)
+
+if [ -z "$CONNECTOR_VERSION" ]; then
+    echo -e "${RED}✗ Could not determine connector version from module.xml${NC}"
+    exit 1
+fi
+
+echo -e "${BLUE}Step 7: Updating connector version to ${CONNECTOR_VERSION}...${NC}"
+docker exec "$DB_CONTAINER" mysql -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" -e "UPDATE setup_module SET schema_version='${CONNECTOR_VERSION}', data_version='${CONNECTOR_VERSION}' WHERE module='Coveo_CoveoConnector';" 2>/dev/null
+
+if [ $? -eq 0 ]; then
+    echo -e "${GREEN}✓ Connector version updated to ${CONNECTOR_VERSION}${NC}"
+else
+    echo -e "${RED}✗ Failed to update connector version${NC}"
+    exit 1
+fi
+
 # Flush cache
 echo ""
-echo -e "${BLUE}Step 7: Flushing cache...${NC}"
+echo -e "${BLUE}Step 8: Flushing cache...${NC}"
 docker exec "$CONTAINER" bin/magento cache:flush
 
 if [ $? -ne 0 ]; then
@@ -212,7 +232,7 @@ echo -e "${GREEN}========================================${NC}"
 echo -e "${GREEN}Update Complete!${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
-echo -e "${GREEN}Coveo connector has been successfully updated${NC}"
+echo -e "${GREEN}Coveo connector has been successfully updated to version ${CONNECTOR_VERSION}${NC}"
 echo ""
 echo -e "${YELLOW}Next steps:${NC}"
 echo "1. Check Magento admin for Coveo configuration"
