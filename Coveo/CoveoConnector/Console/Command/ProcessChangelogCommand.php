@@ -157,11 +157,10 @@ class ProcessChangelogCommand extends Command
                 $this->state->setAreaCode(Area::AREA_CRONTAB);
             }
             
-            // Check if a full sync is currently running
+            // Check if another sync is currently running
             if ($this->syncProgress->isFullSyncRunning()) {
                 $output->writeln('');
-                $output->writeln('<info>Changelog processing skipped: Full sync is currently running.</info>');
-                $output->writeln('<comment>Changes will be captured by the full sync.</comment>');
+                $output->writeln('<info>Changelog processing skipped: Another sync is currently running.</info>');
                 $output->writeln('');
                 return Command::SUCCESS;
             }

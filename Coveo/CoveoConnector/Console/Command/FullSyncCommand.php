@@ -138,15 +138,10 @@ class FullSyncCommand extends Command
 
             // Check if another sync is currently running
             if ($this->syncProgress->isSyncRunning()) {
-                $progress = $this->syncProgress->getProgress();
-                $syncType = $progress['sync_type'] ?? 'unknown';
-                $startedAt = isset($progress['started_at']) ? date('Y-m-d H:i:s', $progress['started_at']) : 'unknown';
-                $output->writeln('<error>Another sync is currently running!</error>');
-                $output->writeln("<comment>Sync type: {$syncType}, started at: {$startedAt}</comment>");
-                $output->writeln('<comment>Full sync cannot start while another sync is in progress.</comment>');
-                $output->writeln('<comment>Use "bin/magento coveo:sync:stop" to stop the running sync if needed.</comment>');
-                $this->coveoLogger->warning('CLI full sync blocked: Another sync is currently running (type: ' . $syncType . ')');
-                return Command::FAILURE;
+                $output->writeln('<comment>Another sync is currently running.</comment>');
+                $output->writeln('<comment>Full sync skipped to avoid conflicts.</comment>');
+                $this->coveoLogger->info('CLI full sync skipped: Another sync is currently running');
+                return Command::SUCCESS;
             }
 
             $output->writeln('<comment>Starting full sync with batching enabled...</comment>');

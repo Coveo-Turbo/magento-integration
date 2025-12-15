@@ -136,13 +136,11 @@ class DeltaSyncCommand extends Command
                 return Command::FAILURE;
             }
 
-            // Check if a full sync is currently running
+            // Check if another sync is currently running
             if ($this->syncProgress->isFullSyncRunning()) {
-                $progress = $this->syncProgress->getProgress();
-                $startedAt = isset($progress['started_at']) ? date('Y-m-d H:i:s', $progress['started_at']) : 'unknown';
-                $output->writeln('<comment>A full sync is currently running (started at: ' . $startedAt . ')</comment>');
+                $output->writeln('<comment>Another sync is currently running.</comment>');
                 $output->writeln('<comment>Delta sync skipped to avoid conflicts.</comment>');
-                $this->coveoLogger->info('CLI delta sync skipped: Full sync is currently running');
+                $this->coveoLogger->info('CLI delta sync skipped: Another sync is currently running');
                 return Command::SUCCESS;
             }
 
