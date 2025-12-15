@@ -115,6 +115,12 @@ class ProductSync extends AbstractModel
      */
     public function getFullSync($cronRun = null)
     {
+        // Acquire lock to prevent concurrent syncs
+        if (!$this->syncProgress->acquireFullSyncLock()) {
+            $this->coveoLogger->info('Full sync skipped: Could not acquire lock - another sync is running');
+            return false;
+        }
+        
         try {
             $debugMode = $this->dataHelper->getDebugMode();
             $isEnabled = $this->dataHelper->isActive();
@@ -441,6 +447,9 @@ class ProductSync extends AbstractModel
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            return false;
+        } finally {
+            $this->syncProgress->releaseFullSyncLock();
         }
     }
 
@@ -458,6 +467,12 @@ class ProductSync extends AbstractModel
      */
     public function getSharedCatalogFullSync($sharedCatalogId, $cronRun = null)
     {
+        // Acquire lock to prevent concurrent syncs
+        if (!$this->syncProgress->acquireFullSyncLock()) {
+            $this->coveoLogger->info('Shared catalog full sync skipped: Could not acquire lock - another sync is running');
+            return false;
+        }
+        
         try {
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
@@ -584,6 +599,9 @@ class ProductSync extends AbstractModel
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            return false;
+        } finally {
+            $this->syncProgress->releaseFullSyncLock();
         }
     }
 
@@ -2067,6 +2085,12 @@ class ProductSync extends AbstractModel
      */
     public function getStoreLevelFullSync()
     {
+        // Acquire lock to prevent concurrent syncs
+        if (!$this->syncProgress->acquireFullSyncLock()) {
+            $this->coveoLogger->info('Store level full sync skipped: Could not acquire lock - another sync is running');
+            return false;
+        }
+        
         try {
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
@@ -2149,6 +2173,9 @@ class ProductSync extends AbstractModel
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            return false;
+        } finally {
+            $this->syncProgress->releaseFullSyncLock();
         }
     }
 
@@ -2317,6 +2344,12 @@ class ProductSync extends AbstractModel
      */
     public function getStoreLevelDeltaSync()
     {
+        // Check if a full sync is running - don't proceed if so
+        if ($this->syncProgress->isFullSyncRunning()) {
+            $this->coveoLogger->info('Store level delta sync skipped: Full sync is currently running');
+            return true; // Return true to indicate intentional skip (not an error)
+        }
+        
         try {
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
@@ -2342,6 +2375,7 @@ class ProductSync extends AbstractModel
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            return false;
         }
     }
 
@@ -2352,6 +2386,12 @@ class ProductSync extends AbstractModel
      */
     public function getSharedcatalogLevelDeltaSync()
     {
+        // Check if a full sync is running - don't proceed if so
+        if ($this->syncProgress->isFullSyncRunning()) {
+            $this->coveoLogger->info('Shared catalog level delta sync skipped: Full sync is currently running');
+            return true; // Return true to indicate intentional skip (not an error)
+        }
+        
         try {
             $isEnabled = $this->dataHelper->isActive();
             if ($isEnabled) {
@@ -2392,6 +2432,7 @@ class ProductSync extends AbstractModel
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            return false;
         }
     }
 }

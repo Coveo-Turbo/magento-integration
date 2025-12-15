@@ -14,6 +14,7 @@ namespace Coveo\CoveoConnector\Cron;
 
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
@@ -38,19 +39,27 @@ class StoreLevelFullSync
     protected $coveoLogger;
 
     /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param Data $dataHelper
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
+     * @param SyncProgress $syncProgress
      */
     public function __construct(
         Data $dataHelper,
         ProductSync $productSync,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        SyncProgress $syncProgress
     )
     {
         $this->dataHelper = $dataHelper;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
+        $this->syncProgress = $syncProgress;
     }
 
     /**
@@ -59,6 +68,14 @@ class StoreLevelFullSync
     public function execute()
     {
         try {
+            // Check if another sync is currently running - skip to avoid conflicts
+            if ($this->syncProgress->isSyncRunning()) {
+                $progress = $this->syncProgress->getProgress();
+                $syncType = $progress['sync_type'] ?? 'unknown';
+                $this->coveoLogger->info('Skipping StoreLevelFullSync: Another sync is currently running (type: ' . $syncType . ')');
+                return true;
+            }
+            
             $this->productSync->getStoreLevelFullSync();
             return true;
         } catch (\Exception $e) {

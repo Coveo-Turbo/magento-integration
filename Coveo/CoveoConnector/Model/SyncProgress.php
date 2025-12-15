@@ -12,11 +12,27 @@ namespace Coveo\CoveoConnector\Model;
 
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\Serialize\Serializer\Json;
+use Magento\Framework\Lock\LockManagerInterface;
 
 class SyncProgress
 {
     const CACHE_KEY = 'coveo_sync_progress';
     const CACHE_LIFETIME = 7200; // 2 hours
+    
+    // Lock names for atomic locking
+    const LOCK_NAME_FULL = 'COVEO_FULL_SYNC_LOCK';
+    const LOCK_NAME_ANY = 'COVEO_SYNC_LOCK';
+    
+    // Lock timeout (0 = non-blocking check, -1 = wait forever)
+    const LOCK_TIMEOUT = 0;
+    
+    // Sync types
+    const SYNC_TYPE_FULL = 'full';
+    const SYNC_TYPE_DELTA = 'delta';
+    const SYNC_TYPE_CHANGELOG = 'changelog';
+    
+    // Stale timeout in seconds (if no update for this long, consider sync dead)
+    const STALE_TIMEOUT = 1800; // 30 minutes
     
     /**
      * @var CacheInterface
@@ -29,15 +45,76 @@ class SyncProgress
     protected $json;
     
     /**
+     * @var LockManagerInterface
+     */
+    protected $lockManager;
+    
+    /**
      * @param CacheInterface $cache
      * @param Json $json
+     * @param LockManagerInterface $lockManager
      */
     public function __construct(
         CacheInterface $cache,
-        Json $json
+        Json $json,
+        LockManagerInterface $lockManager
     ) {
         $this->cache = $cache;
         $this->json = $json;
+        $this->lockManager = $lockManager;
+    }
+    
+    /**
+     * Acquire lock for full sync (blocks all other syncs)
+     * 
+     * @return bool True if lock acquired, false if another sync is running
+     */
+    public function acquireFullSyncLock(): bool
+    {
+        // Try to acquire both locks - full sync blocks everything
+        if (!$this->lockManager->lock(self::LOCK_NAME_ANY, self::LOCK_TIMEOUT)) {
+            return false;
+        }
+        
+        if (!$this->lockManager->lock(self::LOCK_NAME_FULL, self::LOCK_TIMEOUT)) {
+            // Release the first lock if we can't get the second
+            $this->lockManager->unlock(self::LOCK_NAME_ANY);
+            return false;
+        }
+        
+        return true;
+    }
+    
+    /**
+     * Release full sync lock
+     * 
+     * @return bool
+     */
+    public function releaseFullSyncLock(): bool
+    {
+        $result1 = $this->lockManager->unlock(self::LOCK_NAME_FULL);
+        $result2 = $this->lockManager->unlock(self::LOCK_NAME_ANY);
+        return $result1 && $result2;
+    }
+    
+    /**
+     * Check if full sync lock is held (non-blocking)
+     * 
+     * @return bool
+     */
+    public function isFullSyncLocked(): bool
+    {
+        return $this->lockManager->isLocked(self::LOCK_NAME_FULL);
+    }
+    
+    /**
+     * Check if any sync lock is held (non-blocking)
+     * 
+     * @return bool
+     */
+    public function isAnySyncLocked(): bool
+    {
+        return $this->lockManager->isLocked(self::LOCK_NAME_ANY);
     }
     
     /**
@@ -48,12 +125,7 @@ class SyncProgress
     public function getProgress()
     {
         $data = $this->cache->load(self::CACHE_KEY);
-        
-        if ($data) {
-            return $this->json->unserialize($data);
-        }
-        
-        return null;
+        return $data ? $this->json->unserialize($data) : null;
     }
     
     /**
@@ -89,12 +161,14 @@ class SyncProgress
      * @param int $totalProducts
      * @param string|null $storeCode
      * @param string|null $storeName
+     * @param string $syncType Type of sync: full, delta, or changelog
      * @return void
      */
-    public function startSync($totalBatches, $totalProducts, $storeCode = null, $storeName = null)
+    public function startSync($totalBatches, $totalProducts, $storeCode = null, $storeName = null, $syncType = self::SYNC_TYPE_FULL)
     {
         $this->updateProgress([
             'status' => 'running',
+            'sync_type' => $syncType,
             'started_at' => time(),
             'total_batches' => $totalBatches,
             'total_products' => $totalProducts,
@@ -112,6 +186,74 @@ class SyncProgress
             'store_code' => $storeCode,
             'store_name' => $storeName
         ]);
+    }
+    
+    /**
+     * Check if a sync is currently running (uses atomic lock + cache fallback)
+     *
+     * @return bool
+     */
+    public function isSyncRunning()
+    {
+        if ($this->isAnySyncLocked()) {
+            return true;
+        }
+        
+        $progress = $this->getProgress();
+        if (!$progress || !in_array($progress['status'] ?? '', ['running', 'stopping'])) {
+            return false;
+        }
+        
+        // Check if sync is stale (process may have died)
+        if ((time() - ($progress['last_update'] ?? 0)) > self::STALE_TIMEOUT) {
+            $this->setError('Sync process appears to have died (no updates for ' . self::STALE_TIMEOUT . ' seconds)');
+            return false;
+        }
+        
+        return true;
+    }
+    
+    /**
+     * Get the type of currently running sync
+     *
+     * @return string|null
+     */
+    public function getRunningSyncType()
+    {
+        $progress = $this->getProgress();
+        
+        if (!$progress) {
+            return $this->isFullSyncLocked() ? self::SYNC_TYPE_FULL : null;
+        }
+        
+        if (!in_array($progress['status'] ?? '', ['running', 'stopping'])) {
+            return null;
+        }
+        
+        return $progress['sync_type'] ?? self::SYNC_TYPE_FULL;
+    }
+    
+    /**
+     * Check if a full sync is currently running (uses atomic lock + cache fallback)
+     *
+     * @return bool
+     */
+    public function isFullSyncRunning()
+    {
+        if ($this->isFullSyncLocked()) {
+            return true;
+        }
+        
+        $progress = $this->getProgress();
+        if (!$progress || !in_array($progress['status'] ?? '', ['running', 'stopping'])) {
+            return false;
+        }
+        
+        if ((time() - ($progress['last_update'] ?? 0)) > self::STALE_TIMEOUT) {
+            return false;
+        }
+        
+        return ($progress['sync_type'] ?? self::SYNC_TYPE_FULL) === self::SYNC_TYPE_FULL;
     }
     
     /**
@@ -250,7 +392,7 @@ class SyncProgress
     public function shouldStop()
     {
         $progress = $this->getProgress();
-        return $progress && ($progress['status'] === 'stopped' || $progress['status'] === 'stopping');
+        return $progress && in_array($progress['status'], ['stopped', 'stopping']);
     }
     
     /**

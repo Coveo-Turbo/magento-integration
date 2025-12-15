@@ -14,6 +14,7 @@ namespace Coveo\CoveoConnector\Cron;
 
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
@@ -38,19 +39,27 @@ class SharedcatalogLevelDeltaSync
     protected $coveoLogger;
 
     /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param Data $dataHelper
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
+     * @param SyncProgress $syncProgress
      */
     public function __construct(
         Data $dataHelper,
         ProductSync $productSync,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        SyncProgress $syncProgress
     )
     {
         $this->dataHelper = $dataHelper;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
+        $this->syncProgress = $syncProgress;
     }
 
     /**
@@ -59,6 +68,12 @@ class SharedcatalogLevelDeltaSync
     public function execute()
     {
         try {
+            // Check if a full sync is currently running - skip delta sync to avoid conflicts
+            if ($this->syncProgress->isFullSyncRunning()) {
+                $this->coveoLogger->info('Skipping SharedcatalogLevelDeltaSync: Full sync is currently running');
+                return true;
+            }
+            
             $this->productSync->getSharedcatalogLevelDeltaSync();
             return true;
         } catch (\Exception $e) {

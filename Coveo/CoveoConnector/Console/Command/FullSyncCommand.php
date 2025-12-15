@@ -16,6 +16,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Data;
 use Magento\Framework\App\Area;
@@ -51,10 +52,16 @@ class FullSyncCommand extends Command
     protected $state;
 
     /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param Data $dataHelper
      * @param State $state
+     * @param SyncProgress $syncProgress
      * @param string|null $name
      */
     public function __construct(
@@ -62,12 +69,14 @@ class FullSyncCommand extends Command
         CoveoLogger $coveoLogger,
         Data $dataHelper,
         State $state,
+        SyncProgress $syncProgress,
         $name = null
     ) {
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->dataHelper = $dataHelper;
         $this->state = $state;
+        $this->syncProgress = $syncProgress;
         parent::__construct($name);
     }
 
@@ -124,6 +133,19 @@ class FullSyncCommand extends Command
             if (!$this->dataHelper->getDataIndex($storeId)) {
                 $output->writeln('<error>Product data index is not enabled!</error>');
                 $output->writeln('<comment>Enable it at: Stores > Configuration > Coveo > Coveo Connector > Data Index</comment>');
+                return Command::FAILURE;
+            }
+
+            // Check if another sync is currently running
+            if ($this->syncProgress->isSyncRunning()) {
+                $progress = $this->syncProgress->getProgress();
+                $syncType = $progress['sync_type'] ?? 'unknown';
+                $startedAt = isset($progress['started_at']) ? date('Y-m-d H:i:s', $progress['started_at']) : 'unknown';
+                $output->writeln('<error>Another sync is currently running!</error>');
+                $output->writeln("<comment>Sync type: {$syncType}, started at: {$startedAt}</comment>");
+                $output->writeln('<comment>Full sync cannot start while another sync is in progress.</comment>');
+                $output->writeln('<comment>Use "bin/magento coveo:sync:stop" to stop the running sync if needed.</comment>');
+                $this->coveoLogger->warning('CLI full sync blocked: Another sync is currently running (type: ' . $syncType . ')');
                 return Command::FAILURE;
             }
 

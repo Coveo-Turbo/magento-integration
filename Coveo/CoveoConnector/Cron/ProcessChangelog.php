@@ -22,6 +22,7 @@ namespace Coveo\CoveoConnector\Cron;
 use Magento\Framework\Indexer\IndexerRegistry;
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
@@ -51,21 +52,29 @@ class ProcessChangelog
     protected $coveoLogger;
 
     /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param IndexerRegistry $indexerRegistry
      * @param Data $dataHelper
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
+     * @param SyncProgress $syncProgress
      */
     public function __construct(
         IndexerRegistry $indexerRegistry,
         Data $dataHelper,
         ProductSync $productSync,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        SyncProgress $syncProgress
     ) {
         $this->indexerRegistry = $indexerRegistry;
         $this->dataHelper = $dataHelper;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
+        $this->syncProgress = $syncProgress;
     }
 
     /**
@@ -88,6 +97,12 @@ class ProcessChangelog
             
             if (!$isEnabled) {
                 return false;
+            }
+            
+            // Check if a full sync is currently running - skip changelog processing to avoid conflicts
+            if ($this->syncProgress->isFullSyncRunning()) {
+                $this->coveoLogger->info('Skipping changelog processing: Full sync is currently running');
+                return true;
             }
             
             // Get the Coveo indexer
