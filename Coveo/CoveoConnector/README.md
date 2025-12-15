@@ -371,7 +371,10 @@ For technical support:
 - Fix issue with incremental indexing 
 
 
-
+### Version 1.7.0
+- Changed soveoDocumentId to product://id format to avoid duplicate items after sync:delta
+- Fixed issue with removal of disabled products from index during sync:delta
+- Set setup_version='1.7' in module.xml (note that "bin/magento setup:upgrade" is required after connectorupdate)
 
 
 
