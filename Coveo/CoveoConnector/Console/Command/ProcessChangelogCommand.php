@@ -25,6 +25,7 @@ use Magento\Framework\Indexer\IndexerRegistry;
 use Magento\Framework\Mview\ViewInterface;
 use Magento\Framework\Mview\View\CollectionFactory as ViewCollectionFactory;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Model\Indexer\Product as ProductIndexer;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Data;
@@ -77,6 +78,11 @@ class ProcessChangelogCommand extends Command
     protected $productIndexer;
 
     /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param IndexerRegistry $indexerRegistry
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
@@ -84,6 +90,7 @@ class ProcessChangelogCommand extends Command
      * @param State $state
      * @param ViewCollectionFactory $viewCollectionFactory
      * @param ProductIndexer $productIndexer
+     * @param SyncProgress $syncProgress
      * @param string|null $name
      */
     public function __construct(
@@ -94,6 +101,7 @@ class ProcessChangelogCommand extends Command
         State $state,
         ViewCollectionFactory $viewCollectionFactory,
         ProductIndexer $productIndexer,
+        SyncProgress $syncProgress,
         $name = null
     ) {
         $this->indexerRegistry = $indexerRegistry;
@@ -103,6 +111,7 @@ class ProcessChangelogCommand extends Command
         $this->state = $state;
         $this->viewCollectionFactory = $viewCollectionFactory;
         $this->productIndexer = $productIndexer;
+        $this->syncProgress = $syncProgress;
         parent::__construct($name);
     }
 
@@ -148,112 +157,136 @@ class ProcessChangelogCommand extends Command
                 $this->state->setAreaCode(Area::AREA_CRONTAB);
             }
             
-            $output->writeln('');
-            $output->writeln('<info>========================================</info>');
-            $output->writeln('<info>Coveo MView Changelog Processing</info>');
-            $output->writeln('<info>========================================</info>');
-            $output->writeln('');
-            
-            $isDryRun = $input->getOption(self::OPTION_DRY_RUN);
-            $shouldProcess = $input->getOption(self::OPTION_PROCESS);
-            
-            // Get the Coveo indexer
-            $indexer = $this->indexerRegistry->get('coveo_products');
-            $view = $indexer->getView();
-            $state = $view->getState();
-            $changelog = $view->getChangelog();
-            
-            // Get version information
-            $currentVersion = $state->getVersionId();
-            $latestVersion = $changelog->getVersion();
-            
-            $output->writeln("<comment>Indexer ID:</comment> coveo_products");
-            $output->writeln("<comment>Indexer Mode:</comment> " . ($indexer->isScheduled() ? 'Update by Schedule' : 'Update on Save'));
-            $output->writeln("<comment>State Version:</comment> {$currentVersion}");
-            $output->writeln("<comment>Changelog Version:</comment> {$latestVersion}");
-            $output->writeln('');
-            
-            if ($currentVersion >= $latestVersion) {
-                $output->writeln('<info>✓ Changelog is up to date. No pending changes.</info>');
+            // Check if another sync is currently running
+            if ($this->syncProgress->isFullSyncRunning()) {
+                $output->writeln('');
+                $output->writeln('<info>Changelog processing skipped: Another sync is currently running.</info>');
                 $output->writeln('');
                 return Command::SUCCESS;
             }
             
-            // Get list of changed product IDs
-            $productIds = $changelog->getList($currentVersion, $latestVersion);
-            $productIds = array_unique($productIds);
-            
-            $output->writeln("<comment>Pending product changes:</comment> " . count($productIds));
-            
-            if (empty($productIds)) {
-                $output->writeln('<info>✓ No product changes to process.</info>');
+            // Acquire lock to prevent concurrent changelog processing
+            if (!$this->syncProgress->acquireDeltaSyncLock()) {
+                $output->writeln('');
+                $output->writeln('<info>Changelog processing skipped: Another sync is currently running.</info>');
                 $output->writeln('');
                 return Command::SUCCESS;
             }
             
-            // Show first few IDs
-            $sampleIds = array_slice($productIds, 0, 10);
-            $output->writeln("<comment>Sample IDs:</comment> " . implode(', ', $sampleIds) . (count($productIds) > 10 ? '...' : ''));
-            $output->writeln('');
-            
-            if ($isDryRun) {
-                $output->writeln('<comment>Dry run mode - no changes made.</comment>');
+            try {
                 $output->writeln('');
-                $output->writeln('To process changelog: <info>bin/magento coveo:sync:changelog</info>');
-                $output->writeln('To process and sync:  <info>bin/magento coveo:sync:changelog --process</info>');
+                $output->writeln('<info>========================================</info>');
+                $output->writeln('<info>Coveo MView Changelog Processing</info>');
+                $output->writeln('<info>========================================</info>');
                 $output->writeln('');
+                
+                $isDryRun = $input->getOption(self::OPTION_DRY_RUN);
+                $shouldProcess = $input->getOption(self::OPTION_PROCESS);
+                
+                // Get the Coveo indexer
+                $indexer = $this->indexerRegistry->get('coveo_products');
+                $view = $indexer->getView();
+                $state = $view->getState();
+                $changelog = $view->getChangelog();
+                
+                // Get version information
+                $currentVersion = $state->getVersionId();
+                $latestVersion = $changelog->getVersion();
+                
+                $output->writeln("<comment>Indexer ID:</comment> coveo_products");
+                $output->writeln("<comment>Indexer Mode:</comment> " . ($indexer->isScheduled() ? 'Update by Schedule' : 'Update on Save'));
+                $output->writeln("<comment>State Version:</comment> {$currentVersion}");
+                $output->writeln("<comment>Changelog Version:</comment> {$latestVersion}");
+                $output->writeln('');
+                
+                if ($currentVersion >= $latestVersion) {
+                    $output->writeln('<info>✓ Changelog is up to date. No pending changes.</info>');
+                    $output->writeln('');
+                    return Command::SUCCESS;
+                }
+                
+                // Get list of changed product IDs
+                $productIds = $changelog->getList($currentVersion, $latestVersion);
+                $productIds = array_unique($productIds);
+                
+                $output->writeln("<comment>Pending product changes:</comment> " . count($productIds));
+                
+                if (empty($productIds)) {
+                    $output->writeln('<info>✓ No product changes to process.</info>');
+                    $output->writeln('');
+                    return Command::SUCCESS;
+                }
+                
+                // Show first few IDs
+                $sampleIds = array_slice($productIds, 0, 10);
+                $output->writeln("<comment>Sample IDs:</comment> " . implode(', ', $sampleIds) . (count($productIds) > 10 ? '...' : ''));
+                $output->writeln('');
+                
+                if ($isDryRun) {
+                    $output->writeln('<comment>Dry run mode - no changes made.</comment>');
+                    $output->writeln('');
+                    $output->writeln('To process changelog: <info>bin/magento coveo:sync:changelog</info>');
+                    $output->writeln('To process and sync:  <info>bin/magento coveo:sync:changelog --process</info>');
+                    $output->writeln('');
+                    return Command::SUCCESS;
+                }
+                
+                // Process the changelog
+                $output->writeln('<info>Processing changelog...</info>');
+                $this->coveoLogger->info("CLI: Processing MView changelog with " . count($productIds) . " product IDs");
+                
+                // Execute the indexer to queue the products
+                $actionClassName = get_class($this->productIndexer);
+                $this->coveoLogger->info("CLI: Action instance class: {$actionClassName}");
+                $this->coveoLogger->info("CLI: Calling execute() with " . count($productIds) . " IDs: " . json_encode(array_slice($productIds, 0, 10)));
+                
+                $this->productIndexer->execute($productIds);
+                
+                $this->coveoLogger->info("CLI: execute() call completed");
+                
+                // Update the state version to mark these as processed
+                $state->setVersionId($latestVersion);
+                $state->save();
+                
+                $output->writeln("<info>✓ Queued " . count($productIds) . " products for sync</info>");
+                $output->writeln("<info>✓ Updated state version to {$latestVersion}</info>");
+                
+                // Optionally run the delta sync
+                if ($shouldProcess) {
+                    $output->writeln('');
+                    $output->writeln('<info>Running delta sync to Coveo...</info>');
+                    
+                    // Run updates
+                    $this->productSync->deltaSyncToCoveo('U');
+                    
+                    // Run deletes
+                    $this->productSync->deltaSyncToCoveo('D');
+                    
+                    $output->writeln('<info>✓ Delta sync completed</info>');
+                } else {
+                    $output->writeln('');
+                    $output->writeln('<comment>Products queued. Run delta sync to send to Coveo:</comment>');
+                    $output->writeln('  <info>bin/magento coveo:sync:delta</info>');
+                }
+                
+                $executionTime = round(microtime(true) - $startTime, 2);
+                
+                $output->writeln('');
+                $output->writeln("<info>✓ Changelog processing completed successfully!</info>");
+                $output->writeln("<comment>Execution time:</comment> {$executionTime} seconds");
+                $output->writeln('<comment>Check var/log/CoveoConnectorLog.log for detailed results</comment>');
+                $output->writeln('');
+                
+                $this->coveoLogger->info("CLI: Changelog processing completed in {$executionTime} seconds");
+                
                 return Command::SUCCESS;
+            } finally {
+                try {
+                    $this->syncProgress->releaseDeltaSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release delta sync lock: ' . $lockException->getMessage());
+                }
             }
-            
-            // Process the changelog
-            $output->writeln('<info>Processing changelog...</info>');
-            $this->coveoLogger->info("CLI: Processing MView changelog with " . count($productIds) . " product IDs");
-            
-            // Execute the indexer to queue the products
-            $actionClassName = get_class($this->productIndexer);
-            $this->coveoLogger->info("CLI: Action instance class: {$actionClassName}");
-            $this->coveoLogger->info("CLI: Calling execute() with " . count($productIds) . " IDs: " . json_encode(array_slice($productIds, 0, 10)));
-            
-            $this->productIndexer->execute($productIds);
-            
-            $this->coveoLogger->info("CLI: execute() call completed");
-            
-            // Update the state version to mark these as processed
-            $state->setVersionId($latestVersion);
-            $state->save();
-            
-            $output->writeln("<info>✓ Queued " . count($productIds) . " products for sync</info>");
-            $output->writeln("<info>✓ Updated state version to {$latestVersion}</info>");
-            
-            // Optionally run the delta sync
-            if ($shouldProcess) {
-                $output->writeln('');
-                $output->writeln('<info>Running delta sync to Coveo...</info>');
-                
-                // Run updates
-                $this->productSync->deltaSyncToCoveo('U');
-                
-                // Run deletes
-                $this->productSync->deltaSyncToCoveo('D');
-                
-                $output->writeln('<info>✓ Delta sync completed</info>');
-            } else {
-                $output->writeln('');
-                $output->writeln('<comment>Products queued. Run delta sync to send to Coveo:</comment>');
-                $output->writeln('  <info>bin/magento coveo:sync:delta</info>');
-            }
-            
-            $executionTime = round(microtime(true) - $startTime, 2);
-            
-            $output->writeln('');
-            $output->writeln("<info>✓ Changelog processing completed successfully!</info>");
-            $output->writeln("<comment>Execution time:</comment> {$executionTime} seconds");
-            $output->writeln('<comment>Check var/log/CoveoConnectorLog.log for detailed results</comment>');
-            $output->writeln('');
-            
-            $this->coveoLogger->info("CLI: Changelog processing completed in {$executionTime} seconds");
-            
-            return Command::SUCCESS;
             
         } catch (\Exception $e) {
             $output->writeln('');

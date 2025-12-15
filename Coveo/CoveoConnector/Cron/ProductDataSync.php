@@ -14,6 +14,7 @@ namespace Coveo\CoveoConnector\Cron;
 
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
@@ -38,19 +39,27 @@ class ProductDataSync
     protected $coveoLogger;
 
     /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param Data $dataHelper
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
+     * @param SyncProgress $syncProgress
      */
     public function __construct(
         Data $dataHelper,
         ProductSync $productSync,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        SyncProgress $syncProgress
     )
     {
         $this->dataHelper = $dataHelper;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
+        $this->syncProgress = $syncProgress;
     }
 
     /**
@@ -59,10 +68,32 @@ class ProductDataSync
     public function execute()
     {
         try {
-            $this->productSync->deltaSyncToCoveo('U');
-            return true;
+            // Check if a full sync is currently running - skip delta sync to avoid conflicts
+            if ($this->syncProgress->isFullSyncRunning()) {
+                $this->coveoLogger->info('Skipping ProductDataSync: Full sync is currently running');
+                return true;
+            }
+            
+            // Acquire lock to prevent concurrent delta syncs
+            // (deltaSyncToCoveo() does not handle locking internally)
+            if (!$this->syncProgress->acquireDeltaSyncLock()) {
+                $this->coveoLogger->info('Skipping ProductDataSync: Another sync is currently running');
+                return true;
+            }
+            
+            try {
+                $this->productSync->deltaSyncToCoveo('U');
+                return true;
+            } finally {
+                try {
+                    $this->syncProgress->releaseDeltaSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release delta sync lock: ' . $lockException->getMessage());
+                }
+            }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            return false;
         }
     }
 }

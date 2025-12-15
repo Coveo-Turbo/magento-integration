@@ -16,6 +16,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Data;
 use Magento\Framework\App\Area;
@@ -51,10 +52,16 @@ class DeltaSyncCommand extends Command
     protected $state;
 
     /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param Data $dataHelper
      * @param State $state
+     * @param SyncProgress $syncProgress
      * @param string|null $name
      */
     public function __construct(
@@ -62,12 +69,14 @@ class DeltaSyncCommand extends Command
         CoveoLogger $coveoLogger,
         Data $dataHelper,
         State $state,
+        SyncProgress $syncProgress,
         $name = null
     ) {
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->dataHelper = $dataHelper;
         $this->state = $state;
+        $this->syncProgress = $syncProgress;
         parent::__construct($name);
     }
 
@@ -127,31 +136,55 @@ class DeltaSyncCommand extends Command
                 return Command::FAILURE;
             }
 
-            $output->writeln('<comment>Starting delta sync for pending product updates...</comment>');
-            $output->writeln('<comment>Monitor detailed progress in: var/log/CoveoConnectorLog.log</comment>');
-            $output->writeln('');
+            // Check if another sync is currently running
+            if ($this->syncProgress->isFullSyncRunning()) {
+                $output->writeln('<comment>Another sync is currently running.</comment>');
+                $output->writeln('<comment>Delta sync skipped to avoid conflicts.</comment>');
+                $this->coveoLogger->info('CLI delta sync skipped: Another sync is currently running');
+                return Command::SUCCESS;
+            }
 
-            // Log command execution
-            $this->coveoLogger->info('CLI delta sync command started' . ($storeId ? " for store ID: {$storeId}" : ' for all stores'));
+            // Acquire lock to prevent concurrent delta syncs
+            if (!$this->syncProgress->acquireDeltaSyncLock()) {
+                $output->writeln('<comment>Another sync is currently running.</comment>');
+                $output->writeln('<comment>Delta sync skipped to avoid conflicts.</comment>');
+                $this->coveoLogger->info('CLI delta sync skipped: Another sync is currently running');
+                return Command::SUCCESS;
+            }
 
-            // Run delta sync for updates (U)
-            $output->writeln('<comment>Processing product updates...</comment>');
-            $this->productSync->deltaSyncToCoveo('U');
-            
-            // Run delta sync for deletions (D)
-            $output->writeln('<comment>Processing product deletions...</comment>');
-            $this->productSync->deltaSyncToCoveo('D');
+            try {
+                $output->writeln('<comment>Starting delta sync for pending product updates...</comment>');
+                $output->writeln('<comment>Monitor detailed progress in: var/log/CoveoConnectorLog.log</comment>');
+                $output->writeln('');
 
-            $executionTime = round(microtime(true) - $startTime, 2);
+                // Log command execution
+                $this->coveoLogger->info('CLI delta sync command started' . ($storeId ? " for store ID: {$storeId}" : ' for all stores'));
 
-            $output->writeln('');
-            $output->writeln('<info>✓ Delta sync completed successfully!</info>');
-            $output->writeln("<comment>Execution time: {$executionTime} seconds</comment>");
-            $output->writeln('<comment>Check var/log/CoveoConnectorLog.log for detailed results</comment>');
-            
-            $this->coveoLogger->info("CLI delta sync command completed successfully in {$executionTime} seconds");
-            
-            return Command::SUCCESS;
+                // Run delta sync for updates (U)
+                $output->writeln('<comment>Processing product updates...</comment>');
+                $this->productSync->deltaSyncToCoveo('U');
+                
+                // Run delta sync for deletions (D)
+                $output->writeln('<comment>Processing product deletions...</comment>');
+                $this->productSync->deltaSyncToCoveo('D');
+
+                $executionTime = round(microtime(true) - $startTime, 2);
+
+                $output->writeln('');
+                $output->writeln('<info>✓ Delta sync completed successfully!</info>');
+                $output->writeln("<comment>Execution time: {$executionTime} seconds</comment>");
+                $output->writeln('<comment>Check var/log/CoveoConnectorLog.log for detailed results</comment>');
+                
+                $this->coveoLogger->info("CLI delta sync command completed successfully in {$executionTime} seconds");
+                
+                return Command::SUCCESS;
+            } finally {
+                try {
+                    $this->syncProgress->releaseDeltaSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release delta sync lock: ' . $lockException->getMessage());
+                }
+            }
 
         } catch (\Exception $e) {
             $output->writeln('');

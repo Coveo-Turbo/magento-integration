@@ -16,6 +16,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Data;
 use Magento\Framework\App\Area;
@@ -51,10 +52,16 @@ class FullSyncCommand extends Command
     protected $state;
 
     /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param Data $dataHelper
      * @param State $state
+     * @param SyncProgress $syncProgress
      * @param string|null $name
      */
     public function __construct(
@@ -62,12 +69,14 @@ class FullSyncCommand extends Command
         CoveoLogger $coveoLogger,
         Data $dataHelper,
         State $state,
+        SyncProgress $syncProgress,
         $name = null
     ) {
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->dataHelper = $dataHelper;
         $this->state = $state;
+        $this->syncProgress = $syncProgress;
         parent::__construct($name);
     }
 
@@ -125,6 +134,14 @@ class FullSyncCommand extends Command
                 $output->writeln('<error>Product data index is not enabled!</error>');
                 $output->writeln('<comment>Enable it at: Stores > Configuration > Coveo > Coveo Connector > Data Index</comment>');
                 return Command::FAILURE;
+            }
+
+            // Check if another sync is currently running
+            if ($this->syncProgress->isSyncRunning()) {
+                $output->writeln('<comment>Another sync is currently running.</comment>');
+                $output->writeln('<comment>Full sync skipped to avoid conflicts.</comment>');
+                $this->coveoLogger->info('CLI full sync skipped: Another sync is currently running');
+                return Command::SUCCESS;
             }
 
             $output->writeln('<comment>Starting full sync with batching enabled...</comment>');
