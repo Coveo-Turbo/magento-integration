@@ -449,7 +449,7 @@ public function testGetProductSkusByIdsRetrievesSkus()
 If integration tests fail during bootstrap (e.g., `setup:install` fails), run this command to fix the database configuration in the Docker container:
 
 ```bash
-docker exec magento247-phpfpm-1 sh -c "cat <<EOF > /var/www/html/dev/tests/integration/etc/install-config-mysql.php
+docker exec magento247-phpfpm-1 sh -c "cat <<'EOF' > /var/www/html/dev/tests/integration/etc/install-config-mysql.php
 <?php
 return [
     'db-host' => 'db',

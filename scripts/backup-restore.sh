@@ -201,11 +201,6 @@ restore() {
             fi
         fi
         print_success "Database restored"
-        
-        # Flush Redis cache
-        print_info "Flushing Redis cache..."
-        docker exec magento247-redis-1 redis-cli FLUSHALL > /dev/null 2>&1 || true
-        print_success "Redis cache flushed"
     else
         print_error "Database backup not found: $DB_DUMP"
     fi

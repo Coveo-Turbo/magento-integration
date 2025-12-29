@@ -64,7 +64,7 @@ class ProductSaveObserverTest extends TestCase
         // Clean up sync table test records by SKU prefix
         $this->connection->delete(
             $this->resourceConnection->getTableName('coveo_record_sync'),
-            ['product_sku LIKE ?' => 'test-%']
+            ['product_sku LIKE ?' => 'TEST-SKU-%']
         );
 
         $this->createdProductIds = [];
@@ -78,7 +78,7 @@ class ProductSaveObserverTest extends TestCase
             ->setAttributeSetId(4)
             ->setWebsiteIds([1])
             ->setName('Test Product for Sync ' . time())
-            ->setSku('test-sync-' . time())
+            ->setSku('TEST-SKU-SYNC-' . time())
             ->setPrice(99.99)
             ->setStatus(Status::STATUS_ENABLED)
             ->setVisibility(Visibility::VISIBILITY_BOTH)
@@ -112,7 +112,7 @@ class ProductSaveObserverTest extends TestCase
             ->setAttributeSetId(4)
             ->setWebsiteIds([1])
             ->setName('Test Product Update ' . time())
-            ->setSku('test-update-' . time())
+            ->setSku('TEST-SKU-UPDATE-' . time())
             ->setPrice(49.99)
             ->setStatus(Status::STATUS_ENABLED)
             ->setVisibility(Visibility::VISIBILITY_BOTH)
@@ -156,7 +156,7 @@ class ProductSaveObserverTest extends TestCase
             ->setAttributeSetId(4)
             ->setWebsiteIds([1])
             ->setName('Test Product Disable ' . time())
-            ->setSku('test-disable-' . time())
+            ->setSku('TEST-SKU-DISABLE-' . time())
             ->setPrice(79.99)
             ->setStatus(Status::STATUS_ENABLED)
             ->setVisibility(Visibility::VISIBILITY_BOTH)

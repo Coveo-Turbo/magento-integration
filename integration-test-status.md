@@ -104,12 +104,17 @@ make deploy && make test-all           # ~45 sec
 
 **Actual Schema:** The coveo_record_sync table uses product_sku (not product_id) as the primary identifier
 
-### Observer Tests Removed
-**Issue:** ProductSaveObserverTest was failing because observers are disabled in global scope
+### Observer Tests Updated (Not Currently Running)
+**Issue:** ProductSaveObserverTest tests were failing due to incorrect schema assumptions (product_id vs product_sku)
 
-**Resolution:** Removed test file - the architecture uses MView (Materialized View) for change detection, not observers. The observers in `etc/adminhtml/events.xml` are commented out by design.
+**Resolution:** Updated ProductSaveObserverTest.php to use correct schema (product_sku, sync_status, timestamp). However, these tests are not currently included in the integration test suite because the observers they test are disabled in global scope (`etc/events.xml` has observers commented out).
 
-**Rationale:** MView + ProcessChangelog cron is the intended sync mechanism, making observer tests irrelevant.
+**Current Status:** The test file exists and has been updated for schema compatibility, but these 3 tests are not executed during `make test-integration` because:
+1. Observers are only enabled in adminhtml scope (`etc/adminhtml/events.xml`)
+2. The architecture primarily uses MView + ProcessChangelog cron for change detection
+3. Observer-based sync is a secondary mechanism for admin-initiated changes only
+
+**Rationale:** The passing integration tests (8 tests in SyncTable and ProcessChangelog) validate the core sync mechanism. Observer tests would require adminhtml context setup and test a secondary sync path that's less critical for validation.
 
 ## Known Limitations
 
