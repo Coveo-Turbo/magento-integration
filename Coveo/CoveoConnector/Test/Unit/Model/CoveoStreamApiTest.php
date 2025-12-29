@@ -69,18 +69,555 @@ class CoveoStreamApiTest extends TestCase
     }
 
     /**
-     * NOTE: These are template tests showing dependency injection patterns.
-     * TODO: Add tests for actual CoveoStreamApi methods like:
-     * - testGetOpenStreamCreatesStream()
-     * - testAddDocumentToStream()  
-     * - testCloseStreamReturnsFileId()
-     * Mock the Curl client to return expected responses and verify method calls.
+     * Test getOpenStream returns response body on success
      */
-    public function testDependenciesAreInjected()
+    public function testGetOpenStreamReturnsBodyOnSuccess()
     {
-        // Verify all required dependencies are configured
-        $this->assertInstanceOf(Curl::class, $this->curlMock);
-        $this->assertInstanceOf(Data::class, $this->dataHelperMock);
-        $this->assertInstanceOf(CoveoLogger::class, $this->loggerMock);
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+        $expectedResponse = '{"streamId":"abc123","uploadUri":"https://upload.url"}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->dataHelperMock
+            ->expects($this->never())
+            ->method('getSendEmail');
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setHeaders')
+            ->with([
+                'Content-Type' => 'application/json',
+                'Authorization' => 'Bearer ' . $apiKey
+            ]);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('post')
+            ->with(
+                $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/open',
+                '{}'
+            );
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('getStatus')
+            ->willReturn(201);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('getBody')
+            ->willReturn($expectedResponse);
+
+        $result = $this->streamApi->getOpenStream($apiUrl, $apiKey, $organizationId, $sourceId);
+
+        $this->assertEquals($expectedResponse, $result);
+    }
+
+    /**
+     * Test getOpenStream returns false on HTTP error
+     */
+    public function testGetOpenStreamReturnsFalseOnHttpError()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->dataHelperMock
+            ->expects($this->never())
+            ->method('getSendEmail');
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(401);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn('{"error":"Unauthorized"}');
+
+        $result = $this->streamApi->getOpenStream($apiUrl, $apiKey, $organizationId, $sourceId);
+
+        $this->assertFalse($result);
+    }
+
+    /**
+     * Test getOpenStream logs debug information when debug mode is enabled
+     */
+    public function testGetOpenStreamLogsInDebugMode()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key-12345';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(1);
+
+        $expectedLogPatterns = [
+            'Open Stream - Request URL',
+            'Open Stream - API KEY'
+        ];
+        $logCallIndex = 0;
+
+        $this->loggerMock
+            ->expects($this->atLeast(3))
+            ->method('info')
+            ->willReturnCallback(function ($message) use (&$logCallIndex, $expectedLogPatterns) {
+                if ($logCallIndex < count($expectedLogPatterns)) {
+                    \PHPUnit\Framework\Assert::assertStringContainsString(
+                        $expectedLogPatterns[$logCallIndex],
+                        $message,
+                        "Log message at index {$logCallIndex} should contain expected pattern"
+                    );
+                    $logCallIndex++;
+                }
+            });
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(201);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn('{"streamId":"test"}');
+
+        $this->streamApi->getOpenStream($apiUrl, $apiKey, $organizationId, $sourceId);
+    }
+
+    /**
+     * Test getOpenStream handles exceptions and logs errors
+     */
+    public function testGetOpenStreamHandlesException()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+        $exceptionMessage = 'Connection timeout';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->method('post')
+            ->willThrowException(new \Exception($exceptionMessage));
+
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains($exceptionMessage));
+
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
+
+        $result = $this->streamApi->getOpenStream($apiUrl, $apiKey, $organizationId, $sourceId);
+
+        $this->assertFalse($result);
+    }
+
+    /**
+     * Test getAddUpdateStream returns true on empty response body (success)
+     */
+    public function testGetAddUpdateStreamReturnsTrueOnEmptyResponse()
+    {
+        $apiUrl = 'https://upload.url/path';
+        $apiKey = 'test-api-key';
+        $jsonData = '{"AddOrUpdate":[{"documentId":"123","data":{"title":"Test"}}]}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        // resetCurlState() calls setOption twice, then the method calls it twice more
+        $expectedSetOptionCalls = [
+            [CURLOPT_CUSTOMREQUEST, null],   // resetCurlState
+            [CURLOPT_POSTFIELDS, null],      // resetCurlState
+            [CURLOPT_CUSTOMREQUEST, 'PUT'],  // actual PUT setup
+            [CURLOPT_POSTFIELDS, $jsonData]  // actual PUT data
+        ];
+        $setOptionCallIndex = 0;
+
+        $this->curlMock
+            ->expects($this->exactly(4))
+            ->method('setOption')
+            ->willReturnCallback(function ($option, $value) use (&$setOptionCallIndex, $expectedSetOptionCalls) {
+                \PHPUnit\Framework\Assert::assertLessThan(
+                    count($expectedSetOptionCalls),
+                    $setOptionCallIndex,
+                    'setOption called more times than expected'
+                );
+                [$expectedOption, $expectedValue] = $expectedSetOptionCalls[$setOptionCallIndex++];
+                \PHPUnit\Framework\Assert::assertSame($expectedOption, $option);
+                \PHPUnit\Framework\Assert::assertSame($expectedValue, $value);
+            });
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setHeaders')
+            ->with([
+                'Content-Type' => 'application/octet-stream',
+                'x-amz-server-side-encryption' => 'AES256'
+            ]);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(200);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn(''); // Empty response = success
+
+        $result = $this->streamApi->getAddUpdateStream($apiUrl, $apiKey, $jsonData);
+
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Test getAddUpdateStream returns false on HTTP error
+     */
+    public function testGetAddUpdateStreamReturnsFalseOnError()
+    {
+        $apiUrl = 'https://upload.url/path';
+        $apiKey = 'test-api-key';
+        $jsonData = '{"AddOrUpdate":[{"documentId":"123"}]}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        // Mock filesystem for saveRequestToFile
+        $directoryWriteMock = $this->createMock(\Magento\Framework\Filesystem\Directory\WriteInterface::class);
+        $directoryWriteMock
+            ->method('isDirectory')
+            ->willReturn(true);
+        
+        $directoryWriteMock
+            ->method('writeFile')
+            ->willReturn(true);
+        
+        $directoryWriteMock
+            ->method('getAbsolutePath')
+            ->willReturn('/var/www/html/var/coveo_requests/add_update_stream_2024-01-01_120000_001_status403.json');
+        
+        $this->filesystemMock
+            ->method('getDirectoryWrite')
+            ->willReturn($directoryWriteMock);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(403);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn('{"error":"Forbidden"}');
+
+        // Now error log should be called since saveRequestToFile returns a path
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains('Error response (HTTP 403)'));
+
+        $result = $this->streamApi->getAddUpdateStream($apiUrl, $apiKey, $jsonData);
+
+        $this->assertFalse($result);
+    }
+
+    /**
+     * Test getAddUpdateStream saves request file in debug mode on success
+     */
+    public function testGetAddUpdateStreamSavesFileInDebugModeOnSuccess()
+    {
+        $apiUrl = 'https://upload.url/path';
+        $apiKey = 'test-api-key';
+        $jsonData = '{"AddOrUpdate":[{"documentId":"123","data":{"title":"Test"}}]}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(1); // Debug mode enabled
+
+        // Mock filesystem for saveRequestToFile
+        $directoryWriteMock = $this->createMock(\Magento\Framework\Filesystem\Directory\WriteInterface::class);
+        $directoryWriteMock
+            ->expects($this->once())
+            ->method('isDirectory')
+            ->willReturn(true);
+        
+        $directoryWriteMock
+            ->expects($this->once())
+            ->method('writeFile')
+            ->willReturn(true);
+        
+        $directoryWriteMock
+            ->expects($this->once())
+            ->method('getAbsolutePath')
+            ->willReturn('/var/www/html/var/coveo_requests/add_update_stream_2024-01-01_120000_001_status200.json');
+        
+        $this->filesystemMock
+            ->method('getDirectoryWrite')
+            ->willReturn($directoryWriteMock);
+
+        // Mock curl methods
+        $this->curlMock
+            ->method('setHeaders')
+            ->willReturn(null);
+
+        $this->curlMock
+            ->method('setTimeout')
+            ->willReturn(null);
+
+        $this->curlMock
+            ->method('setOption')
+            ->willReturn(null);
+
+        $this->curlMock
+            ->method('get')
+            ->willReturn(null);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(200);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn(''); // Empty response = success
+
+        // Should log debug info and file save info in debug mode
+        // We verify at least one call contains the file save message
+        $this->loggerMock
+            ->expects($this->atLeastOnce())
+            ->method('info')
+            ->willReturnCallback(function ($message) {
+                // Allow any info message, test verifies method is called
+                return null;
+            });
+
+        $result = $this->streamApi->getAddUpdateStream($apiUrl, $apiKey, $jsonData);
+
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Test getAddUpdateStream handles exception
+     */
+    public function testGetAddUpdateStreamHandlesException()
+    {
+        $apiUrl = 'https://upload.url/path';
+        $apiKey = 'test-api-key';
+        $jsonData = '{"AddOrUpdate":[]}';
+        $exceptionMessage = 'Network error';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        // Mock filesystem for exception handler that tries to save file
+        $directoryWriteMock = $this->createMock(\Magento\Framework\Filesystem\Directory\WriteInterface::class);
+        $directoryWriteMock
+            ->method('isDirectory')
+            ->willReturn(true);
+        
+        $this->filesystemMock
+            ->method('getDirectoryWrite')
+            ->willReturn($directoryWriteMock);
+
+        $this->curlMock
+            ->method('get')
+            ->willThrowException(new \Exception($exceptionMessage));
+
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains($exceptionMessage));
+
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
+
+        $result = $this->streamApi->getAddUpdateStream($apiUrl, $apiKey, $jsonData);
+
+        $this->assertFalse($result);
+    }
+
+    /**
+     * Test getCloseStream returns true on success
+     */
+    public function testGetCloseStreamReturnsTrueOnSuccess()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+        $streamId = 'stream-123';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        // resetCurlState() calls setOption twice, then the method calls it once more
+        $expectedSetOptionCalls = [
+            [CURLOPT_CUSTOMREQUEST, null],  // resetCurlState
+            [CURLOPT_POSTFIELDS, null],     // resetCurlState
+            [CURLOPT_CUSTOMREQUEST, 'POST'] // actual POST setup
+        ];
+        $setOptionCallIndex = 0;
+
+        $this->curlMock
+            ->expects($this->exactly(3))
+            ->method('setOption')
+            ->willReturnCallback(function ($option, $value) use (&$setOptionCallIndex, $expectedSetOptionCalls) {
+                \PHPUnit\Framework\Assert::assertSame(
+                    $expectedSetOptionCalls[$setOptionCallIndex][0],
+                    $option,
+                    'Unexpected CURLOPT option passed to setOption()'
+                );
+                \PHPUnit\Framework\Assert::assertSame(
+                    $expectedSetOptionCalls[$setOptionCallIndex][1],
+                    $value,
+                    'Unexpected CURLOPT value passed to setOption()'
+                );
+                $setOptionCallIndex++;
+            });
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setHeaders')
+            ->with([
+                'Authorization' => 'Bearer ' . $apiKey,
+                'Content-Type' => 'application/json'
+            ]);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('get')
+            ->with($apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/close');
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(200);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn('{"status":"success"}');
+
+        $result = $this->streamApi->getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
+
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Test getCloseStream returns true on 202 Accepted status
+     */
+    public function testGetCloseStreamAccepts202Status()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+        $streamId = 'stream-123';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(202);
+
+        $result = $this->streamApi->getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
+
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Test getCloseStream returns false on error
+     */
+    public function testGetCloseStreamReturnsFalseOnError()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+        $streamId = 'stream-123';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(1);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(400);
+
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains('Failed with status: 400'));
+
+        $result = $this->streamApi->getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
+
+        $this->assertFalse($result);
+    }
+
+    /**
+     * Test getCloseStream handles exception
+     */
+    public function testGetCloseStreamHandlesException()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+        $streamId = 'stream-123';
+        $exceptionMessage = 'Connection timeout';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->method('get')
+            ->willThrowException(new \Exception($exceptionMessage));
+
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains($exceptionMessage));
+
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
+
+        $result = $this->streamApi->getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
+
+        $this->assertFalse($result);
     }
 }
