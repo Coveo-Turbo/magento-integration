@@ -817,4 +817,370 @@ class CoveoStreamApiTest extends TestCase
 
         $this->assertFalse($result);
     }
+
+    // ==========================================
+    // getOpenFileContainer Tests
+    // ==========================================
+
+    /**
+     * Test getOpenFileContainer returns response body on success
+     */
+    public function testGetOpenFileContainerReturnsResponseOnSuccess()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $expectedUrl = $apiUrl . 'organizations/' . $organizationId . '/files?useVirtualHostedStyleUrl=true';
+        $expectedResponse = '{"uploadUri":"https://s3.amazonaws.com/upload","fileId":"file-123"}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->dataHelperMock
+            ->method('getEnableEmailDelta')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setHeaders')
+            ->with([
+                'Content-Type' => 'application/json',
+                'Accept' => 'application/json',
+                'Authorization' => 'Bearer ' . $apiKey
+            ]);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('post')
+            ->with($expectedUrl, '[]');
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn($expectedResponse);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(200);
+
+        $result = $this->streamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
+
+        $this->assertEquals($expectedResponse, $result);
+    }
+
+    /**
+     * Test getOpenFileContainer sends success email when delta email is enabled
+     */
+    public function testGetOpenFileContainerSendsEmailWhenDeltaEnabled()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $expectedResponse = '{"uploadUri":"https://s3.amazonaws.com/upload","fileId":"file-123"}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->dataHelperMock
+            ->method('getEnableEmailDelta')
+            ->willReturn(1);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn($expectedResponse);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(200);
+
+        // Should send success email when EnableEmailDelta is 1
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with('Open File Container : ' . $expectedResponse, Data::SUCCESS, null);
+
+        $result = $this->streamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
+
+        $this->assertEquals($expectedResponse, $result);
+    }
+
+    /**
+     * Test getOpenFileContainer handles exception and sends error email
+     */
+    public function testGetOpenFileContainerHandlesException()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $exceptionMessage = 'Network error';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->dataHelperMock
+            ->method('getEnableEmailDelta')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->method('post')
+            ->willThrowException(new \Exception($exceptionMessage));
+
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($exceptionMessage);
+
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
+
+        $result = $this->streamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
+
+        $this->assertNull($result);
+    }
+
+    // ==========================================
+    // getFileUpdateContainer Tests
+    // ==========================================
+
+    /**
+     * Test getFileUpdateContainer returns true on empty response (success)
+     */
+    public function testGetFileUpdateContainerReturnsTrueOnEmptyResponse()
+    {
+        $apiUrl = 'https://s3.amazonaws.com/upload-url';
+        $jsonData = '{"addOrUpdate":[{"documentId":"doc1"}]}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setHeaders')
+            ->with([
+                'Content-Type' => 'application/octet-stream',
+                'x-amz-server-side-encryption' => 'AES256'
+            ]);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('get')
+            ->with($apiUrl);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn('');
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(200);
+
+        $result = $this->streamApi->getFileUpdateContainer($apiUrl, $jsonData);
+
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Test getFileUpdateContainer returns false on non-empty response
+     */
+    public function testGetFileUpdateContainerReturnsFalseOnNonEmptyResponse()
+    {
+        $apiUrl = 'https://s3.amazonaws.com/upload-url';
+        $jsonData = '{"addOrUpdate":[{"documentId":"doc1"}]}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn('{"error":"some error"}');
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(200);
+
+        $result = $this->streamApi->getFileUpdateContainer($apiUrl, $jsonData);
+
+        $this->assertFalse($result);
+    }
+
+    /**
+     * Test getFileUpdateContainer handles exception and sends error email
+     */
+    public function testGetFileUpdateContainerHandlesException()
+    {
+        $apiUrl = 'https://s3.amazonaws.com/upload-url';
+        $jsonData = '{"addOrUpdate":[{"documentId":"doc1"}]}';
+        $exceptionMessage = 'Upload failed';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->method('get')
+            ->willThrowException(new \Exception($exceptionMessage));
+
+        // Mock filesystem for saveRequestToFile call in exception handler
+        $directoryWriteMock = $this->createMock(\Magento\Framework\Filesystem\Directory\WriteInterface::class);
+        $directoryWriteMock->method('isDirectory')->willReturn(true);
+        $this->filesystemMock
+            ->method('getDirectoryWrite')
+            ->willReturn($directoryWriteMock);
+
+        $this->loggerMock
+            ->expects($this->atLeastOnce())
+            ->method('error');
+
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
+
+        $result = $this->streamApi->getFileUpdateContainer($apiUrl, $jsonData);
+
+        $this->assertFalse($result);
+    }
+
+    // ==========================================
+    // getCloseFileContainer Tests
+    // ==========================================
+
+    /**
+     * Test getCloseFileContainer returns response body on success
+     */
+    public function testGetCloseFileContainerReturnsResponseOnSuccess()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $fileId = 'file-123';
+        $sourceId = 'source-456';
+        $expectedUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/update?fileId=' . $fileId;
+        $expectedResponse = '{"orderingId":"order-789"}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->dataHelperMock
+            ->method('getEnableEmailDelta')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setHeaders')
+            ->with([
+                'Content-Type' => 'application/json',
+                'Accept' => 'application/json',
+                'Authorization' => 'Bearer ' . $apiKey
+            ]);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('get')
+            ->with($expectedUrl);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn($expectedResponse);
+
+        $result = $this->streamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $fileId, $sourceId);
+
+        $this->assertEquals($expectedResponse, $result);
+    }
+
+    /**
+     * Test getCloseFileContainer sends success email when delta email is enabled
+     */
+    public function testGetCloseFileContainerSendsEmailWhenDeltaEnabled()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $fileId = 'file-123';
+        $sourceId = 'source-456';
+        $expectedResponse = '{"orderingId":"order-789"}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->dataHelperMock
+            ->method('getEnableEmailDelta')
+            ->willReturn(1);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn($expectedResponse);
+
+        // Should send success email when EnableEmailDelta is 1
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with('Delta sync done successfully.', Data::SUCCESS, null);
+
+        $result = $this->streamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $fileId, $sourceId);
+
+        $this->assertEquals($expectedResponse, $result);
+    }
+
+    /**
+     * Test getCloseFileContainer handles exception and sends error email
+     */
+    public function testGetCloseFileContainerHandlesException()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $fileId = 'file-123';
+        $sourceId = 'source-456';
+        $exceptionMessage = 'Close failed';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->dataHelperMock
+            ->method('getEnableEmailDelta')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->method('get')
+            ->willThrowException(new \Exception($exceptionMessage));
+
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($exceptionMessage);
+
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
+
+        $result = $this->streamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $fileId, $sourceId);
+
+        $this->assertNull($result);
+    }
 }
