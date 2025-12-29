@@ -61,13 +61,11 @@ class ProductSaveObserverTest extends TestCase
             }
         }
 
-        // Clean up sync table test records
-        if (!empty($this->createdProductIds)) {
-            $this->connection->delete(
-                $this->resourceConnection->getTableName('coveo_record_sync'),
-                ['product_id IN (?)' => $this->createdProductIds]
-            );
-        }
+        // Clean up sync table test records by SKU prefix
+        $this->connection->delete(
+            $this->resourceConnection->getTableName('coveo_record_sync'),
+            ['product_sku LIKE ?' => 'TEST-SKU-%']
+        );
 
         $this->createdProductIds = [];
     }
@@ -80,7 +78,7 @@ class ProductSaveObserverTest extends TestCase
             ->setAttributeSetId(4)
             ->setWebsiteIds([1])
             ->setName('Test Product for Sync ' . time())
-            ->setSku('test-sync-' . time())
+            ->setSku('TEST-SKU-SYNC-' . time())
             ->setPrice(99.99)
             ->setStatus(Status::STATUS_ENABLED)
             ->setVisibility(Visibility::VISIBILITY_BOTH)
@@ -92,17 +90,17 @@ class ProductSaveObserverTest extends TestCase
         // Check if sync record was created (observers execute synchronously)
         $select = $this->connection->select()
             ->from($this->resourceConnection->getTableName('coveo_record_sync'))
-            ->where('product_id = ?', $product->getId())
-            ->order('created_at DESC')
+            ->where('product_sku = ?', $product->getSku())
+            ->order('timestamp DESC')
             ->limit(1);
 
         $syncRecord = $this->connection->fetchRow($select);
 
         $this->assertNotEmpty($syncRecord, 'Sync record should be created after product save');
-        $this->assertEquals($product->getId(), $syncRecord['product_id']);
+        $this->assertEquals($product->getSku(), $syncRecord['product_sku']);
         $this->assertTrue(
-            in_array($syncRecord['action'], ['add', 'update']),
-            'Action should be add or update, got: ' . $syncRecord['action']
+            in_array($syncRecord['action'], ['U', 'I']),
+            'Action should be U (update) or I (insert), got: ' . $syncRecord['action']
         );
     }
 
@@ -114,7 +112,7 @@ class ProductSaveObserverTest extends TestCase
             ->setAttributeSetId(4)
             ->setWebsiteIds([1])
             ->setName('Test Product Update ' . time())
-            ->setSku('test-update-' . time())
+            ->setSku('TEST-SKU-UPDATE-' . time())
             ->setPrice(49.99)
             ->setStatus(Status::STATUS_ENABLED)
             ->setVisibility(Visibility::VISIBILITY_BOTH)
@@ -128,7 +126,7 @@ class ProductSaveObserverTest extends TestCase
         // Get initial record count
         $select = $this->connection->select()
             ->from($this->resourceConnection->getTableName('coveo_record_sync'), ['COUNT(*)'])
-            ->where('product_id = ?', $product->getId());
+            ->where('product_sku = ?', $product->getSku());
         $initialCount = $this->connection->fetchOne($select);
 
         // Update the product
@@ -140,7 +138,7 @@ class ProductSaveObserverTest extends TestCase
         // Check if new sync record was created
         $select = $this->connection->select()
             ->from($this->resourceConnection->getTableName('coveo_record_sync'), ['COUNT(*)'])
-            ->where('product_id = ?', $product->getId());
+            ->where('product_sku = ?', $product->getSku());
         $updatedCount = $this->connection->fetchOne($select);
 
         $this->assertGreaterThan(
@@ -158,7 +156,7 @@ class ProductSaveObserverTest extends TestCase
             ->setAttributeSetId(4)
             ->setWebsiteIds([1])
             ->setName('Test Product Disable ' . time())
-            ->setSku('test-disable-' . time())
+            ->setSku('TEST-SKU-DISABLE-' . time())
             ->setPrice(79.99)
             ->setStatus(Status::STATUS_ENABLED)
             ->setVisibility(Visibility::VISIBILITY_BOTH)
@@ -176,17 +174,17 @@ class ProductSaveObserverTest extends TestCase
         // Check if sync record was created
         $select = $this->connection->select()
             ->from($this->resourceConnection->getTableName('coveo_record_sync'))
-            ->where('product_id = ?', $product->getId())
-            ->order('created_at DESC')
+            ->where('product_sku = ?', $product->getSku())
+            ->order('timestamp DESC')
             ->limit(1);
 
         $syncRecord = $this->connection->fetchRow($select);
 
         $this->assertNotEmpty($syncRecord, 'Sync record should be created after product disable');
-        // Action could be 'update' or 'delete' depending on configuration
+        // Action could be 'U' (update) or 'D' (delete) depending on configuration
         $this->assertTrue(
-            in_array($syncRecord['action'], ['update', 'delete']),
-            'Action should be update or delete, got: ' . $syncRecord['action']
+            in_array($syncRecord['action'], ['U', 'D']),
+            'Action should be U (update) or D (delete), got: ' . $syncRecord['action']
         );
     }
 }

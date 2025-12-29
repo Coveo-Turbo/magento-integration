@@ -12,7 +12,6 @@ make sync && make test-quick  # Fast iteration: 7 seconds total
 # NOTE: Always run 'make sync' after editing files to push changes to Docker!
 ```
 
-**Current Test Status:** 25 unit tests, 78 assertions - all passing
 
 ## Core Principles
 
@@ -444,6 +443,37 @@ public function testGetProductSkusByIdsRetrievesSkus()
 ```
 
 ## Troubleshooting
+
+### Integration Test Environment Fix
+
+If integration tests fail during bootstrap (e.g., `setup:install` fails), run this command to fix the database configuration in the Docker container:
+
+```bash
+docker exec magento247-phpfpm-1 sh -c "cat <<'EOF' > /var/www/html/dev/tests/integration/etc/install-config-mysql.php
+<?php
+return [
+    'db-host' => 'db',
+    'db-user' => 'magento',
+    'db-password' => 'magento',
+    'db-name' => 'magento_integration_tests',
+    'db-prefix' => '',
+    'backend-frontname' => 'backend',
+    'search-engine' => 'opensearch',
+    'opensearch-host' => 'opensearch',
+    'opensearch-port' => 9200,
+    'admin-user' => \Magento\TestFramework\Bootstrap::ADMIN_NAME,
+    'admin-password' => \Magento\TestFramework\Bootstrap::ADMIN_PASSWORD,
+    'admin-email' => \Magento\TestFramework\Bootstrap::ADMIN_EMAIL,
+    'admin-firstname' => \Magento\TestFramework\Bootstrap::ADMIN_FIRSTNAME,
+    'admin-lastname' => \Magento\TestFramework\Bootstrap::ADMIN_LASTNAME,
+    'amqp-host' => 'rabbitmq',
+    'amqp-port' => '5672',
+    'amqp-user' => 'magento',
+    'amqp-password' => 'magento',
+    'consumers-wait-for-messages' => '0',
+];
+EOF"
+```
 
 ### Test fails with "Undefined property"
 - Check property name matches setUp() (e.g., `loggerMock` not `coveoLoggerMock`)

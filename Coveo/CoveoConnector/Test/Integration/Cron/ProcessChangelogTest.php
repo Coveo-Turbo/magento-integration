@@ -114,11 +114,9 @@ class ProcessChangelogTest extends TestCase
         
         // Simulate processing: insert a test record as if from changelog
         $testData = [
-            'product_id' => 888881,
-            'store_id' => 0,
-            'action' => 'update',
-            'status' => 'pending',
-            'created_at' => date('Y-m-d H:i:s')
+            'product_sku' => 'TEST-CHANGELOG-SKU',
+            'action' => 'U',
+            'sync_status' => 'pending'
         ];
 
         $this->connection->insert($syncTable, $testData);
@@ -126,15 +124,15 @@ class ProcessChangelogTest extends TestCase
         // Verify insertion
         $select = $this->connection->select()
             ->from($syncTable)
-            ->where('product_id = ?', 888881);
+            ->where('product_sku = ?', 'TEST-CHANGELOG-SKU');
         
         $result = $this->connection->fetchRow($select);
 
         $this->assertNotEmpty($result);
-        $this->assertEquals('update', $result['action']);
+        $this->assertEquals('U', $result['action']);
 
         // Cleanup
-        $this->connection->delete($syncTable, ['product_id = ?' => 888881]);
+        $this->connection->delete($syncTable, ['product_sku = ?' => 'TEST-CHANGELOG-SKU']);
     }
 
     public function testChangelogSchemaHasRequiredColumns()
@@ -157,7 +155,7 @@ class ProcessChangelogTest extends TestCase
         
         $columns = $this->connection->describeTable($syncTable);
 
-        $requiredColumns = ['product_id', 'store_id', 'action', 'status', 'created_at'];
+        $requiredColumns = ['record_id', 'product_sku', 'action', 'sync_status', 'timestamp'];
 
         foreach ($requiredColumns as $column) {
             $this->assertArrayHasKey(
