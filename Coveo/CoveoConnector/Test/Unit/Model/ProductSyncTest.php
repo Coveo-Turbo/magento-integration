@@ -50,6 +50,11 @@ class ProductSyncTest extends TestCase
      */
     private $streamApiMock;
 
+    /**
+     * @var SyncProgress|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $syncProgressMock;
+
     protected function setUp(): void
     {
         $this->dataHelperMock = $this->createMock(Data::class);
@@ -57,6 +62,7 @@ class ProductSyncTest extends TestCase
         $this->productRepositoryMock = $this->createMock(ProductRepository::class);
         $this->resourceConnectionMock = $this->createMock(ResourceConnection::class);
         $this->streamApiMock = $this->createMock(CoveoStreamApi::class);
+        $this->syncProgressMock = $this->createMock(SyncProgress::class);
 
         $objectManager = new ObjectManager($this);
 
@@ -71,7 +77,7 @@ class ProductSyncTest extends TestCase
                 'productLinkManagement' => $this->createMock(ProductLinkManagementInterface::class),
                 'storeRepository' => $this->createMock(StoreRepositoryInterface::class),
                 'dateTime' => $this->createMock(DateTime::class),
-                'syncProgress' => $this->createMock(SyncProgress::class)
+                'syncProgress' => $this->syncProgressMock
             ]
         );
     }
@@ -348,5 +354,216 @@ class ProductSyncTest extends TestCase
         $result = $this->productSync->getSyncToCoveoSource($productData, $apiUrl, $apiKey);
 
         $this->assertTrue($result);
+    }
+
+    /**
+     * Helper to create a partial mock of ProductSync with getTableRecords mocked
+     * 
+     * @param array $methodsToMock Additional methods to mock besides getTableRecords and deleteSyncedRecords
+     * @return ProductSync|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private function createPartialMockProductSync(array $methodsToMock = [])
+    {
+        $methods = array_merge(['getTableRecords', 'deleteSyncedRecords'], $methodsToMock);
+
+        return $this->getMockBuilder(ProductSync::class)
+            ->setConstructorArgs([
+                $this->createMock(ProductLinkManagementInterface::class),
+                $this->createMock(StoreRepositoryInterface::class),
+                $this->productRepositoryMock,
+                $this->dataHelperMock,
+                $this->streamApiMock,
+                $this->createMock(DateTime::class),
+                $this->loggerMock,
+                $this->resourceConnectionMock,
+                $this->syncProgressMock
+            ])
+            ->onlyMethods($methods)
+            ->getMock();
+    }
+
+    // ==========================================
+    // getDeltaSyncToCoveoSource Tests
+    // ==========================================
+
+    /**
+     * Test getDeltaSyncToCoveoSource returns early when stop is requested
+     */
+    public function testGetDeltaSyncReturnsEarlyWhenStopRequested()
+    {
+        $this->syncProgressMock
+            ->expects($this->once())
+            ->method('shouldStop')
+            ->willReturn(true);
+
+        $productSyncMock = $this->createPartialMockProductSync();
+
+        // Ensure getTableRecords is NOT called
+        $productSyncMock->expects($this->never())->method('getTableRecords');
+
+        $result = $productSyncMock->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'table');
+
+        $this->assertFalse($result);
+    }
+
+    /**
+     * Test getDeltaSyncToCoveoSource does nothing when no pending records
+     */
+    public function testGetDeltaSyncWithNoPendingRecords()
+    {
+        $this->syncProgressMock->method('shouldStop')->willReturn(false);
+        $this->dataHelperMock->method('getDebugMode')->willReturn(0);
+
+        $productSyncMock = $this->createPartialMockProductSync();
+
+        $productSyncMock->expects($this->once())
+            ->method('getTableRecords')
+            ->with('test_table', Data::PENDING, 'U')
+            ->willReturn([]);
+
+        // Stream API should not be called
+        $this->streamApiMock->expects($this->never())->method('getOpenFileContainer');
+
+        $result = $productSyncMock->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'test_table');
+
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Test getDeltaSyncToCoveoSource calls file container API sequence
+     */
+    public function testGetDeltaSyncCallsFileContainerApiOnSuccess()
+    {
+        $this->syncProgressMock->method('shouldStop')->willReturn(false);
+        $this->dataHelperMock->method('getDebugMode')->willReturn(0);
+
+        $productSyncMock = $this->createPartialMockProductSync();
+
+        $testData = [
+            [
+                Data::RECORD_ID => 1,
+                Data::JSON_STRING => json_encode(['ec_sku' => 'SKU1'])
+            ]
+        ];
+
+        $productSyncMock->expects($this->once())
+            ->method('getTableRecords')
+            ->willReturn($testData);
+
+        // Expect File Container Sequence
+        // 1. Open Container
+        $this->streamApiMock
+            ->expects($this->once())
+            ->method('getOpenFileContainer')
+            ->willReturn('{"uploadUri":"http://upload","fileId":"file1"}');
+
+        // 2. Upload Data
+        $this->streamApiMock
+            ->expects($this->once())
+            ->method('getFileUpdateContainer')
+            ->with('http://upload', $this->callback(function ($json) {
+                $data = json_decode($json, true);
+                return isset($data['AddOrUpdate']) && count($data['AddOrUpdate']) === 1;
+            }))
+            ->willReturn(true);
+
+        // 3. Close Container
+        $this->streamApiMock
+            ->expects($this->once())
+            ->method('getCloseFileContainer')
+            ->with('url', 'key', 'org', 'file1', 'src')
+            ->willReturn('{"orderingId":"123"}');
+
+        // 4. Delete synced records
+        $productSyncMock->expects($this->once())
+            ->method('deleteSyncedRecords')
+            ->with('test_table', [1]);
+
+        $result = $productSyncMock->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'test_table');
+
+        $this->assertTrue($result);
+    }
+
+    // ==========================================
+    // disableProductToCoveo Tests
+    // ==========================================
+
+    /**
+     * Test disableProductToCoveo does nothing when no pending records
+     */
+    public function testDisableProductWithNoPendingRecords()
+    {
+        $this->dataHelperMock->method('getDebugMode')->willReturn(0);
+
+        $productSyncMock = $this->createPartialMockProductSync();
+
+        $productSyncMock->expects($this->once())
+            ->method('getTableRecords')
+            ->with('test_table', Data::PENDING, 'D')
+            ->willReturn([]);
+
+        // Stream API should not be called
+        $this->streamApiMock->expects($this->never())->method('getOpenFileContainer');
+
+        // disableProductToCoveo returns void, so we just check no errors/expectations
+        $productSyncMock->disableProductToCoveo('url', 'key', 'org', 'src', 'test_table');
+    }
+
+    /**
+     * Test disableProductToCoveo calls file container API sequence
+     */
+    public function testDisableProductCallsFileContainerApiOnSuccess()
+    {
+        $this->dataHelperMock->method('getDebugMode')->willReturn(0);
+
+        $productSyncMock = $this->createPartialMockProductSync();
+
+        $testData = [
+            [
+                Data::RECORD_ID => 1,
+                Data::PRODUCT_SKU => 'SKU1',
+                    // disableProductToCoveo uses JSON_STRING to extract documentId if present
+                Data::JSON_STRING => json_encode(['documentId' => 'doc1'])
+            ]
+        ];
+
+        $productSyncMock->expects($this->once())
+            ->method('getTableRecords')
+            ->with('test_table', Data::PENDING, 'D')
+            ->willReturn($testData);
+
+        // Expect File Container Sequence
+        // 1. Open Container
+        $this->streamApiMock
+            ->expects($this->once())
+            ->method('getOpenFileContainer')
+            ->willReturn('{"uploadUri":"http://upload","fileId":"file1"}');
+
+        // 2. Upload Data (check delete payload)
+        $this->streamApiMock
+            ->expects($this->once())
+            ->method('getFileUpdateContainer')
+            ->with('http://upload', $this->callback(function ($json) {
+                $data = json_decode($json, true);
+                if (!isset($data['delete']) || count($data['delete']) !== 1) {
+                    return false;
+                }
+                return $data['delete'][0]['documentId'] === 'doc1';
+            }))
+            ->willReturn(true);
+
+        // 3. Close Container
+        $this->streamApiMock
+            ->expects($this->once())
+            ->method('getCloseFileContainer')
+            ->with('url', 'key', 'org', 'file1', 'src')
+            ->willReturn('{"orderingId":"123"}');
+
+        // 4. Delete synced records
+        $productSyncMock->expects($this->once())
+            ->method('deleteSyncedRecords')
+            ->with('test_table', [1]);
+
+        $productSyncMock->disableProductToCoveo('url', 'key', 'org', 'src', 'test_table');
     }
 }
