@@ -230,4 +230,123 @@ class ProductSyncTest extends TestCase
         $this->assertIsArray($result);
         $this->assertEmpty($result);
     }
+
+    // ==========================================
+    // getSyncToCoveoSource Tests
+    // ==========================================
+
+    /**
+     * Test getSyncToCoveoSource calls stream API for valid payload
+     */
+    public function testGetSyncToCoveoSourceCallsStreamApi()
+    {
+        $apiUrl = 'https://upload.url/stream';
+        $apiKey = 'test-api-key';
+        $productData = [
+            ['ec_sku' => 'SKU001', 'ec_name' => 'Product 1'],
+            ['ec_sku' => 'SKU002', 'ec_name' => 'Product 2']
+        ];
+
+        $this->streamApiMock
+            ->expects($this->once())
+            ->method('getAddUpdateStream')
+            ->with(
+                $apiUrl,
+                $apiKey,
+                $this->callback(function ($json) {
+                    $decoded = json_decode($json, true);
+                    return isset($decoded['AddOrUpdate']) && count($decoded['AddOrUpdate']) === 2;
+                })
+            );
+
+        $result = $this->productSync->getSyncToCoveoSource($productData, $apiUrl, $apiKey);
+
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Test getSyncToCoveoSource calls stream API for normal-sized payload
+     */
+    public function testGetSyncToCoveoSourceCallsStreamApiForNormalPayload()
+    {
+        $apiUrl = 'https://upload.url/stream';
+        $apiKey = 'test-api-key';
+        // Note: Cannot test oversized payload scenario in unit tests as MAX_JSON_PAYLOAD_SIZE_IN_MB
+        // is a constant. Oversized payload handling would require integration testing.
+        $productData = [['ec_sku' => 'SKU001']];
+
+        $this->streamApiMock
+            ->expects($this->once())
+            ->method('getAddUpdateStream');
+
+        $result = $this->productSync->getSyncToCoveoSource($productData, $apiUrl, $apiKey);
+
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Test getSyncToCoveoSource handles exception and sends email
+     */
+    public function testGetSyncToCoveoSourceHandlesException()
+    {
+        $apiUrl = 'https://upload.url/stream';
+        $apiKey = 'test-api-key';
+        $productData = [['ec_sku' => 'SKU001']];
+        $exceptionMessage = 'Stream API failed';
+
+        $this->streamApiMock
+            ->method('getAddUpdateStream')
+            ->willThrowException(new \Exception($exceptionMessage));
+
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($exceptionMessage);
+
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
+
+        $result = $this->productSync->getSyncToCoveoSource($productData, $apiUrl, $apiKey);
+
+        $this->assertTrue($result);
+    }
+
+    // ==========================================
+    // getSyncToCoveoSource removes cat_ container
+    // ==========================================
+
+    /**
+     * Test getSyncToCoveoSource removes cat_ container from products
+     */
+    public function testGetSyncToCoveoSourceRemovesCatContainer()
+    {
+        $apiUrl = 'https://upload.url/stream';
+        $apiKey = 'test-api-key';
+        $productData = [
+            [
+                'ec_sku' => 'SKU001',
+                'ec_name' => 'Product 1',
+                'cat_' => ['some_category_data' => 'value']  // Should be removed
+            ]
+        ];
+
+        $this->streamApiMock
+            ->expects($this->once())
+            ->method('getAddUpdateStream')
+            ->with(
+                $apiUrl,
+                $apiKey,
+                $this->callback(function ($json) {
+                    $decoded = json_decode($json, true);
+                    // Verify cat_ was removed from the product
+                    return !isset($decoded['AddOrUpdate'][0]['cat_']);
+                })
+            );
+
+        $result = $this->productSync->getSyncToCoveoSource($productData, $apiUrl, $apiKey);
+
+        $this->assertTrue($result);
+    }
 }
