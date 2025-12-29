@@ -7,9 +7,16 @@ namespace Coveo\CoveoConnector\Test\Unit\Model;
 
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
+use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use Magento\Catalog\Model\ProductRepository;
+use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Stdlib\DateTime\DateTime;
+use Magento\Bundle\Api\ProductLinkManagementInterface;
+use Magento\Store\Api\StoreRepositoryInterface;
 
 class ProductSyncTest extends TestCase
 {
@@ -21,25 +28,50 @@ class ProductSyncTest extends TestCase
     /**
      * @var Data|\PHPUnit\Framework\MockObject\MockObject
      */
-    private $helperMock;
+    private $dataHelperMock;
 
     /**
      * @var CoveoLogger|\PHPUnit\Framework\MockObject\MockObject
      */
     private $loggerMock;
 
+    /**
+     * @var ProductRepository|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $productRepositoryMock;
+
+    /**
+     * @var ResourceConnection|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $resourceConnectionMock;
+
+    /**
+     * @var CoveoStreamApi|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $streamApiMock;
+
     protected function setUp(): void
     {
-        $this->helperMock = $this->createMock(Data::class);
+        $this->dataHelperMock = $this->createMock(Data::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
+        $this->productRepositoryMock = $this->createMock(ProductRepository::class);
+        $this->resourceConnectionMock = $this->createMock(ResourceConnection::class);
+        $this->streamApiMock = $this->createMock(CoveoStreamApi::class);
 
         $objectManager = new ObjectManager($this);
         
         $this->productSync = $objectManager->getObject(
             ProductSync::class,
             [
-                'helper' => $this->helperMock,
-                'logger' => $this->loggerMock
+                'dataHelper' => $this->dataHelperMock,
+                'coveoLogger' => $this->loggerMock,
+                'productRepository' => $this->productRepositoryMock,
+                'resourceConnection' => $this->resourceConnectionMock,
+                'coveoStreamApi' => $this->streamApiMock,
+                'productLinkManagement' => $this->createMock(ProductLinkManagementInterface::class),
+                'storeRepository' => $this->createMock(StoreRepositoryInterface::class),
+                'dateTime' => $this->createMock(DateTime::class),
+                'syncProgress' => $this->createMock(SyncProgress::class)
             ]
         );
     }
@@ -49,66 +81,117 @@ class ProductSyncTest extends TestCase
         $this->assertInstanceOf(
             ProductSync::class,
             $this->productSync,
-            'ProductSync should be instantiable'
+            'ProductSync should be instantiable with all dependencies'
         );
     }
 
     /**
-     * NOTE: This is a template test showing mock configuration.
-     * In production, replace with actual ProductSync method calls.
-     * Example: $this->productSync->someMethodThatUsesHelper()
+     * Test getProductsById returns product when found
      */
-    public function testHelperIntegration()
+    public function testGetProductsByIdReturnsProduct()
     {
-        // This verifies helper is injected correctly
-        // TODO: Replace with actual method that uses helper when implementing new features
-        $this->assertInstanceOf(Data::class, $this->helperMock);
+        $productId = 123;
+        $expectedProduct = $this->createMock(\Magento\Catalog\Api\Data\ProductInterface::class);
+
+        $this->productRepositoryMock
+            ->expects($this->once())
+            ->method('getById')
+            ->with($productId)
+            ->willReturn($expectedProduct);
+
+        $result = $this->productSync->getProductsById($productId);
+
+        $this->assertSame($expectedProduct, $result);
     }
 
     /**
-     * Action type validation tests
-     * NOTE: These validate logic patterns. In production, test actual ProductSync methods.
-     * TODO: Implement ProductSync::validateAction($action) method and test it
+     * Test getProductsById handles exception and logs error
      */
-    public function testActionTypesFollowExpectedPattern()
+    public function testGetProductsByIdHandlesException()
     {
-        // Expected action types in Coveo sync workflow
-        $validActions = ['add', 'update', 'delete'];
-        
-        foreach ($validActions as $action) {
-            $this->assertNotEmpty($action, "Action type should not be empty");
-            $this->assertIsString($action, "Action type should be a string");
-        }
+        $productId = 999;
+        $exceptionMessage = 'Product not found';
+
+        $this->productRepositoryMock
+            ->expects($this->once())
+            ->method('getById')
+            ->with($productId)
+            ->willThrowException(new \Exception($exceptionMessage));
+
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($exceptionMessage);
+
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
+
+        $result = $this->productSync->getProductsById($productId);
+
+        $this->assertNull($result);
     }
 
     /**
-     * Product ID validation tests  
-     * NOTE: These validate logic patterns. In production, test actual ProductSync methods.
-     * TODO: Implement ProductSync::validateProductId($id) method and test it
+     * Test getProductSkusByIds returns empty array for empty input
      */
-    public function testProductIdValidationPattern()
+    public function testGetProductSkusByIdsReturnsEmptyArrayForEmptyInput()
     {
-        // Invalid product IDs that should be rejected
-        $invalidIds = [0, -1];
-        
-        foreach ($invalidIds as $invalidId) {
-            $this->assertFalse(
-                $invalidId > 0,
-                "Product ID {$invalidId} should be considered invalid"
-            );
-        }
+        $result = $this->productSync->getProductSkusByIds([]);
+
+        $this->assertIsArray($result);
+        $this->assertEmpty($result);
     }
 
-    public function testValidProductIdPattern()
+    /**
+     * Test getProductSkusByIds retrieves SKUs from database
+     */
+    public function testGetProductSkusByIdsRetrievesSkus()
     {
-        // Valid product IDs
-        $validIds = [1, 100, 999999];
-        
-        foreach ($validIds as $validId) {
-            $this->assertTrue(
-                $validId > 0,
-                "Product ID {$validId} should be considered valid"
-            );
-        }
+        $productIds = [1, 2, 3];
+        $expectedData = [
+            ['entity_id' => 1, 'sku' => 'PRODUCT-001'],
+            ['entity_id' => 2, 'sku' => 'PRODUCT-002'],
+            ['entity_id' => 3, 'sku' => 'PRODUCT-003']
+        ];
+
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willReturn($selectMock);
+
+        $selectMock
+            ->expects($this->once())
+            ->method('from')
+            ->willReturnSelf();
+
+        $selectMock
+            ->expects($this->once())
+            ->method('where')
+            ->willReturnSelf();
+
+        $connectionMock
+            ->expects($this->once())
+            ->method('fetchAll')
+            ->with($selectMock)
+            ->willReturn($expectedData);
+
+        $result = $this->productSync->getProductSkusByIds($productIds);
+
+        $this->assertIsArray($result);
+        $this->assertEquals([
+            1 => 'PRODUCT-001',
+            2 => 'PRODUCT-002',
+            3 => 'PRODUCT-003'
+        ], $result);
     }
 }
