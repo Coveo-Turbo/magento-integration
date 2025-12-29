@@ -115,7 +115,7 @@ test-coverage-integration: ## Run integration tests with code coverage
 		vendor/bin/phpunit \
 		--configuration dev/tests/integration/phpunit.xml.dist \
 		--coverage-text \
-		--coverage-html $(MODULE_Psync ATH)/Test/coverage-integration \
+		--coverage-html $(MODULE_PATH)/Test/coverage-integration \
 		$(MODULE_PATH)/Test/Integration"
 	@echo "$(GREEN)✓ Coverage report generated at Test/coverage-integration$(NC)"
 
@@ -125,7 +125,7 @@ ai-verify: check-containers test-all ## AI Agent: Full verification workflow
 	@echo "$(GREEN)=====================================$(NC)"
 	@echo "$(GREEN)✓ AI Agent Verification Complete$(NC)"
 	@echo "$(GREEN)=====================================$(NC)"
-	@echo "$(YELLOW)Next steps:$(NC)sync "
+	@echo "$(YELLOW)Next steps:$(NC)"
 	@echo "  - Review test results above"
 	@echo "  - Run 'make test-e2e' for live Coveo API testing"
 	@echo "  - Commit changes if all tests pass"

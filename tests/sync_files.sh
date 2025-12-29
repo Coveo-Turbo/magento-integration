@@ -47,11 +47,12 @@ fi
 
 # Quick sync with rsync
 echo -e "${YELLOW}Syncing files...${NC}"
-rsync -a --delete "${CONNECTOR_SOURCE}/" "${MAGENTO_CODE_DIR}/Coveo/" 2>/dev/null
+rsync -a --delete "${CONNECTOR_SOURCE}/" "${MAGENTO_CODE_DIR}/Coveo/"
+RSYNC_EXIT=$?
 
-if [ $? -eq 0 ]; then
+if [ $RSYNC_EXIT -eq 0 ]; then
     echo -e "${GREEN}✓ Files synced to ${MAGENTO_CODE_DIR}/Coveo/${NC}"
 else
-    echo -e "${RED}✗ Sync failed${NC}"
+    echo -e "${RED}✗ Sync failed (exit code: ${RSYNC_EXIT})${NC}"
     exit 1
 fi

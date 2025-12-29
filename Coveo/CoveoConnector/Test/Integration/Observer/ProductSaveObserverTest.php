@@ -89,10 +89,7 @@ class ProductSaveObserverTest extends TestCase
         $product = $this->productRepository->save($product);
         $this->createdProductIds[] = $product->getId();
 
-        // Give observers time to execute
-        sleep(1);
-
-        // Check if sync record was created
+        // Check if sync record was created (observers execute synchronously)
         $select = $this->connection->select()
             ->from($this->resourceConnection->getTableName('coveo_record_sync'))
             ->where('product_id = ?', $product->getId())
@@ -126,8 +123,6 @@ class ProductSaveObserverTest extends TestCase
         sleep(1);
 
         // Get initial record count
-        $select = $this->connection->select()
-            ->from($this->resourceConnection->getTableName('coveo_record_sync'), ['COUNT(*)'])
             ->where('product_id = ?', $product->getId());
         $initialCount = $this->connection->fetchOne($select);
 
@@ -138,8 +133,6 @@ class ProductSaveObserverTest extends TestCase
         sleep(1);
 
         // Check if new sync record was created
-        $select = $this->connection->select()
-            ->from($this->resourceConnection->getTableName('coveo_record_sync'), ['COUNT(*)'])
             ->where('product_id = ?', $product->getId());
         $updatedCount = $this->connection->fetchOne($select);
 
@@ -170,13 +163,9 @@ class ProductSaveObserverTest extends TestCase
         sleep(1);
 
         // Disable the product
+        // Disable the product
         $product->setStatus(Status::STATUS_DISABLED);
-        $this->productRepository->save($product);
-
-        sleep(1);
-
-        // Check for sync record with appropriate action
-        $select = $this->connection->select()
+        $this->productRepository->save($product = $this->connection->select()
             ->from($this->resourceConnection->getTableName('coveo_record_sync'))
             ->where('product_id = ?', $product->getId())
             ->order('created_at DESC')

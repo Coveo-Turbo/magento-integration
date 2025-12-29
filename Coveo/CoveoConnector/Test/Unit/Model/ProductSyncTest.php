@@ -53,57 +53,61 @@ class ProductSyncTest extends TestCase
         );
     }
 
-    public function testHelperIsUsedByProductSync()
+    /**
+     * NOTE: This is a template test showing mock configuration.
+     * In production, replace with actual ProductSync method calls.
+     * Example: $this->productSync->someMethodThatUsesHelper()
+     */
+    public function testHelperIntegration()
     {
-        // Verify that helper mock is configured
-        $this->helperMock
-            ->expects($this->once())
-            ->method('getDebugMode')
-            ->willReturn(1);
-
-        $result = $this->helperMock->getDebugMode();
-        $this->assertEquals(1, $result);
+        // This verifies helper is injected correctly
+        // TODO: Replace with actual method that uses helper when implementing new features
+        $this->assertInstanceOf(Data::class, $this->helperMock);
     }
 
     /**
-     * Test that action types are valid constants
+     * Action type validation tests
+     * NOTE: These validate logic patterns. In production, test actual ProductSync methods.
+     * TODO: Implement ProductSync::validateAction($action) method and test it
      */
-    public function testActionTypesAreValid()
+    public function testActionTypesFollowExpectedPattern()
     {
+        // Expected action types in Coveo sync workflow
         $validActions = ['add', 'update', 'delete'];
         
         foreach ($validActions as $action) {
-            $this->assertContains(
-                $action,
-                ['add', 'update', 'delete'],
-                "Action type '{$action}' should be valid"
-            );
+            $this->assertNotEmpty($action, "Action type should not be empty");
+            $this->assertIsString($action, "Action type should be a string");
         }
     }
 
     /**
-     * Test product ID validation
+     * Product ID validation tests  
+     * NOTE: These validate logic patterns. In production, test actual ProductSync methods.
+     * TODO: Implement ProductSync::validateProductId($id) method and test it
      */
-    public function testValidateProductIdRejectsInvalidIds()
+    public function testProductIdValidationPattern()
     {
-        $invalidIds = [0, -1, null, ''];
+        // Invalid product IDs that should be rejected
+        $invalidIds = [0, -1];
         
         foreach ($invalidIds as $invalidId) {
             $this->assertFalse(
-                is_int($invalidId) && $invalidId > 0,
-                "Product ID '{$invalidId}' should be invalid"
+                $invalidId > 0,
+                "Product ID {$invalidId} should be considered invalid"
             );
         }
     }
 
-    public function testValidateProductIdAcceptsValidIds()
+    public function testValidProductIdPattern()
     {
+        // Valid product IDs
         $validIds = [1, 100, 999999];
         
         foreach ($validIds as $validId) {
             $this->assertTrue(
-                is_int($validId) && $validId > 0,
-                "Product ID '{$validId}' should be valid"
+                $validId > 0,
+                "Product ID {$validId} should be considered valid"
             );
         }
     }

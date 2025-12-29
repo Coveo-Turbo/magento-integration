@@ -64,40 +64,23 @@ class CoveoStreamApiTest extends TestCase
         $this->assertInstanceOf(
             CoveoStreamApi::class,
             $this->streamApi,
-            'CoveoStreamApi should be instantiable'
+            'CoveoStreamApi should be instantiable with required dependencies'
         );
     }
 
-    public function testCurlClientIsConfigured()
+    /**
+     * NOTE: These are template tests showing dependency injection patterns.
+     * TODO: Add tests for actual CoveoStreamApi methods like:
+     * - testGetOpenStreamCreatesStream()
+     * - testAddDocumentToStream()  
+     * - testCloseStreamReturnsFileId()
+     * Mock the Curl client to return expected responses and verify method calls.
+     */
+    public function testDependenciesAreInjected()
     {
-        // Verify that we can mock the curl client
-        $this->curlMock
-            ->expects($this->once())
-            ->method('setOption')
-            ->with(CURLOPT_RETURNTRANSFER, true);
-
-        $this->curlMock->setOption(CURLOPT_RETURNTRANSFER, true);
-    }
-
-    public function testDataHelperIsUsedForDebugMode()
-    {
-        $this->dataHelperMock
-            ->expects($this->once())
-            ->method('getDebugMode')
-            ->willReturn(1);
-
-        $result = $this->dataHelperMock->getDebugMode();
-
-        $this->assertEquals(1, $result);
-    }
-
-    public function testLoggerCanLogMessages()
-    {
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('info')
-            ->with('Test message');
-
-        $this->loggerMock->info('Test message');
+        // Verify all required dependencies are configured
+        $this->assertInstanceOf(Curl::class, $this->curlMock);
+        $this->assertInstanceOf(Data::class, $this->dataHelperMock);
+        $this->assertInstanceOf(CoveoLogger::class, $this->loggerMock);
     }
 }

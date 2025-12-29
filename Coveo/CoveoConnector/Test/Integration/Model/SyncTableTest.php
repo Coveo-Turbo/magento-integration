@@ -33,7 +33,7 @@ class SyncTableTest extends TestCase
         // Clean up test data
         $this->connection->delete(
             $this->resourceConnection->getTableName('coveo_record_sync'),
-            ['product_id > ?' => 999990] // Only cleanup test records
+            ['product_id >= ?' => 999990] // Only cleanup test records
         );
     }
 
