@@ -623,10 +623,52 @@ class CoveoStreamApiTest extends TestCase
         $sourceId = 'test-source-id';
         $streamId = 'stream-123';
         $expectedResponse = '{"uploadUri":"https://upload.url/chunk"}';
+        $expectedUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/chunk';
 
         $this->dataHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
+
+        // resetCurlState() calls setOption twice, then the method calls it once more
+        $expectedSetOptionCalls = [
+            [CURLOPT_CUSTOMREQUEST, null],  // resetCurlState
+            [CURLOPT_POSTFIELDS, null],     // resetCurlState
+            [CURLOPT_CUSTOMREQUEST, 'POST'] // actual POST setup
+        ];
+        $setOptionCallIndex = 0;
+
+        $this->curlMock
+            ->expects($this->exactly(3))
+            ->method('setOption')
+            ->willReturnCallback(function ($option, $value) use (&$setOptionCallIndex, $expectedSetOptionCalls) {
+                \PHPUnit\Framework\Assert::assertSame(
+                    $expectedSetOptionCalls[$setOptionCallIndex][0],
+                    $option
+                );
+                \PHPUnit\Framework\Assert::assertSame(
+                    $expectedSetOptionCalls[$setOptionCallIndex][1],
+                    $value
+                );
+                $setOptionCallIndex++;
+            });
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setHeaders')
+            ->with([
+                'Authorization' => 'Bearer ' . $apiKey,
+                'Content-Type' => 'application/json'
+            ]);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('get')
+            ->with($expectedUrl);
 
         $this->curlMock
             ->method('getStatus')
@@ -652,10 +694,29 @@ class CoveoStreamApiTest extends TestCase
         $sourceId = 'test-source-id';
         $streamId = 'stream-123';
         $errorResponse = '{"errorCode":"TooManyRequests","message":"Rate limit exceeded"}';
+        $expectedUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/chunk';
 
         $this->dataHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setHeaders')
+            ->with([
+                'Authorization' => 'Bearer ' . $apiKey,
+                'Content-Type' => 'application/json'
+            ]);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('get')
+            ->with($expectedUrl);
 
         $this->curlMock
             ->method('getStatus')
@@ -681,10 +742,29 @@ class CoveoStreamApiTest extends TestCase
         $organizationId = 'test-org-id';
         $sourceId = 'test-source-id';
         $streamId = 'stream-123';
+        $expectedUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/chunk';
 
         $this->dataHelperMock
             ->method('getDebugMode')
             ->willReturn(1);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setHeaders')
+            ->with([
+                'Authorization' => 'Bearer ' . $apiKey,
+                'Content-Type' => 'application/json'
+            ]);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('get')
+            ->with($expectedUrl);
 
         $this->curlMock
             ->method('getStatus')
