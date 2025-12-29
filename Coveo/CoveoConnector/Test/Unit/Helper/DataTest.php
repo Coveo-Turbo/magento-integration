@@ -34,7 +34,7 @@ class DataTest extends TestCase
         $this->encryptorMock = $this->createMock(EncryptorInterface::class);
 
         $objectManager = new ObjectManager($this);
-        
+
         // Create helper with minimal required dependencies
         $this->helper = $objectManager->getObject(
             Data::class,
@@ -55,7 +55,7 @@ class DataTest extends TestCase
 
         $result = $this->helper->isActive();
 
-        $this->assertTrue((bool)$result);
+        $this->assertEquals('1', $result);
     }
 
     public function testIsActiveReturnsFalseWhenNotConfigured()
@@ -68,7 +68,7 @@ class DataTest extends TestCase
 
         $result = $this->helper->isActive();
 
-        $this->assertFalse((bool)$result);
+        $this->assertEquals('0', $result);
     }
 
     public function testGetPlatformUrlReturnsConfigValue()
@@ -123,5 +123,66 @@ class DataTest extends TestCase
         $result = $this->helper->getTestProductLimit();
 
         $this->assertEquals(100, $result);
+    }
+
+    /**
+     * Test getApiKey returns decrypted API key
+     */
+    public function testGetApiKeyReturnsDecryptedValue()
+    {
+        $encryptedKey = 'encrypted_api_key_value';
+        $decryptedKey = 'xx1234-5678-api-key';
+
+        $this->scopeConfigMock
+            ->expects($this->once())
+            ->method('getValue')
+            ->with(Data::XML_PATH_API_KEY)
+            ->willReturn($encryptedKey);
+
+        $this->encryptorMock
+            ->expects($this->once())
+            ->method('decrypt')
+            ->with($encryptedKey)
+            ->willReturn($decryptedKey);
+
+        $result = $this->helper->getApiKey();
+
+        $this->assertEquals($decryptedKey, $result);
+    }
+
+    /**
+     * Test getOrganizationId returns config value
+     */
+    public function testGetOrganizationIdReturnsConfigValue()
+    {
+        $expectedOrgId = 'myorganizationid123';
+
+        $this->scopeConfigMock
+            ->expects($this->once())
+            ->method('getValue')
+            ->with(Data::XML_PATH_ORGANIZATION_ID)
+            ->willReturn($expectedOrgId);
+
+        $result = $this->helper->getOrganizationId();
+
+        $this->assertEquals($expectedOrgId, $result);
+    }
+
+    /**
+     * Test getSourceId returns config value
+     */
+    public function testGetSourceIdReturnsConfigValue()
+    {
+        $expectedSourceId = 'my-source-id-abc123';
+
+        $this->scopeConfigMock
+            ->expects($this->once())
+            ->method('getValue')
+            ->with(Data::XML_PATH_SOURCE_ID)
+            ->willReturn($expectedSourceId);
+
+        $result = $this->helper->getSourceId();
+
+        $this->assertEquals($expectedSourceId, $result);
     }
 }

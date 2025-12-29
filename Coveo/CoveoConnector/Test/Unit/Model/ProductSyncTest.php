@@ -59,7 +59,7 @@ class ProductSyncTest extends TestCase
         $this->streamApiMock = $this->createMock(CoveoStreamApi::class);
 
         $objectManager = new ObjectManager($this);
-        
+
         $this->productSync = $objectManager->getObject(
             ProductSync::class,
             [
@@ -73,15 +73,6 @@ class ProductSyncTest extends TestCase
                 'dateTime' => $this->createMock(DateTime::class),
                 'syncProgress' => $this->createMock(SyncProgress::class)
             ]
-        );
-    }
-
-    public function testProductSyncCanBeInstantiated()
-    {
-        $this->assertInstanceOf(
-            ProductSync::class,
-            $this->productSync,
-            'ProductSync should be instantiable with all dependencies'
         );
     }
 

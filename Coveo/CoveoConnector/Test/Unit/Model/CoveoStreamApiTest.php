@@ -59,15 +59,6 @@ class CoveoStreamApiTest extends TestCase
         );
     }
 
-    public function testStreamApiCanBeInstantiated()
-    {
-        $this->assertInstanceOf(
-            CoveoStreamApi::class,
-            $this->streamApi,
-            'CoveoStreamApi should be instantiable with required dependencies'
-        );
-    }
-
     /**
      * Test getOpenStream returns response body on success
      */
@@ -313,15 +304,15 @@ class CoveoStreamApiTest extends TestCase
         $directoryWriteMock
             ->method('isDirectory')
             ->willReturn(true);
-        
+
         $directoryWriteMock
             ->method('writeFile')
             ->willReturn(true);
-        
+
         $directoryWriteMock
             ->method('getAbsolutePath')
             ->willReturn('/var/www/html/var/coveo_requests/add_update_stream_2024-01-01_120000_001_status403.json');
-        
+
         $this->filesystemMock
             ->method('getDirectoryWrite')
             ->willReturn($directoryWriteMock);
@@ -364,17 +355,17 @@ class CoveoStreamApiTest extends TestCase
             ->expects($this->once())
             ->method('isDirectory')
             ->willReturn(true);
-        
+
         $directoryWriteMock
             ->expects($this->once())
             ->method('writeFile')
             ->willReturn(true);
-        
+
         $directoryWriteMock
             ->expects($this->once())
             ->method('getAbsolutePath')
             ->willReturn('/var/www/html/var/coveo_requests/add_update_stream_2024-01-01_120000_001_status200.json');
-        
+
         $this->filesystemMock
             ->method('getDirectoryWrite')
             ->willReturn($directoryWriteMock);
@@ -438,7 +429,7 @@ class CoveoStreamApiTest extends TestCase
         $directoryWriteMock
             ->method('isDirectory')
             ->willReturn(true);
-        
+
         $this->filesystemMock
             ->method('getDirectoryWrite')
             ->willReturn($directoryWriteMock);
@@ -617,6 +608,132 @@ class CoveoStreamApiTest extends TestCase
             ->with($exceptionMessage, Data::ERROR, null);
 
         $result = $this->streamApi->getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
+
+        $this->assertFalse($result);
+    }
+
+    /**
+     * Test getChunkForStream returns response body on success
+     */
+    public function testGetChunkForStreamReturnsBodyOnSuccess()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+        $streamId = 'stream-123';
+        $expectedResponse = '{"uploadUri":"https://upload.url/chunk"}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(200);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn($expectedResponse);
+
+        $result = $this->streamApi->getChunkForStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
+
+        $this->assertEquals($expectedResponse, $result);
+    }
+
+    /**
+     * Test getChunkForStream returns body even on non-200 status (for rate limiting)
+     */
+    public function testGetChunkForStreamReturnsBodyOnRateLimitError()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+        $streamId = 'stream-123';
+        $errorResponse = '{"errorCode":"TooManyRequests","message":"Rate limit exceeded"}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(429);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn($errorResponse);
+
+        // Should return the error response so caller can handle it
+        $result = $this->streamApi->getChunkForStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
+
+        $this->assertEquals($errorResponse, $result);
+    }
+
+    /**
+     * Test getChunkForStream returns false on empty response with error status
+     */
+    public function testGetChunkForStreamReturnsFalseOnEmptyErrorResponse()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+        $streamId = 'stream-123';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(1);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(500);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn('');
+
+        $this->loggerMock
+            ->expects($this->atLeastOnce())
+            ->method('error');
+
+        $result = $this->streamApi->getChunkForStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
+
+        $this->assertFalse($result);
+    }
+
+    /**
+     * Test getChunkForStream handles exception and sends email
+     */
+    public function testGetChunkForStreamHandlesException()
+    {
+        $apiUrl = 'https://api.cloud.coveo.com/push/v1/';
+        $apiKey = 'test-api-key';
+        $organizationId = 'test-org-id';
+        $sourceId = 'test-source-id';
+        $streamId = 'stream-123';
+        $exceptionMessage = 'Connection timeout';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(0);
+
+        $this->curlMock
+            ->method('get')
+            ->willThrowException(new \Exception($exceptionMessage));
+
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains($exceptionMessage));
+
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
+
+        $result = $this->streamApi->getChunkForStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
 
         $this->assertFalse($result);
     }
