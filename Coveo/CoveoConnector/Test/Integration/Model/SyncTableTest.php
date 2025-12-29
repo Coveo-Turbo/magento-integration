@@ -33,7 +33,7 @@ class SyncTableTest extends TestCase
         // Clean up test data
         $this->connection->delete(
             $this->resourceConnection->getTableName('coveo_record_sync'),
-            ['product_id >= ?' => 999990] // Only cleanup test records
+            ['product_sku LIKE ?' => 'TEST-SKU-%'] // Only cleanup test records
         );
     }
 
@@ -42,11 +42,9 @@ class SyncTableTest extends TestCase
         $tableName = $this->resourceConnection->getTableName('coveo_record_sync');
         
         $testData = [
-            'product_id' => 999991,
-            'store_id' => 1,
-            'action' => 'add',
-            'status' => 'pending',
-            'created_at' => date('Y-m-d H:i:s')
+            'product_sku' => 'TEST-SKU-991',
+            'action' => 'U',
+            'sync_status' => 'pending'
         ];
 
         $this->connection->insert($tableName, $testData);
@@ -54,13 +52,13 @@ class SyncTableTest extends TestCase
         // Verify insertion
         $select = $this->connection->select()
             ->from($tableName)
-            ->where('product_id = ?', 999991);
+            ->where('product_sku = ?', 'TEST-SKU-991');
         
         $result = $this->connection->fetchRow($select);
 
         $this->assertNotEmpty($result);
-        $this->assertEquals('add', $result['action']);
-        $this->assertEquals('pending', $result['status']);
+        $this->assertEquals('U', $result['action']);
+        $this->assertEquals('pending', $result['sync_status']);
     }
 
     public function testUpdateRecordInSyncTable()
@@ -69,29 +67,26 @@ class SyncTableTest extends TestCase
         
         // Insert test record
         $this->connection->insert($tableName, [
-            'product_id' => 999992,
-            'store_id' => 1,
-            'action' => 'add',
-            'status' => 'pending',
-            'created_at' => date('Y-m-d H:i:s')
+            'product_sku' => 'TEST-SKU-992',
+            'action' => 'U',
+            'sync_status' => 'pending'
         ]);
 
         // Update status
         $this->connection->update(
             $tableName,
-            ['status' => 'synced', 'synced_at' => date('Y-m-d H:i:s')],
-            ['product_id = ?' => 999992]
+            ['sync_status' => 'synced'],
+            ['product_sku = ?' => 'TEST-SKU-992']
         );
 
         // Verify update
         $select = $this->connection->select()
             ->from($tableName)
-            ->where('product_id = ?', 999992);
+            ->where('product_sku = ?', 'TEST-SKU-992');
         
         $result = $this->connection->fetchRow($select);
 
-        $this->assertEquals('synced', $result['status']);
-        $this->assertNotNull($result['synced_at']);
+        $this->assertEquals('synced', $result['sync_status']);
     }
 
     public function testDeleteRecordFromSyncTable()
@@ -100,23 +95,21 @@ class SyncTableTest extends TestCase
         
         // Insert test record
         $this->connection->insert($tableName, [
-            'product_id' => 999993,
-            'store_id' => 1,
-            'action' => 'delete',
-            'status' => 'pending',
-            'created_at' => date('Y-m-d H:i:s')
+            'product_sku' => 'TEST-SKU-993',
+            'action' => 'D',
+            'sync_status' => 'pending'
         ]);
 
         // Delete record
         $this->connection->delete(
             $tableName,
-            ['product_id = ?' => 999993]
+            ['product_sku = ?' => 'TEST-SKU-993']
         );
 
         // Verify deletion
         $select = $this->connection->select()
             ->from($tableName)
-            ->where('product_id = ?', 999993);
+            ->where('product_sku = ?', 'TEST-SKU-993');
         
         $result = $this->connection->fetchRow($select);
 
@@ -129,33 +122,29 @@ class SyncTableTest extends TestCase
         
         // Insert multiple test records
         $this->connection->insert($tableName, [
-            'product_id' => 999994,
-            'store_id' => 1,
-            'action' => 'add',
-            'status' => 'pending',
-            'created_at' => date('Y-m-d H:i:s')
+            'product_sku' => 'TEST-SKU-994',
+            'action' => 'U',
+            'sync_status' => 'pending'
         ]);
         
         $this->connection->insert($tableName, [
-            'product_id' => 999995,
-            'store_id' => 1,
-            'action' => 'update',
-            'status' => 'synced',
-            'created_at' => date('Y-m-d H:i:s')
+            'product_sku' => 'TEST-SKU-995',
+            'action' => 'U',
+            'sync_status' => 'synced'
         ]);
 
         // Query only pending records
         $select = $this->connection->select()
             ->from($tableName)
-            ->where('status = ?', 'pending')
-            ->where('product_id >= ?', 999990);
+            ->where('sync_status = ?', 'pending')
+            ->where('product_sku LIKE ?', 'TEST-SKU-%');
         
         $results = $this->connection->fetchAll($select);
 
         $this->assertGreaterThanOrEqual(1, count($results));
         
         foreach ($results as $record) {
-            $this->assertEquals('pending', $record['status']);
+            $this->assertEquals('pending', $record['sync_status']);
         }
     }
 
@@ -165,25 +154,19 @@ class SyncTableTest extends TestCase
         
         $records = [
             [
-                'product_id' => 999996,
-                'store_id' => 1,
-                'action' => 'add',
-                'status' => 'pending',
-                'created_at' => date('Y-m-d H:i:s')
+                'product_sku' => 'TEST-SKU-996',
+                'action' => 'U',
+                'sync_status' => 'pending'
             ],
             [
-                'product_id' => 999997,
-                'store_id' => 1,
-                'action' => 'add',
-                'status' => 'pending',
-                'created_at' => date('Y-m-d H:i:s')
+                'product_sku' => 'TEST-SKU-997',
+                'action' => 'U',
+                'sync_status' => 'pending'
             ],
             [
-                'product_id' => 999998,
-                'store_id' => 1,
-                'action' => 'add',
-                'status' => 'pending',
-                'created_at' => date('Y-m-d H:i:s')
+                'product_sku' => 'TEST-SKU-998',
+                'action' => 'U',
+                'sync_status' => 'pending'
             ]
         ];
 
@@ -192,7 +175,7 @@ class SyncTableTest extends TestCase
         // Verify all records were inserted
         $select = $this->connection->select()
             ->from($tableName, ['COUNT(*)'])
-            ->where('product_id IN (?)', [999996, 999997, 999998]);
+            ->where('product_sku IN (?)', ['TEST-SKU-996', 'TEST-SKU-997', 'TEST-SKU-998']);
         
         $count = $this->connection->fetchOne($select);
 

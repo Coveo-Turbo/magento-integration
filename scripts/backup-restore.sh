@@ -180,9 +180,32 @@ restore() {
     DB_DUMP="$RESTORE_DIR/database-$RESTORE_TIMESTAMP.sql.gz"
     
     if [ -f "$DB_DUMP" ]; then
-        gunzip -c "$DB_DUMP" | docker exec -i "$DB_CONTAINER" \
-            mysql -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" 2>&1 | grep -v "Warning" || true
+        # Drop and recreate database to avoid constraint issues
+        print_info "Dropping existing database..."
+        docker exec "$DB_CONTAINER" mysql -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASS" \
+            -e "DROP DATABASE IF EXISTS \`$DB_NAME\`; CREATE DATABASE \`$DB_NAME\`;" 2>&1 | grep -v "Warning" || true
+        print_success "Database dropped and recreated"
+        
+        # Restore database with error checking
+        print_info "Importing database dump..."
+        IMPORT_OUTPUT=$(gunzip -c "$DB_DUMP" | docker exec -i "$DB_CONTAINER" \
+            mysql -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" 2>&1 | grep -v "Warning" || true)
+        
+        if echo "$IMPORT_OUTPUT" | grep -q "ERROR"; then
+            print_error "Database restore encountered errors:"
+            echo "$IMPORT_OUTPUT"
+            read -p "Continue with restore anyway? (yes/no): " -r
+            if [[ ! $REPLY =~ ^[Yy][Ee][Ss]$ ]]; then
+                print_info "Restore cancelled"
+                exit 1
+            fi
+        fi
         print_success "Database restored"
+        
+        # Flush Redis cache
+        print_info "Flushing Redis cache..."
+        docker exec magento247-redis-1 redis-cli FLUSHALL > /dev/null 2>&1 || true
+        print_success "Redis cache flushed"
     else
         print_error "Database backup not found: $DB_DUMP"
     fi
@@ -211,8 +234,67 @@ restore() {
         docker load < "$PHPFPM_IMAGE_BACKUP" > /dev/null 2>&1
         print_success "phpfpm image restored"
         
-        # Optional: Create new container from restored image
-        print_info "Note: Restored image available as magento-phpfpm-backup:$RESTORE_TIMESTAMP"
+        # Get current container configuration
+        print_info "Reconnecting restored image to phpfpm container..."
+        
+        # Get configuration from current container before stopping
+        NETWORKS=$(docker inspect "$PHPFPM_CONTAINER" --format='{{range $net,$v := .NetworkSettings.Networks}}{{$net}} {{end}}' 2>/dev/null || echo "")
+        
+        # Define backup container name
+        BACKUP_CONTAINER_NAME="${PHPFPM_CONTAINER}-backup-$RESTORE_TIMESTAMP"
+        
+        # Check if a container with the main name exists and handle it
+        if docker ps -a --format '{{.Names}}' | grep -q "^${PHPFPM_CONTAINER}$"; then
+            # Stop the current container
+            docker stop "$PHPFPM_CONTAINER" > /dev/null 2>&1 || true
+            print_success "Stopped current phpfpm container"
+            
+            # Rename current container as backup
+            docker rename "$PHPFPM_CONTAINER" "$BACKUP_CONTAINER_NAME" > /dev/null 2>&1 || true
+            print_success "Renamed current container to: $BACKUP_CONTAINER_NAME"
+        fi
+        
+        # Remove any existing container with the main name (just in case)
+        docker rm -f "$PHPFPM_CONTAINER" > /dev/null 2>&1 || true
+        
+        # Build docker run command with all necessary configurations
+        RUN_CMD="docker run -d --name $PHPFPM_CONTAINER"
+        
+        # Add networks with phpfpm alias for nginx compatibility
+        for network in $NETWORKS; do
+            if [ ! -z "$network" ]; then
+                RUN_CMD="$RUN_CMD --network $network --network-alias phpfpm"
+            fi
+        done
+        
+        # Use volumes from backup container
+        RUN_CMD="$RUN_CMD --volumes-from $BACKUP_CONTAINER_NAME"
+        
+        # Add restart policy
+        RUN_CMD="$RUN_CMD --restart unless-stopped"
+        
+        # Add the image
+        RUN_CMD="$RUN_CMD magento-phpfpm-backup:$RESTORE_TIMESTAMP"
+        
+        # Execute the command
+        if eval "$RUN_CMD" > /dev/null 2>&1; then
+            print_success "Created new phpfpm container from restored image"
+            print_info "Old container backed up as: $BACKUP_CONTAINER_NAME"
+            print_info "You can remove it with: docker rm $BACKUP_CONTAINER_NAME"
+            
+            # Clear Magento cache and generated files
+            print_info "Clearing Magento cache and generated files..."
+            docker exec "$PHPFPM_CONTAINER" bash -c "rm -rf var/cache/* var/page_cache/* generated/code/* generated/metadata/* 2>/dev/null || true" > /dev/null 2>&1 || true
+            print_success "Magento cache cleared"
+        else
+            print_error "Failed to create new container from restored image"
+            print_info "Command attempted: $RUN_CMD"
+            print_info "Restoring original container name..."
+            docker rename "$BACKUP_CONTAINER_NAME" "$PHPFPM_CONTAINER" > /dev/null 2>&1 || true
+            docker start "$PHPFPM_CONTAINER" > /dev/null 2>&1 || true
+            print_info "Original container restored"
+            return 1
+        fi
     else
         print_info "phpfpm image backup not found (skipping)"
     fi
