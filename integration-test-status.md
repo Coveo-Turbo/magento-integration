@@ -5,7 +5,7 @@
 ## ✅ Current Status: All Tests Passing
 
 ### Unit Tests
-- **Status:** ✅ 25 tests, 78 assertions - all passing
+- **Status:** ✅ 74 tests, 247 assertions - all passing
 - **Execution Time:** ~5 seconds
 - **Command:** `make test-unit` or `make test-quick`
 
@@ -28,9 +28,21 @@
 - ✅ getAddUpdateStream() - success, HTTP errors, debug mode file saving, exceptions
 - ✅ getCloseStream() - success (200/202), errors, exceptions
 
-#### Model/ProductSyncTest.php (6 tests)
+#### Model/ProductSyncTest.php (38 tests)
 - ✅ getProductsById() - success, exception handling
 - ✅ getProductSkusByIds() - empty input, retrieves SKUs, exception without email
+- ✅ getSyncToCoveoSource() - calls API, handles normal payload, exception, removes cat_container
+- ✅ getDeltaSyncToCoveoSource() - stop requested, no pending records, calls file container API
+- ✅ disableProductToCoveo() - no pending records, calls file container API
+- ✅ getTableRecords() - null table, builds query with filters, exception handling
+- ✅ getProductPricesByIds() - empty input, retrieves prices, exception handling
+- ✅ purgeSyncTableBeforeFullSync() - deletes all records, empty table, exception handling
+- ✅ deleteSyncedRecords() - single record, multiple records, all pending, exception handling
+- ✅ checkDataExist() - single row, all rows, exception handling
+- ✅ setDisableProduct() - returns true, exception handling
+- ✅ getSharedCatalogSkus() - B2B returns SKUs, Community Edition returns empty, exception handling
+- ✅ getStoreLevelProductSku() - retrieves store SKUs, exception handling
+- ✅ getCustomTableSku() - retrieves distinct SKUs, exception handling
 
 ### Integration Tests (Coveo/CoveoConnector/Test/Integration/)
 
@@ -139,8 +151,53 @@ However, these tests are not currently included in the integration test suite be
 
 ## Next Steps
 
-For additional test coverage:
-1. Add unit tests for remaining ProductSync public methods (20 total methods)
-2. Add unit tests for other Model classes (Indexer, Cron, etc.)
-3. Consider E2E tests with mock Coveo API server
-4. Add performance benchmarks for large product catalogs
+### Recommended Priority Order
+
+**✅ ProductSync Utility Methods - COMPLETED**
+- Core table operations, query builders, SKU retrievals, and error handling are well-tested
+- 38 tests covering 14 methods with comprehensive coverage
+- No additional unit tests recommended before refactoring
+
+**🎯 Priority 1: Add Unit Tests for Other Model Classes**
+- **Indexer Classes** - Test index management and update logic
+- **Cron Classes** (ProcessChangelog, etc.) - Test job scheduling and execution logic
+- **SyncProgress Class** - Test progress tracking and state management
+- **Helper Classes** - Any remaining untested helper methods
+
+**🎯 Priority 2: Add Integration Tests for Key Workflows**
+- **Full Sync Flow** - End-to-end test of complete product catalog synchronization
+- **Delta Sync Flow** - Test incremental updates from changelog to Coveo
+- **Product Observer Flow** (if re-enabled) - Test product save/delete events trigger sync
+- **MView to Sync Flow** - Test complete changelog → cron → sync table → API workflow
+
+**🎯 Priority 3: Wait for Refactoring, Then Test New Methods**
+Complex ProductSync orchestration methods are **intentionally not unit tested**:
+- **getFullSync()** - 400+ lines, will be split during refactoring
+- **getMergeParentChildData()** - Complex merging logic, candidate for simplification
+- **deltaSyncToCoveo()** - Orchestrates multiple operations, will benefit from restructuring
+- **manageProductCollection()** - Complex product type handling, needs refactoring
+- **getParentChildData()**, **unsetChildFromParent()** - Relationship handling to be simplified
+
+**Rationale:** These methods are orchestrators with extensive dependencies and complex flows. Unit testing them now would:
+- Create brittle tests that mirror implementation details
+- Require extensive mocking that becomes maintenance debt
+- Break during planned refactoring, requiring complete rewrites
+- Provide false confidence (testing mocks, not actual behavior)
+
+After refactoring splits these into smaller, focused methods, they will be much easier to unit test effectively.
+
+**🎯 Priority 4: E2E Tests with Mock Coveo API**
+- Test complete sync workflows with simulated Coveo responses
+- Validate error handling for API failures
+- Test rate limiting and retry logic
+
+**🎯 Priority 5: Performance Benchmarks**
+- Large catalog sync performance (10k+ products)
+- Delta sync efficiency
+- Database query optimization validation
+
+**Testing Philosophy:**
+- **Unit Tests** (current: 74 tests): Focus on isolated logic, data transformation, query building, and error handling
+- **Integration Tests** (current: 8 tests): Focus on database operations, table interactions, and multi-component workflows
+- **E2E Tests** (future): Focus on complete sync flows with external API interactions
+- **Refactoring First:** Don't over-test complex methods that are scheduled for simplification
