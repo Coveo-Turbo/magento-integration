@@ -86,6 +86,7 @@ make deploy && make test-all           # ~45 sec
 - `Coveo/CoveoConnector/Test/Unit/Model/ProductSyncTest.php`
 - `Coveo/CoveoConnector/Test/Integration/Model/SyncTableTest.php`
 - `Coveo/CoveoConnector/Test/Integration/Cron/ProcessChangelogTest.php`
+- `Coveo/CoveoConnector/Test/Integration/Observer/ProductSaveObserverTest.php` (updated but not running)
 
 ### Infrastructure
 - `Makefile` - Test execution targets
@@ -104,10 +105,24 @@ make deploy && make test-all           # ~45 sec
 
 **Actual Schema:** The coveo_record_sync table uses product_sku (not product_id) as the primary identifier
 
-### Observer Tests Updated (Not Currently Running)
-**Issue:** ProductSaveObserverTest tests were failing due to incorrect schema assumptions (product_id vs product_sku)
+### Test SKU Pattern Standardization
+**Issue:** Test files used inconsistent SKU patterns (lowercase `test-%` vs uppercase `TEST-SKU-%`)
 
-**Resolution:** Updated ProductSaveObserverTest.php to use correct schema (product_sku, sync_status, timestamp). However, these tests are not currently included in the integration test suite because the observers they test are disabled in global scope (`etc/events.xml` has observers commented out).
+**Resolution:** Standardized all integration tests to use uppercase `TEST-SKU-` prefix for consistency and easier cleanup. Patterns include:
+- `TEST-SKU-991` through `TEST-SKU-998` (SyncTableTest)
+- `TEST-SKU-SYNC-{timestamp}` (ProductSaveObserverTest)
+- `TEST-SKU-UPDATE-{timestamp}` (ProductSaveObserverTest)
+- `TEST-SKU-DISABLE-{timestamp}` (ProductSaveObserverTest)
+
+### Observer Tests Updated (Not Currently Running)
+**Issue:** ProductSaveObserverTest tests were failing due to incorrect schema assumptions (product_id vs product_sku) and inconsistent SKU patterns
+
+**Resolution:** 
+1. Updated ProductSaveObserverTest.php to use correct schema (product_sku, sync_status, timestamp)
+2. Standardized all test SKUs to use uppercase `TEST-SKU-` prefix (e.g., TEST-SKU-SYNC-, TEST-SKU-UPDATE-, TEST-SKU-DISABLE-)
+3. Updated cleanup logic to consistently remove all TEST-SKU-% records
+
+However, these tests are not currently included in the integration test suite because the observers they test are disabled in global scope (`etc/events.xml` has observers commented out).
 
 **Current Status:** The test file exists and has been updated for schema compatibility, but these 3 tests are not executed during `make test-integration` because:
 1. Observers are only enabled in adminhtml scope (`etc/adminhtml/events.xml`)
