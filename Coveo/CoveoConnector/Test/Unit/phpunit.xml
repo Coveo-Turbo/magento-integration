@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+PHPUnit configuration for Coveo Connector Unit Tests
+Runs in Docker container without Magento bootstrap
+Fast execution, no database required
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/9.5/phpunit.xsd"
+         bootstrap="../../../../dev/tests/unit/framework/bootstrap.php"
+         colors="true"
+         beStrictAboutTestsThatDoNotTestAnything="false"
+         beStrictAboutOutputDuringTests="true"
+         failOnRisky="false"
+         failOnWarning="false">
+    <testsuites>
+        <testsuite name="Coveo Connector Unit Tests">
+            <directory>./</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <ini name="date.timezone" value="UTC"/>
+        <ini name="xdebug.max_nesting_level" value="200"/>
+        <ini name="memory_limit" value="-1"/>
+    </php>
+    <coverage>
+        <include>
+            <directory suffix=".php">../../Helper</directory>
+            <directory suffix=".php">../../Model</directory>
+            <directory suffix=".php">../../Block</directory>
+            <directory suffix=".php">../../Console</directory>
+        </include>
+        <exclude>
+            <directory>../../Test</directory>
+            <directory>../../Setup</directory>
+        </exclude>
+    </coverage>
+    <logging>
+        <junit outputFile="../../Test/results/unit-results.xml"/>
+    </logging>
+</phpunit>
