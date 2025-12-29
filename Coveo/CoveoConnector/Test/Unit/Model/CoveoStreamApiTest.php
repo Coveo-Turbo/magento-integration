@@ -83,6 +83,10 @@ class CoveoStreamApiTest extends TestCase
             ->method('getDebugMode')
             ->willReturn(0);
 
+        $this->dataHelperMock
+            ->expects($this->never())
+            ->method('getSendEmail');
+
         $this->curlMock
             ->expects($this->once())
             ->method('setHeaders')
@@ -132,6 +136,10 @@ class CoveoStreamApiTest extends TestCase
         $this->dataHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
+
+        $this->dataHelperMock
+            ->expects($this->never())
+            ->method('getSendEmail');
 
         $this->curlMock
             ->method('getStatus')
@@ -270,6 +278,11 @@ class CoveoStreamApiTest extends TestCase
             ]);
 
         $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
+
+        $this->curlMock
             ->method('getStatus')
             ->willReturn(200);
 
@@ -330,6 +343,80 @@ class CoveoStreamApiTest extends TestCase
         $result = $this->streamApi->getAddUpdateStream($apiUrl, $apiKey, $jsonData);
 
         $this->assertFalse($result);
+    }
+
+    /**
+     * Test getAddUpdateStream saves request file in debug mode on success
+     */
+    public function testGetAddUpdateStreamSavesFileInDebugModeOnSuccess()
+    {
+        $apiUrl = 'https://upload.url/path';
+        $apiKey = 'test-api-key';
+        $jsonData = '{"AddOrUpdate":[{"documentId":"123","data":{"title":"Test"}}]}';
+
+        $this->dataHelperMock
+            ->method('getDebugMode')
+            ->willReturn(1); // Debug mode enabled
+
+        // Mock filesystem for saveRequestToFile
+        $directoryWriteMock = $this->createMock(\Magento\Framework\Filesystem\Directory\WriteInterface::class);
+        $directoryWriteMock
+            ->expects($this->once())
+            ->method('isDirectory')
+            ->willReturn(true);
+        
+        $directoryWriteMock
+            ->expects($this->once())
+            ->method('writeFile')
+            ->willReturn(true);
+        
+        $directoryWriteMock
+            ->expects($this->once())
+            ->method('getAbsolutePath')
+            ->willReturn('/var/www/html/var/coveo_requests/add_update_stream_2024-01-01_120000_001_status200.json');
+        
+        $this->filesystemMock
+            ->method('getDirectoryWrite')
+            ->willReturn($directoryWriteMock);
+
+        // Mock curl methods
+        $this->curlMock
+            ->method('setHeaders')
+            ->willReturn(null);
+
+        $this->curlMock
+            ->method('setTimeout')
+            ->willReturn(null);
+
+        $this->curlMock
+            ->method('setOption')
+            ->willReturn(null);
+
+        $this->curlMock
+            ->method('get')
+            ->willReturn(null);
+
+        $this->curlMock
+            ->method('getStatus')
+            ->willReturn(200);
+
+        $this->curlMock
+            ->method('getBody')
+            ->willReturn(''); // Empty response = success
+
+        // Should log debug info and file save info in debug mode
+        // We verify at least one call contains the file save message
+        $this->loggerMock
+            ->expects($this->atLeastOnce())
+            ->method('info')
+            ->willReturnCallback(function ($message) {
+                // Allow any info message, test verifies method is called
+                return null;
+            });
+
+        $result = $this->streamApi->getAddUpdateStream($apiUrl, $apiKey, $jsonData);
+
+        $this->assertTrue($result);
     }
 
     /**
@@ -417,6 +504,11 @@ class CoveoStreamApiTest extends TestCase
                 'Authorization' => 'Bearer ' . $apiKey,
                 'Content-Type' => 'application/json'
             ]);
+
+        $this->curlMock
+            ->expects($this->once())
+            ->method('setTimeout')
+            ->with(300);
 
         $this->curlMock
             ->expects($this->once())

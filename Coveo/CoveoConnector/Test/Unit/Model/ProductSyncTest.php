@@ -178,11 +178,13 @@ class ProductSyncTest extends TestCase
         $selectMock
             ->expects($this->once())
             ->method('from')
+            ->with('catalog_product_entity', ['entity_id', 'sku'])
             ->willReturnSelf();
 
         $selectMock
             ->expects($this->once())
             ->method('where')
+            ->with('entity_id IN (?)', $productIds)
             ->willReturnSelf();
 
         $connectionMock
@@ -199,5 +201,42 @@ class ProductSyncTest extends TestCase
             2 => 'PRODUCT-002',
             3 => 'PRODUCT-003'
         ], $result);
+    }
+
+    /**
+     * Test getProductSkusByIds handles exceptions without sending email
+     */
+    public function testGetProductSkusByIdsHandlesExceptionWithoutEmail()
+    {
+        $productIds = [1, 2, 3];
+        $exceptionMessage = 'Database connection error';
+
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+
+        $connectionMock
+            ->expects($this->once())
+            ->method('getTableName')
+            ->willThrowException(new \Exception($exceptionMessage));
+
+        // Should log error
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains($exceptionMessage));
+
+        // Should NOT send email (unlike getProductsById)
+        $this->dataHelperMock
+            ->expects($this->never())
+            ->method('getSendEmail');
+
+        $result = $this->productSync->getProductSkusByIds($productIds);
+
+        $this->assertIsArray($result);
+        $this->assertEmpty($result);
     }
 }
