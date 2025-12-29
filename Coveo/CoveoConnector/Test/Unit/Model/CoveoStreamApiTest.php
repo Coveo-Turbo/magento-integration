@@ -452,6 +452,11 @@ class CoveoStreamApiTest extends TestCase
             ->method('error')
             ->with($this->stringContains($exceptionMessage));
 
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
+
         $result = $this->streamApi->getAddUpdateStream($apiUrl, $apiKey, $jsonData);
 
         $this->assertFalse($result);
@@ -605,6 +610,11 @@ class CoveoStreamApiTest extends TestCase
             ->expects($this->once())
             ->method('error')
             ->with($this->stringContains($exceptionMessage));
+
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($exceptionMessage, Data::ERROR, null);
 
         $result = $this->streamApi->getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
 
