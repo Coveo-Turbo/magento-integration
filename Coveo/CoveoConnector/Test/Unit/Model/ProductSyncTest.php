@@ -265,17 +265,14 @@ class ProductSyncTest extends TestCase
     }
 
     /**
-     * Test getSyncToCoveoSource logs error when payload exceeds max size
+     * Test getSyncToCoveoSource calls stream API for normal-sized payload
      */
-    public function testGetSyncToCoveoSourceLogsErrorOnOversizedPayload()
+    public function testGetSyncToCoveoSourceCallsStreamApiForNormalPayload()
     {
         $apiUrl = 'https://upload.url/stream';
         $apiKey = 'test-api-key';
-
-        // Create a large product array that would exceed the payload size
-        // Mocking the size check by making Data::MAX_JSON_PAYLOAD_SIZE_IN_MB very small
-        // Since we can't change the constant, we test that the stream API is called
-        // for normal sized payloads (this is the typical path)
+        // Note: Cannot test oversized payload scenario in unit tests as MAX_JSON_PAYLOAD_SIZE_IN_MB
+        // is a constant. Oversized payload handling would require integration testing.
         $productData = [['ec_sku' => 'SKU001']];
 
         $this->streamApiMock
