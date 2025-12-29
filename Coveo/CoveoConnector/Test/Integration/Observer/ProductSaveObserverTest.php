@@ -100,7 +100,10 @@ class ProductSaveObserverTest extends TestCase
 
         $this->assertNotEmpty($syncRecord, 'Sync record should be created after product save');
         $this->assertEquals($product->getId(), $syncRecord['product_id']);
-        $this->assertContains($syncRecord['action'], ['add', 'update']);
+        $this->assertTrue(
+            in_array($syncRecord['action'], ['add', 'update']),
+            'Action should be add or update, got: ' . $syncRecord['action']
+        );
     }
 
     public function testProductUpdateCreatesSyncRecord()
@@ -181,6 +184,9 @@ class ProductSaveObserverTest extends TestCase
 
         $this->assertNotEmpty($syncRecord, 'Sync record should be created after product disable');
         // Action could be 'update' or 'delete' depending on configuration
-        $this->assertContains($syncRecord['action'], ['update', 'delete']);
+        $this->assertTrue(
+            in_array($syncRecord['action'], ['update', 'delete']),
+            'Action should be update or delete, got: ' . $syncRecord['action']
+        );
     }
 }
