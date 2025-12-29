@@ -1,0 +1,152 @@
+# Coveo Connector Test Suite
+# Optimized for AI Agent execution in Docker environment
+
+.PHONY: help test-unit test-integration test-all test-e2e test-quick clean-test-data
+
+# Configuration
+PHP_CONTAINER = magento247-phpfpm-1
+DB_CONTAINER = magento247-db-1
+MAGENTO_ROOT = /var/www/html
+MODULE_PATH = app/code/Coveo/CoveoConnector
+
+# Colors for output
+GREEN = \033[0;32m
+YELLOW = \033[1;33m
+BLUE = \033[0;34m
+RED = \033[0;31m
+NC = \033[0m
+
+help: ## Show this help message
+	@echo "$(BLUE)Coveo Connector Test Suite$(NC)"
+	@echo "$(BLUE)=============================$(NC)"
+	@echo ""
+	@echo "Available targets:"
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  $(GREEN)%-20s$(NC) %s\n", $$1, $$2}'
+	@echo ""
+	@echo "$(YELLOW)AI Agent Usage:$(NC)"
+	@echo "  make sync            # Quick file sync (~2 sec) - USE THIS FOR TESTS"
+	@echo "  make test-quick      # Fast unit tests (~5 sec)"
+	@echo "  make test-all        # Full test suite (~30 sec)"
+	@echo "  make deploy          # Full deployment with compilation (~40 sec)"
+	@echo "  make test-e2e        # End-to-end with Coveo API"
+
+sync: ## Quick file sync to Docker (no compilation) - use for development/testing
+	@echo "$(YELLOW)Syncing files to Docker...$(NC)"
+	@cd tests && ./sync_files.sh
+
+deploy: ## Full deployment with DI compilation (use before production/PR)
+	@echo "$(YELLOW)Deploying connector to Docker (full)...$(NC)"
+	@cd tests && ./update_connector.sh
+	@echo "$(GREEN)✓ Connector deployed$(NC)"
+
+test-unit: ## Run unit tests (fast, no DB)
+	@echo "$(BLUE)========================================$(NC)"
+	@echo "$(BLUE)Running Unit Tests (Docker)$(NC)"
+	@echo "$(BLUE)========================================$(NC)"
+	@docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
+		vendor/bin/phpunit \
+		--bootstrap dev/tests/unit/framework/bootstrap.php \
+		--testdox \
+		--colors=always \
+		$(MODULE_PATH)/Test/Unit"
+	@echo "$(GREEN)✓ Unit tests completed$(NC)"
+
+test-integration: ## Run integration tests (with DB)
+	@echo "$(BLUE)========================================$(NC)"
+	@echo "$(BLUE)Running Integration Tests (Docker)$(NC)"
+	@echo "$(BLUE)========================================$(NC)"
+	@docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
+		vendor/bin/phpunit \
+		--configuration dev/tests/integration/phpunit.xml.dist \
+		--testdox \
+		$(MODULE_PATH)/Test/Integration"
+	@echo "$(GREEN)✓ Integration tests completed$(NC)"
+
+test-all: test-unit test-integration ## Run all automated tests
+	@echo ""
+	@echo "$(GREEN)========================================$(NC)"
+	@echo "$(GREEN)✓ All automated tests passed$(NC)"
+	@echo "$(GREEN)========================================$(NC)"
+
+test-quick: test-unit ## Alias for test-unit (fast feedback)
+	@echo "$(GREEN)✓ Quick tests completed$(NC)"
+
+test-e2e: ## Run end-to-end tests with Coveo API
+	@echo "$(BLUE)========================================$(NC)"
+	@echo "$(BLUE)Running End-to-End Tests$(NC)"
+	@echo "$(BLUE)========================================$(NC)"
+	@cd tests && ./test_coveo_flow.sh mixed
+
+test-e2e-simple: ## Run E2E tests (simple products only)
+	@cd tests && ./test_coveo_flow.sh simple
+
+test-e2e-configurable: ## Run E2E tests (configurable products only)
+	@cd tests && ./test_coveo_flow.sh configurable
+
+test-e2e-fullsync: ## Run E2E tests (full sync mode)
+	@cd tests && ./test_coveo_flow.sh fullsync
+
+clean-test-data: ## Clean up test data from integration tests
+	@echo "$(YELLOW)Cleaning test data...$(NC)"
+	@docker exec $(DB_CONTAINER) mysql -uroot -pmagento magento -e "\
+		DELETE FROM coveo_record_sync WHERE product_id >= 888880; \
+		DELETE FROM catalog_product_entity WHERE entity_id >= 999990;"
+	@echo "$(GREEN)✓ Test data cleaned$(NC)"
+
+check-containers: ## Verify Docker containers are running
+	@echo "$(YELLOW)Checking Docker containers...$(NC)"
+	@docker ps --format 'table {{.Names}}\t{{.Status}}' | grep -E '(phpfpm|db)' || \
+		(echo "$(RED)Error: Required containers not running$(NC)" && exit 1)
+	@echo "$(GREEN)✓ Containers are running$(NC)"
+
+test-coverage-unit: ## Run unit tests with code coverage
+	@echo "$(BLUE)Running Unit Tests with Coverage$(NC)"
+	@docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
+		vendor/bin/phpunit \
+		--bootstrap dev/tests/unit/framework/bootstrap.php \
+		--coverage-text \
+		--coverage-html $(MODULE_PATH)/Test/coverage-unit \
+		$(MODULE_PATH)/Test/Unit"
+	@echo "$(GREEN)✓ Coverage report generated at Test/coverage-unit$(NC)"
+
+test-coverage-integration: ## Run integration tests with code coverage
+	@echo "$(BLUE)Running Integration Tests with Coverage$(NC)"
+	@docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
+		vendor/bin/phpunit \
+		--configuration dev/tests/integration/phpunit.xml.dist \
+		--coverage-text \
+		--coverage-html $(MODULE_PATH)/Test/coverage-integration \
+		$(MODULE_PATH)/Test/Integration"
+	@echo "$(GREEN)✓ Coverage report generated at Test/coverage-integration$(NC)"
+
+# AI Agent specific targets
+ai-verify: check-containers test-all ## AI Agent: Full verification workflow
+	@echo ""
+	@echo "$(GREEN)=====================================$(NC)"
+	@echo "$(GREEN)✓ AI Agent Verification Complete$(NC)"
+	@echo "$(GREEN)=====================================$(NC)"
+	@echo "$(YELLOW)Next steps:$(NC)"
+	@echo "  - Review test results above"
+	@echo "  - Run 'make test-e2e' for live Coveo API testing"
+	@echo "  - Commit changes if all tests pass"
+
+ai-quick-check: check-containers test-unit ## AI Agent: Quick sanity check
+	@echo "$(GREEN)✓ Quick check passed - safe to continue development$(NC)"
+
+# Debugging helpers
+debug-phpunit: ## Test PHPUnit availability in container
+	@echo "$(YELLOW)Testing PHPUnit in container...$(NC)"
+	@docker exec $(PHP_CONTAINER) vendor/bin/phpunit --version
+	@echo "$(GREEN)✓ PHPUnit is available$(NC)"
+
+debug-test-files: ## List all test files
+	@echo "$(YELLOW)Test files in module:$(NC)"
+	@docker exec $(PHP_CONTAINER) find $(MAGENTO_ROOT)/$(MODULE_PATH)/Test -name '*Test.php' -type f
+
+debug-db-connection: ## Test database connection
+	@echo "$(YELLOW)Testing database connection...$(NC)"
+	@docker exec $(DB_CONTAINER) mysql -uroot -pmagento -e "SELECT 'OK' as status;" magento
+	@echo "$(GREEN)✓ Database connection OK$(NC)"
+
+# Default target
+.DEFAULT_GOAL := help
