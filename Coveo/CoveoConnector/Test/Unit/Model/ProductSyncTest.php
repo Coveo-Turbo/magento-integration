@@ -166,6 +166,12 @@ class ProductSyncTest extends TestCase
 
         $connectionMock
             ->expects($this->once())
+            ->method('getTableName')
+            ->with('catalog_product_entity')
+            ->willReturn('catalog_product_entity');
+
+        $connectionMock
+            ->expects($this->once())
             ->method('select')
             ->willReturn($selectMock);
 

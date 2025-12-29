@@ -160,14 +160,25 @@ class CoveoStreamApiTest extends TestCase
             ->method('getDebugMode')
             ->willReturn(1);
 
+        $expectedLogPatterns = [
+            'Open Stream - Request URL',
+            'Open Stream - API KEY'
+        ];
+        $logCallIndex = 0;
+
         $this->loggerMock
             ->expects($this->atLeast(3))
             ->method('info')
-            ->withConsecutive(
-                [$this->stringContains('Open Stream - Request URL')],
-                [$this->stringContains('Open Stream - API KEY')],
-                [$this->anything()]
-            );
+            ->willReturnCallback(function ($message) use (&$logCallIndex, $expectedLogPatterns) {
+                if ($logCallIndex < count($expectedLogPatterns)) {
+                    \PHPUnit\Framework\Assert::assertStringContainsString(
+                        $expectedLogPatterns[$logCallIndex],
+                        $message,
+                        "Log message at index {$logCallIndex} should contain expected pattern"
+                    );
+                    $logCallIndex++;
+                }
+            });
 
         $this->curlMock
             ->method('getStatus')
@@ -228,15 +239,27 @@ class CoveoStreamApiTest extends TestCase
             ->willReturn(0);
 
         // resetCurlState() calls setOption twice, then the method calls it twice more
+        $expectedSetOptionCalls = [
+            [CURLOPT_CUSTOMREQUEST, null],   // resetCurlState
+            [CURLOPT_POSTFIELDS, null],      // resetCurlState
+            [CURLOPT_CUSTOMREQUEST, 'PUT'],  // actual PUT setup
+            [CURLOPT_POSTFIELDS, $jsonData]  // actual PUT data
+        ];
+        $setOptionCallIndex = 0;
+
         $this->curlMock
             ->expects($this->exactly(4))
             ->method('setOption')
-            ->withConsecutive(
-                [CURLOPT_CUSTOMREQUEST, null],   // resetCurlState
-                [CURLOPT_POSTFIELDS, null],      // resetCurlState
-                [CURLOPT_CUSTOMREQUEST, 'PUT'],  // actual PUT setup
-                [CURLOPT_POSTFIELDS, $jsonData]  // actual PUT data
-            );
+            ->willReturnCallback(function ($option, $value) use (&$setOptionCallIndex, $expectedSetOptionCalls) {
+                \PHPUnit\Framework\Assert::assertLessThan(
+                    count($expectedSetOptionCalls),
+                    $setOptionCallIndex,
+                    'setOption called more times than expected'
+                );
+                [$expectedOption, $expectedValue] = $expectedSetOptionCalls[$setOptionCallIndex++];
+                \PHPUnit\Framework\Assert::assertSame($expectedOption, $option);
+                \PHPUnit\Framework\Assert::assertSame($expectedValue, $value);
+            });
 
         $this->curlMock
             ->expects($this->once())
@@ -363,14 +386,29 @@ class CoveoStreamApiTest extends TestCase
             ->willReturn(0);
 
         // resetCurlState() calls setOption twice, then the method calls it once more
+        $expectedSetOptionCalls = [
+            [CURLOPT_CUSTOMREQUEST, null],  // resetCurlState
+            [CURLOPT_POSTFIELDS, null],     // resetCurlState
+            [CURLOPT_CUSTOMREQUEST, 'POST'] // actual POST setup
+        ];
+        $setOptionCallIndex = 0;
+
         $this->curlMock
             ->expects($this->exactly(3))
             ->method('setOption')
-            ->withConsecutive(
-                [CURLOPT_CUSTOMREQUEST, null],  // resetCurlState
-                [CURLOPT_POSTFIELDS, null],     // resetCurlState
-                [CURLOPT_CUSTOMREQUEST, 'POST'] // actual POST setup
-            );
+            ->willReturnCallback(function ($option, $value) use (&$setOptionCallIndex, $expectedSetOptionCalls) {
+                \PHPUnit\Framework\Assert::assertSame(
+                    $expectedSetOptionCalls[$setOptionCallIndex][0],
+                    $option,
+                    'Unexpected CURLOPT option passed to setOption()'
+                );
+                \PHPUnit\Framework\Assert::assertSame(
+                    $expectedSetOptionCalls[$setOptionCallIndex][1],
+                    $value,
+                    'Unexpected CURLOPT value passed to setOption()'
+                );
+                $setOptionCallIndex++;
+            });
 
         $this->curlMock
             ->expects($this->once())
