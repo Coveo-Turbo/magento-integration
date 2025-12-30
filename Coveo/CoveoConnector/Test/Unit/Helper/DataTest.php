@@ -61,6 +61,7 @@ class DataTest extends TestCase
         $objectManager = new ObjectManager($this);
 
         // Create helper with minimal required dependencies
+        // Helpers are explicitly set to null to test fallback behavior
         $this->helper = $objectManager->getObject(
             Data::class,
             [
@@ -69,7 +70,15 @@ class DataTest extends TestCase
                 'storeManager' => $this->storeManagerMock,
                 'transportBuilder' => $this->transportBuilderMock,
                 'inlineTranslation' => $this->inlineTranslationMock,
-                'coveoLogger' => $this->loggerMock
+                'coveoLogger' => $this->loggerMock,
+                'categoryFilterHelper' => null,
+                'categoryCacheHelper' => null,
+                'dictionaryHelper' => null,
+                'stockHelper' => null,
+                'attributeCacheHelper' => null,
+                'parentProductHelper' => null,
+                'productUrlHelper' => null,
+                'productCollectionHelper' => null
             ]
         );
     }
@@ -138,7 +147,7 @@ class DataTest extends TestCase
 
         $result = $this->helper->getTestProductLimit();
 
-        $this->assertEquals(0, $result);
+        $this->assertNull($result);
     }
 
     public function testGetTestProductLimitReturnsConfiguredValue()
