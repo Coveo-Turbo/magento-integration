@@ -85,19 +85,19 @@ class ProductSyncCharacterizationTest extends TestCase
 
     protected function tearDown(): void
     {
-        // Clean up sync table test records by entity_id
-        if ($this->testProductId) {
-            try {
-                $this->connection->delete(
-                    $this->connection->getTableName($this->syncTableName),
-                    ['json_string LIKE ?' => '%"permanentid":"test-char-%']
-                );
-            } catch (\Exception $e) {
-                // Sync table cleanup failed - log but don't fail test
-                error_log('Characterization test cleanup failed: ' . $e->getMessage());
-            }
+        // Always clean up sync table test records identified by the test marker
+        try {
+            $this->connection->delete(
+                $this->connection->getTableName($this->syncTableName),
+                ['json_string LIKE ?' => '%"permanentid":"test-char-%']
+            );
+        } catch (\Exception $e) {
+            // Sync table cleanup failed - log but don't fail test
+            error_log('Characterization test cleanup failed: ' . $e->getMessage());
+        }
 
-            // Clean up test product
+        // Clean up test product if one was created
+        if ($this->testProductId) {
             try {
                 $product = $this->productRepository->getById($this->testProductId);
                 $this->productRepository->delete($product);
@@ -164,7 +164,7 @@ class ProductSyncCharacterizationTest extends TestCase
             null
         );
 
-        // Characterize: returns array with record data when exists, false when not
+        // Characterize: when record exists, returns array with record data
         $this->assertIsArray(
             $result,
             'checkDataExist should return array when record exists'
@@ -411,11 +411,10 @@ class ProductSyncCharacterizationTest extends TestCase
                 ->where('product_sku = ?', $product->getSku())
         );
 
-        // Characterize: action field may be 'D' if update occurred
+        // Characterize: action field should be 'D' (disable) or null if present
         if (!empty($row) && isset($row['action'])) {
-            $this->assertContains(
-                $row['action'],
-                ['D', null],
+            $this->assertTrue(
+                $row['action'] === 'D' || $row['action'] === null,
                 'Action should be D (disable) or null'
             );
         }

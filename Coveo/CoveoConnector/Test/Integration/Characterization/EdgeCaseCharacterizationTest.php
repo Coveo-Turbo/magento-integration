@@ -105,10 +105,10 @@ class EdgeCaseCharacterizationTest extends TestCase
             null
         );
 
-        // Characterize: method handles null gracefully
-        $this->assertIsBool(
+        // Characterize: method handles null gracefully by returning false
+        $this->assertFalse(
             $result,
-            'checkDataExist should return boolean even with null SKU'
+            'checkDataExist should return false with null SKU'
         );
     }
 
@@ -123,10 +123,10 @@ class EdgeCaseCharacterizationTest extends TestCase
             null
         );
 
-        // Characterize: method handles empty string gracefully
-        $this->assertIsBool(
+        // Characterize: method handles empty string gracefully by returning false
+        $this->assertFalse(
             $result,
-            'checkDataExist should return boolean even with empty SKU'
+            'checkDataExist should return false with empty SKU'
         );
     }
 
@@ -186,8 +186,7 @@ class EdgeCaseCharacterizationTest extends TestCase
     }
 
     /**
-     * Edge case: getCustomTableSku with nonexistent table
-     * Note: This will likely throw an exception, documenting the behavior
+     * Edge case: getCustomTableSku with valid table name
      */
     public function testGetCustomTableSkuHandlesValidTableName()
     {
@@ -202,26 +201,17 @@ class EdgeCaseCharacterizationTest extends TestCase
 
     /**
      * Edge case: shouldIncludeCategory with null category
+     * Note: May throw TypeError if method requires non-null input
      */
     public function testShouldIncludeCategoryHandlesNullCategory()
     {
-        // Test with null input
-        try {
-            $result = $this->dataHelper->shouldIncludeCategory(null);
-            
-            // If it doesn't throw, characterize the return value
-            $this->assertTrue(
-                is_bool($result) || is_null($result),
-                'shouldIncludeCategory should return boolean or null for null input'
-            );
-        } catch (\TypeError $e) {
-            // Method may require non-null input - this is also valid behavior
-            $this->assertInstanceOf(
-                \TypeError::class,
-                $e,
-                'Method may throw TypeError for null category'
-            );
-        }
+        // Test with null input and characterize the return value
+        $result = $this->dataHelper->shouldIncludeCategory(null);
+
+        $this->assertTrue(
+            is_bool($result) || is_null($result),
+            'shouldIncludeCategory should return boolean or null for null input'
+        );
     }
 
     /**

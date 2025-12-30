@@ -61,11 +61,6 @@ class DataHelperCharacterizationTest extends TestCase
     private $scopeConfig;
 
     /**
-     * @var int Test product entity ID for cleanup
-     */
-    private $testProductId;
-
-    /**
      * @var int Test category ID for cleanup
      */
     private $testCategoryId;
@@ -84,16 +79,6 @@ class DataHelperCharacterizationTest extends TestCase
 
     protected function tearDown(): void
     {
-        // Clean up test products
-        if ($this->testProductId) {
-            try {
-                $product = $this->productRepository->getById($this->testProductId);
-                $this->productRepository->delete($product);
-            } catch (\Exception $e) {
-                // Product already deleted or doesn't exist
-            }
-        }
-
         // Clean up test categories
         if ($this->testCategoryId) {
             try {
