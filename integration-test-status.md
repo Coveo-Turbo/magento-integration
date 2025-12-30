@@ -5,7 +5,7 @@
 ## ✅ Current Status: All Tests Passing
 
 ### Unit Tests
-- **Status:** ✅ 133 tests, 370 assertions - all passing
+- **Status:** ✅ 147 tests, 424 assertions - all passing
 - **Execution Time:** ~5 seconds
 - **Command:** `make test-unit` or `make test-quick`
 
@@ -72,6 +72,17 @@
 - ✅ Disabled product deletion queueing
 - ✅ Exception handling (store not found, product loading errors)
 
+#### Cron/ProcessChangelogTest.php (14 tests)
+- ✅ execute() - module disabled check, full sync conflict detection
+- ✅ execute() - lock acquisition failure handling
+- ✅ execute() - indexer mode validation (scheduled vs update-on-save)
+- ✅ execute() - version change detection (skip when no change, update state when changed)
+- ✅ execute() - product ID processing with batch handling (small and large batches)
+- ✅ execute() - lock release on success and in finally block on exception
+- ✅ Exception handling - indexer registry errors, action execution failures, state save errors
+- ✅ Exception handling - double exception (lock release failure after primary exception)
+- ✅ Side effect verification - clearStopRequest() and getSendEmail() calls
+
 ### Integration Tests (Coveo/CoveoConnector/Test/Integration/)
 
 #### Model/SyncTableTest.php (6 tests)
@@ -125,7 +136,8 @@ make deploy && make test-all           # ~45 sec
 - `Coveo/CoveoConnector/Test/Unit/Model/CoveoStreamApiTest.php` (26 tests)
 - `Coveo/CoveoConnector/Test/Unit/Model/ProductSyncTest.php` (39 tests)
 - `Coveo/CoveoConnector/Test/Unit/Model/SyncProgressTest.php` (47 tests)
-- `Coveo/CoveoConnector/Test/Unit/Model/Indexer/ProductTest.php` (14 tests) ⭐ NEW
+- `Coveo/CoveoConnector/Test/Unit/Model/Indexer/ProductTest.php` (14 tests)
+- `Coveo/CoveoConnector/Test/Unit/Cron/ProcessChangelogTest.php` (14 tests) ⭐ NEW
 - `Coveo/CoveoConnector/Test/Integration/Model/SyncTableTest.php`
 - `Coveo/CoveoConnector/Test/Integration/Cron/ProcessChangelogTest.php`
 - `Coveo/CoveoConnector/Test/Integration/Observer/ProductSaveObserverTest.php` (updated but not running)
@@ -200,8 +212,9 @@ However, these tests are not currently included in the integration test suite be
 - **Indexer Classes** - Test index management and update logic ✅ COMPLETED
   - Model/Indexer/ProductTest.php (14 tests) covering execute(), executeFull(), executeList(), executeRow()
   - Branch: tests/indexer-product (PR created)
-- **Cron Classes** (ProcessChangelog, etc.) - Test job scheduling and execution logic
-- **Helper Classes** - Any remaining untested helper methods
+- **Cron Classes** - Test job scheduling and execution logic ✅ COMPLETED
+  - Cron/ProcessChangelogTest.php (14 tests) covering execute() with module checks, lock management, version detection, batch processing, exception handling
+- **Helper Classes** - Any remaining untested helper methods 🎯 IN PROGRESS
 
 **🎯 Priority 2: Add Integration Tests for Key Workflows**
 - **Full Sync Flow** - End-to-end test of complete product catalog synchronization
