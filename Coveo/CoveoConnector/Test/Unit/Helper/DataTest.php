@@ -124,45 +124,6 @@ class DataTest extends TestCase
         $this->assertEquals($expectedUrl, $result);
     }
 
-    public function testGetDebugModeReturnsConfigValue()
-    {
-        $this->scopeConfigMock
-            ->expects($this->once())
-            ->method('getValue')
-            ->with(Data::XML_PATH_DEBUG_MODE)
-            ->willReturn('1');
-
-        $result = $this->helper->getDebugMode();
-
-        $this->assertEquals('1', $result);
-    }
-
-    public function testGetTestProductLimitReturnsZeroWhenNotSet()
-    {
-        $this->scopeConfigMock
-            ->expects($this->once())
-            ->method('getValue')
-            ->with(Data::XML_PATH_TEST_PRODUCT_LIMIT)
-            ->willReturn(null);
-
-        $result = $this->helper->getTestProductLimit();
-
-        $this->assertNull($result);
-    }
-
-    public function testGetTestProductLimitReturnsConfiguredValue()
-    {
-        $this->scopeConfigMock
-            ->expects($this->once())
-            ->method('getValue')
-            ->with(Data::XML_PATH_TEST_PRODUCT_LIMIT)
-            ->willReturn('100');
-
-        $result = $this->helper->getTestProductLimit();
-
-        $this->assertEquals(100, $result);
-    }
-
     /**
      * Test getApiKey returns decrypted API key
      */

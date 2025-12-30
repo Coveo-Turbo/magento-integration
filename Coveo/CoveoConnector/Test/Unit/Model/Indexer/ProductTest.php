@@ -92,6 +92,11 @@ class ProductTest extends TestCase
      */
     protected $syncProgressMock;
 
+    /**
+     * @var ProductCollectionHelper|\PHPUnit\Framework\MockObject\MockObject
+     */
+    protected $productCollectionHelperMock;
+
     protected function setUp(): void
     {
         $this->indexerRegistryMock = $this->createMock(IndexerRegistry::class);
@@ -104,6 +109,7 @@ class ProductTest extends TestCase
         $this->productSyncMock = $this->createMock(ProductSync::class);
         $this->searchCriteriaBuilderFactoryMock = $this->createMock(SearchCriteriaBuilderFactory::class);
         $this->syncProgressMock = $this->createMock(SyncProgress::class);
+        $this->productCollectionHelperMock = $this->createMock(ProductCollectionHelper::class);
 
         $objectManager = new ObjectManager($this);
         $this->indexer = $objectManager->getObject(
@@ -119,7 +125,7 @@ class ProductTest extends TestCase
                 'productSync' => $this->productSyncMock,
                 'searchCriteriaBuilderFactory' => $this->searchCriteriaBuilderFactoryMock,
                 'syncProgress' => $this->syncProgressMock,
-                'productCollectionHelper' => $this->createMock(ProductCollectionHelper::class),
+                'productCollectionHelper' => $this->productCollectionHelperMock,
                 'dictionaryHelper' => $this->createMock(DictionaryHelper::class),
                 'categoryCacheHelper' => $this->createMock(CategoryCacheHelper::class),
                 'stockHelper' => $this->createMock(StockHelper::class)
@@ -199,7 +205,7 @@ class ProductTest extends TestCase
         $ids = range(1, 250); // 250 IDs with batch size of 100 = 3 batches
         
         $this->setupExecuteMocks();
-        $this->dataHelperMock->method('getDebugMode')->willReturn(0);
+        $this->productCollectionHelperMock->method('getDebugMode')->willReturn(0);
 
         // Should call create 3 times (one per batch)
         $this->searchCriteriaBuilderFactoryMock->expects($this->exactly(3))
@@ -318,7 +324,7 @@ class ProductTest extends TestCase
         $productMock->method('getStatus')->willReturn(\Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_DISABLED);
 
         $this->setupExecuteMocks(1, 100, [$productMock]);
-        $this->dataHelperMock->method('getDebugMode')->willReturn(1);
+        $this->productCollectionHelperMock->method('getDebugMode')->willReturn(1);
 
         // Mock database connection for deletion check
         $connectionMock = $this->createMock(AdapterInterface::class);

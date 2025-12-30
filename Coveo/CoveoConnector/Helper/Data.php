@@ -730,44 +730,6 @@ class Data extends AbstractHelper
         );
     }
 
-
-    /**
-     * Set Debug mode for log
-     *
-     * @deprecated Use ProductCollectionHelper::getDebugMode() instead
-     * @return bool
-     */
-    public function getDebugMode()
-    {
-        if ($this->productCollectionHelper) {
-            return $this->productCollectionHelper->getDebugMode();
-        }
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_DEBUG_MODE,
-            ScopeInterface::SCOPE_STORE
-        );
-    }
-
-    /**
-     * Get test product limit for debugging
-     * Returns 0 or null if no limit is set (sync all products)
-     *
-     * @deprecated Use ProductCollectionHelper::getTestProductLimit() instead
-     * @return int|null
-     */
-    public function getTestProductLimit()
-    {
-        if ($this->productCollectionHelper) {
-            return $this->productCollectionHelper->getTestProductLimit();
-        }
-        $limit = $this->scopeConfig->getValue(
-            self::XML_PATH_TEST_PRODUCT_LIMIT,
-            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
-        );
-        
-        return (!empty($limit) && is_numeric($limit) && (int)$limit > 0) ? (int)$limit : null;
-    }
-
     /**
      * Get Primary Store View ID for sync
      * This is the store from which products will be synced
@@ -789,74 +751,6 @@ class Data extends AbstractHelper
         }
         
         return $storeId ? (int)$storeId : null;
-    }
-
-    /**
-     * Get Dictionary Fields - attributes that should include values from all stores
-     *
-     * @deprecated Use DictionaryHelper::getDictionaryFields() instead
-     * @return array
-     */
-    public function getDictionaryFields()
-    {
-        if ($this->dictionaryHelper) {
-            return $this->dictionaryHelper->getDictionaryFields();
-        }
-        $fields = $this->scopeConfig->getValue(
-            self::XML_PATH_DICTIONARY_FIELDS,
-            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
-        );
-        
-        if (empty($fields)) {
-            return [];
-        }
-        
-        return array_map('trim', explode(',', $fields));
-    }
-
-    /**
-     * Get Store Views to include in dictionary field values
-     *
-     * @deprecated Use DictionaryHelper::getDictionaryStores() instead
-     * @return array Array of store IDs, empty means all stores
-     */
-    public function getDictionaryStores()
-    {
-        if ($this->dictionaryHelper) {
-            return $this->dictionaryHelper->getDictionaryStores();
-        }
-        $stores = $this->scopeConfig->getValue(
-            self::XML_PATH_DICTIONARY_STORES,
-            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
-        );
-        
-        if (empty($stores)) {
-            // Return all store IDs if not configured
-            $allStoreIds = [];
-            foreach ($this->storeManager->getStores() as $store) {
-                $allStoreIds[] = $store->getId();
-            }
-            return $allStoreIds;
-        }
-        
-        return array_filter(array_map('trim', explode(',', $stores)));
-    }
-
-    /**
-     * Check if only enabled products should be synced
-     *
-     * @deprecated Use ProductCollectionHelper::getSyncEnabledOnly() instead
-     * @return bool
-     */
-    public function getSyncEnabledOnly()
-    {
-        if ($this->productCollectionHelper) {
-            return $this->productCollectionHelper->getSyncEnabledOnly();
-        }
-        return (bool)$this->scopeConfig->getValue(
-            self::XML_PATH_SYNC_ENABLED_ONLY,
-            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
-        );
     }
 
     /**
