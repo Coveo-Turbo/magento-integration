@@ -40,6 +40,9 @@ use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductUrlHelper;
+use Coveo\CoveoConnector\Helper\Stock\StockHelper;
+use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
 
 /**
  * class Data
@@ -358,6 +361,21 @@ class Data extends AbstractHelper
     protected $productUrlHelper;
 
     /**
+     * @var StockHelper|null
+     */
+    protected $stockHelper;
+
+    /**
+     * @var AttributeCacheHelper|null
+     */
+    protected $attributeCacheHelper;
+
+    /**
+     * @var DictionaryHelper|null
+     */
+    protected $dictionaryHelper;
+
+    /**
      * @param Context $context
      * @param DateTime $dateTime
      * @param ScopeConfigInterface $scopeConfig
@@ -382,6 +400,9 @@ class Data extends AbstractHelper
      * @param ProductRepositoryInterface $productRepository
      * @param CategoryCacheHelper|null $categoryCacheHelper
      * @param ProductUrlHelper|null $productUrlHelper
+     * @param StockHelper|null $stockHelper
+     * @param AttributeCacheHelper|null $attributeCacheHelper
+     * @param DictionaryHelper|null $dictionaryHelper
      */
     public function __construct(
         Context $context,
@@ -407,7 +428,10 @@ class Data extends AbstractHelper
         CoveoLogger $coveoLogger,
         ProductRepositoryInterface $productRepository,
         CategoryCacheHelper $categoryCacheHelper = null,
-        ProductUrlHelper $productUrlHelper = null
+        ProductUrlHelper $productUrlHelper = null,
+        StockHelper $stockHelper = null,
+        AttributeCacheHelper $attributeCacheHelper = null,
+        DictionaryHelper $dictionaryHelper = null
     )
     {
         parent::__construct($context);
@@ -436,6 +460,9 @@ class Data extends AbstractHelper
         // Assign helpers for delegation
         $this->categoryCacheHelper = $categoryCacheHelper;
         $this->productUrlHelper = $productUrlHelper;
+        $this->stockHelper = $stockHelper;
+        $this->attributeCacheHelper = $attributeCacheHelper;
+        $this->dictionaryHelper = $dictionaryHelper;
     }
 
     /**
@@ -1159,5 +1186,122 @@ class Data extends AbstractHelper
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
         }
+    }
+
+    // ============================================================================
+    // DELEGATION METHODS (delegate to helper classes)
+    // ============================================================================
+
+    /**
+     * Get cached stock status for a product.
+     * Delegates to StockHelper.
+     *
+     * @param int $productId
+     * @return int Stock status (1 = in stock, 0 = out of stock)
+     */
+    protected function getStockStatusCached($productId)
+    {
+        if ($this->stockHelper) {
+            return $this->stockHelper->getStockStatusCached($productId);
+        }
+        // Fallback: use stockRegistry directly if helper not injected
+        try {
+            $stockItem = $this->stockRegistry->getStockItem($productId);
+            return $stockItem->getIsInStock() ? 1 : 0;
+        } catch (\Exception $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Get cached attribute text for select/multiselect attributes.
+     * Delegates to AttributeCacheHelper.
+     *
+     * @param \Magento\Catalog\Model\Product $product
+     * @param string $attributeCode
+     * @param mixed $value
+     * @return string|null
+     */
+    protected function getAttributeTextCached($product, $attributeCode, $value)
+    {
+        if ($this->attributeCacheHelper) {
+            return $this->attributeCacheHelper->getAttributeTextCached($product, $attributeCode, $value);
+        }
+        // Fallback: use product's getAttributeText method
+        try {
+            return $product->getAttributeText($attributeCode);
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Format attribute value with caching.
+     * Delegates to AttributeCacheHelper.
+     *
+     * @param \Magento\Catalog\Model\Product $product
+     * @param string $attributeCode
+     * @param mixed $value
+     * @return mixed
+     */
+    protected function formatAttributeValueCached($product, $attributeCode, $value)
+    {
+        if ($this->attributeCacheHelper) {
+            return $this->attributeCacheHelper->formatAttributeValueCached($product, $attributeCode, $value);
+        }
+        // Fallback: use local formatAttributeSourceValue method
+        return $this->formatAttributeSourceValue($product, $attributeCode, $value);
+    }
+
+    /**
+     * Check if an attribute is configured as a dictionary field.
+     * Delegates to DictionaryHelper.
+     *
+     * @param string $attributeCode
+     * @return bool
+     */
+    protected function isDictionaryField($attributeCode)
+    {
+        if ($this->dictionaryHelper) {
+            return $this->dictionaryHelper->isDictionaryField($attributeCode);
+        }
+        // Fallback: return false (not a dictionary field)
+        return false;
+    }
+
+    /**
+     * Get cached dictionary field value for a product attribute.
+     * Delegates to DictionaryHelper.
+     *
+     * @param int $productId
+     * @param string $attributeCode
+     * @return array|null Dictionary value array or null
+     */
+    protected function getDictionaryFieldValueCached($productId, $attributeCode)
+    {
+        if ($this->dictionaryHelper) {
+            // Note: DictionaryHelper requires primaryStoreId, use current store as fallback
+            $storeId = $this->storeManager->getStore()->getId();
+            return $this->dictionaryHelper->getDictionaryFieldValueCached($productId, $attributeCode, $storeId);
+        }
+        // Fallback: return null (no dictionary value)
+        return null;
+    }
+
+    /**
+     * Get URL dictionary field value for a product.
+     * Delegates to DictionaryHelper.
+     *
+     * @param int $productId
+     * @return array|null Dictionary value array or null
+     */
+    protected function getUrlDictionaryFieldValue($productId)
+    {
+        if ($this->dictionaryHelper) {
+            $storeId = $this->storeManager->getStore()->getId();
+            return $this->dictionaryHelper->getUrlDictionaryFieldValue($productId, $storeId);
+        }
+        // Fallback: return null (no dictionary URL value)
+        return null;
     }
 }
