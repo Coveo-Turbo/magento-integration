@@ -217,10 +217,11 @@ class ProductSyncCharacterizationTest extends TestCase
         $product->setStatus(1);
         $product->setTypeId('simple');
         $product = $this->productRepository->save($product);
-        $this->testProductIds[] = $product->getId();
+        $productId = $product->getId();
+        $this->testProductIds[] = $productId;
 
         // Call getProductsById
-        $result = $this->productSync->getProductsById($this->testProductIds[count($this->testProductIds) - 1]);
+        $result = $this->productSync->getProductsById($productId);
 
         // Characterize: returns product object or false
         $this->assertTrue(
@@ -230,7 +231,7 @@ class ProductSyncCharacterizationTest extends TestCase
 
         if (is_object($result)) {
             $this->assertEquals(
-                $this->testProductIds[count($this->testProductIds) - 1],
+                $productId,
                 $result->getId(),
                 'Returned product should match requested ID'
             );
@@ -252,10 +253,11 @@ class ProductSyncCharacterizationTest extends TestCase
         $product->setStatus(1);
         $product->setTypeId('simple');
         $product = $this->productRepository->save($product);
-        $this->testProductIds[] = $product->getId();
+        $productId = $product->getId();
+        $this->testProductIds[] = $productId;
 
         // Call getProductSkusByIds
-        $result = $this->productSync->getProductSkusByIds([$this->testProductIds[count($this->testProductIds) - 1]]);
+        $result = $this->productSync->getProductSkusByIds([$productId]);
 
         // Characterize: returns array with entity_id => sku mapping
         $this->assertIsArray(
@@ -263,13 +265,13 @@ class ProductSyncCharacterizationTest extends TestCase
             'getProductSkusByIds should return an array'
         );
         $this->assertArrayHasKey(
-            $this->testProductIds[count($this->testProductIds) - 1],
+            $productId,
             $result,
             'Result should contain mapping for test product ID'
         );
         $this->assertEquals(
             $product->getSku(),
-            $result[$this->testProductIds[count($this->testProductIds) - 1]],
+            $result[$productId],
             'SKU should match product SKU'
         );
     }
@@ -289,10 +291,11 @@ class ProductSyncCharacterizationTest extends TestCase
         $product->setStatus(1);
         $product->setTypeId('simple');
         $product = $this->productRepository->save($product);
-        $this->testProductIds[] = $product->getId();
+        $productId = $product->getId();
+        $this->testProductIds[] = $productId;
 
         // Call getProductPricesByIds
-        $result = $this->productSync->getProductPricesByIds([$this->testProductIds[count($this->testProductIds) - 1]]);
+        $result = $this->productSync->getProductPricesByIds([$productId]);
 
         // Characterize: returns array with entity_id => price mapping
         $this->assertIsArray(
@@ -302,7 +305,7 @@ class ProductSyncCharacterizationTest extends TestCase
 
         if (!empty($result)) {
             $this->assertArrayHasKey(
-                $this->testProductIds[count($this->testProductIds) - 1],
+                $productId,
                 $result,
                 'Result should contain mapping for test product ID'
             );
@@ -412,11 +415,12 @@ class ProductSyncCharacterizationTest extends TestCase
                 ->where('product_sku = ?', $product->getSku())
         );
 
-        // Characterize: action field should be 'D' (disable) or null if present
+        // Characterize: when ec_status is present, action should be set to 'D'
         if (!empty($row) && isset($row['action'])) {
-            $this->assertTrue(
-                $row['action'] === 'D' || $row['action'] === null,
-                'Action should be D (disable) or null'
+            $this->assertEquals(
+                'D',
+                $row['action'],
+                'Action should be D (disable) when ec_status field is present'
             );
         }
     }

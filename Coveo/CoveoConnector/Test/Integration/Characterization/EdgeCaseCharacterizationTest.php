@@ -202,16 +202,16 @@ class EdgeCaseCharacterizationTest extends TestCase
     /**
      * Edge case: shouldIncludeCategory with null category.
      * Characterization test: verifies method handles null without throwing and
-     * returns a boolean or null.
+     * returns a boolean.
      */
     public function testShouldIncludeCategoryHandlesNullCategory()
     {
         // Test with null input and characterize the return value
         $result = $this->dataHelper->shouldIncludeCategory(null);
 
-        $this->assertTrue(
-            is_bool($result) || is_null($result),
-            'shouldIncludeCategory should return boolean or null for null input'
+        $this->assertIsBool(
+            $result,
+            'shouldIncludeCategory should return boolean for null input'
         );
     }
 
