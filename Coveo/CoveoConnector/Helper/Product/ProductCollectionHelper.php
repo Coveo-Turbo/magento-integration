@@ -15,7 +15,7 @@ namespace Coveo\CoveoConnector\Helper\Product;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory as ProductCollectionFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Model\ScopeInterface;
-use Coveo\CoveoConnector\Logger\CoveoLogger;
+use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
  * Class ProductCollectionHelper

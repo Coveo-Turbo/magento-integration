@@ -16,7 +16,7 @@ use Magento\ConfigurableProduct\Model\Product\Type\Configurable;
 use Magento\Bundle\Model\Product\Type as BundleType;
 use Magento\GroupedProduct\Model\Product\Type\Grouped;
 use Magento\GroupedProduct\Model\ResourceModel\Product\Link;
-use Coveo\CoveoConnector\Logger\CoveoLogger;
+use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
  * Class ParentProductHelper

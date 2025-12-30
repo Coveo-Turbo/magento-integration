@@ -16,7 +16,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use Magento\Store\Model\App\Emulation;
 use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCollectionFactory;
 use Magento\Framework\Url as UrlFactory;
-use Coveo\CoveoConnector\Logger\CoveoLogger;
+use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Category\CategoryFilterHelper;
 
 /**

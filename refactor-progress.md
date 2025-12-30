@@ -17,7 +17,7 @@ This document tracks the refactoring effort to reduce the size and complexity of
 
 | Metric | Before | After | Change |
 |--------|--------|-------|--------|
-| Data.php Lines | 1831 | 1237 | -594 (-32%) |
+| Data.php Lines | 1831 | 1163 | -668 (-36%) |
 | Helper Classes | 0 | 10 | +10 |
 | Unit Tests | 160 | 157 | -3 (removed obsolete) |
 | Test Assertions | 446 | 446 | 0 |
@@ -181,7 +181,8 @@ Created initial helper classes with extracted functionality:
 | After commit 1 | 1724 | -107 |
 | After commit 2 | 1370 | -354 |
 | After commit 3 | 1237 | -133 |
-| **Total** | **1237** | **-594 (-32%)** |
+| After commit 4 (cleanup) | 1163 | -74 |
+| **Total** | **1163** | **-668 (-36%)** |
 
 ---
 
@@ -289,6 +290,40 @@ eeabc05 Phase 4: Direct helper injection - bypass Data.php delegation
 742ad25 Add StockHelper, AttributeCacheHelper, and CategoryCacheHelper
 c08fb58 Add extracted helper classes for Data.php refactoring
 ```
+
+---
+
+## Phase 4b Continued: Remove Unused Helper Dependencies
+
+**Commit:** `d0e8648` - Phase 4b: Remove unused helper imports, properties, and constructor params
+
+### Removed 8 Unused Helpers
+
+After removing delegation methods, 8 helper dependencies were no longer used:
+
+| Helper | Status |
+|--------|--------|
+| ConfigHelper | REMOVED - never used after delegation removal |
+| StoreHelper | REMOVED - never used after delegation removal |
+| CategoryFilterHelper | REMOVED - never used after delegation removal |
+| DictionaryHelper | REMOVED - never used after delegation removal |
+| StockHelper | REMOVED - never used after delegation removal |
+| AttributeCacheHelper | REMOVED - never used after delegation removal |
+| ParentProductHelper | REMOVED - never used after delegation removal |
+| ProductCollectionHelper | REMOVED - never used after delegation removal |
+| **CategoryCacheHelper** | KEPT - still used for getCategoryName delegation |
+| **ProductUrlHelper** | KEPT - still used for URL/image methods |
+
+### What Was Removed Per Helper
+
+For each unused helper:
+- `use` import statement
+- `@var` property declaration
+- `@param` docblock entry
+- Constructor parameter
+- Constructor assignment
+
+**Lines removed:** 74 (from 1237 to 1163)
 
 ---
 

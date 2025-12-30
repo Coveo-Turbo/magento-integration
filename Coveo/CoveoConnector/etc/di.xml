@@ -47,19 +47,11 @@
         </arguments>
     </type>
     
-    <!-- Inject extracted helpers into Data.php for delegation pattern -->
+    <!-- Inject helpers into Data.php for delegation pattern -->
     <type name="Coveo\CoveoConnector\Helper\Data">
         <arguments>
-            <argument name="configHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Config\ConfigHelper</argument>
-            <argument name="storeHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Config\StoreHelper</argument>
-            <argument name="categoryFilterHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Category\CategoryFilterHelper</argument>
             <argument name="categoryCacheHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper</argument>
-            <argument name="dictionaryHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper</argument>
-            <argument name="stockHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Stock\StockHelper</argument>
-            <argument name="attributeCacheHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper</argument>
-            <argument name="parentProductHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Product\ParentProductHelper</argument>
             <argument name="productUrlHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Product\ProductUrlHelper</argument>
-            <argument name="productCollectionHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper</argument>
         </arguments>
     </type>
 </config>

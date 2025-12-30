@@ -18,7 +18,7 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Catalog\Helper\Image as ImageHelper;
-use Coveo\CoveoConnector\Logger\CoveoLogger;
+use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
  * Class ProductUrlHelper
