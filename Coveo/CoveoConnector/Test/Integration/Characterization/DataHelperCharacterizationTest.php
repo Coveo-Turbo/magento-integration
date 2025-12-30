@@ -215,15 +215,16 @@ class DataHelperCharacterizationTest extends TestCase
         // Create test category
         $category = $this->categoryFactory->create();
         $category->setName('Test Category Characterization');
-        $category->setIsActive(true);
-        $category->setParentId(2); // Default category parent
         $category->setIsActive(true); // Active category
+        $category->setParentId(2); // Default category parent
         $category = $this->categoryRepository->save($category);
         $this->testCategoryId = $category->getId();
 
         // Call shouldIncludeCategory - characterize return value
-        // Note: Category filtering logic depends on config settings (isCategoryFilterEnabled)
-        // and category attributes (filter attribute, action, condition)
+        // Note: Category filtering logic depends on:
+        // - isCategoryFilterEnabled config setting (must be enabled)
+        // - Category isActive flag (inactive categories may be filtered)
+        // - Filter attribute, action, and condition config values
         $result = $this->dataHelper->shouldIncludeCategory($category);
 
         // Document current behavior: returns boolean indicating if category should be included
