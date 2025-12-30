@@ -38,8 +38,12 @@ Record the test counts. After refactoring, counts must remain the same or increa
 Before suggesting removal of any code:
 
 ```bash
-# Check if method is called anywhere
+# Check if method is called anywhere EXTERNALLY (via dependency injection)
 grep -r "methodName" Coveo/ --include="*.php" | grep -v "function methodName"
+
+# CRITICAL: Also check for INTERNAL calls within the same class
+# Methods may be called via $this->methodName() from other methods in the file
+grep -n "methodName" Coveo/CoveoConnector/Helper/Data.php
 
 # Check for interface implementations
 grep -r "implements.*InterfaceName" Coveo/ --include="*.php"
@@ -47,6 +51,13 @@ grep -r "implements.*InterfaceName" Coveo/ --include="*.php"
 # Check di.xml for dependency injection references
 grep -r "methodName\|ClassName" Coveo/CoveoConnector/etc/*.xml
 ```
+
+**Key Learning:** When removing methods from a large file like Data.php, check **both**:
+1. **External callers:** `$this->dataHelper->methodName()` - other files calling via DI
+2. **Internal callers:** `$this->methodName()` - methods within the same file
+
+Missing internal callers caused runtime errors when `getParentProducts()` called removed
+methods like `getStockStatusCached()` via `$this->`.
 
 **NEVER** remove code without:
 1. Showing grep results proving it's unused

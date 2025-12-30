@@ -29,6 +29,30 @@ internal method calls. Still a net reduction of 524 lines (29%).
 
 ---
 
+## Key Learnings
+
+### Internal vs External Method Calls
+
+When removing methods from Data.php, check **both**:
+
+1. **External callers:** `$this->dataHelper->methodName()` - found via grep across codebase
+2. **Internal callers:** `$this->methodName()` - called within Data.php itself
+
+The initial refactoring only grepped for `dataHelper->methodName` patterns, missing that
+`getParentProducts()` internally calls methods like `getStockStatusCached()`,
+`getAttributeTextCached()`, and `formatAttributeValueCached()` via `$this->`.
+
+**Solution:** Before removing a method, run:
+```bash
+grep -n "methodName" Helper/Data.php
+```
+to catch internal usages, not just:
+```bash
+grep -rn "dataHelper->methodName" .
+```
+
+---
+
 ## Phase 1: Create Helper Classes
 
 **Commit:** `c08fb58` - Add extracted helper classes for Data.php refactoring
