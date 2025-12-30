@@ -117,9 +117,9 @@ class DataHelperCharacterizationTest extends TestCase
         
         // Characterize: returns array of store IDs (strings or integers)
         if (!empty($stores)) {
-            foreach ($stores as $storeData) {
+            foreach ($stores as $storeId) {
                 $this->assertTrue(
-                    is_string($storeData) || is_int($storeData),
+                    is_string($storeId) || is_int($storeId),
                     'Each store entry should be a store ID (string or int)'
                 );
             }

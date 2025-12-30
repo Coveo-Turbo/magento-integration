@@ -2,15 +2,14 @@
 /**
  * Phase 2 Characterization Tests for Model/ProductSync.php
  * 
- * These tests document CURRENT behavior of critical ProductSync orchestration methods.
+ * These tests document CURRENT behavior of key lower-level ProductSync methods.
  * They capture what the code does now to ensure refactoring doesn't change behavior.
  * 
  * Focus areas:
- * - Full sync orchestration (getFullSync, getStoreLevelFullSync)
- * - Delta sync orchestration (getDeltaSyncToCoveoSource, deltaSyncToCoveo)
- * - Data processing (getMergeParentChildData, manageProductCollection)
- * - Sync table operations (checkDataExist, setDisableProduct)
- * - Product collection building (getParentChildData)
+ * - Sync table operations (checkDataExist, setDisableProduct, deleteSyncedRecords)
+ * - Product queries (getProductsById, getProductSkusByIds, getProductPricesByIds)
+ * - Table record retrieval (getTableRecords, getCustomTableSku, getStoreLevelProductSku)
+ * - Data processing (getMergeParentChildData)
  */
 namespace Coveo\CoveoConnector\Test\Integration\Characterization;
 
@@ -430,7 +429,9 @@ class ProductSyncCharacterizationTest extends TestCase
             false // Not delta sync
         );
 
-        // Characterize: returns array structure or null
+        // Characterize: returns array structure when products exist, null for empty inputs
+        // Null indicates no data to process (empty product arrays, no matches)
+        // Array contains merged parent-child product data for Coveo indexing
         $this->assertTrue(
             is_array($result) || is_null($result),
             'getMergeParentChildData should return an array or null'
