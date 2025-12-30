@@ -137,7 +137,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
                     
                     // Get product collection for this SKU
                     $productCollection = $this->productCollectionHelper->getProductsBySku($sku, $primaryStore->getCode());
-                    $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                    $productCollectionArray = $this->productSync->getParentChildData($productCollection, $primaryStoreId);
                     
                     // Queue product for sync
                     $this->productSync->manageProductCollection(

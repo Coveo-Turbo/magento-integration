@@ -129,7 +129,7 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                         $primaryStoreId = $this->configHelper->getPrimaryStoreId();
                         $primaryStore = $this->storeManager->getStore($primaryStoreId);
                         $productCollection = $this->productCollectionHelper->getProductsBySku($sku, $primaryStore->getCode());
-                        $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                        $productCollectionArray = $this->productSync->getParentChildData($productCollection, $primaryStoreId);
                         $this->productSync->manageProductCollection($productCollectionArray, $productId, $sku, $tableName);
                     } else {
                         $message = __('Please add credential to Coveo fields');
@@ -150,7 +150,7 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                             $scTableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
                             if (!empty($scApiKey) && !empty($scSourceId)) {
                                 $productCollection = $this->productCollectionHelper->getProductsBySku($sku);
-                                $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                                $productCollectionArray = $this->productSync->getParentChildData($productCollection, $primaryStoreId);
                                 $this->productSync->manageProductCollection($productCollectionArray, $productId, $sku, $scTableName);
                             }
                         }

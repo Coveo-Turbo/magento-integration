@@ -366,7 +366,7 @@ class Product implements ActionInterface, MviewActionInterface
                 
                 // Build JSON for all products at once
                 // getParentChildData returns an array with keys: parentProductArray, childProductArray, etc.
-                $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                $productCollectionArray = $this->productSync->getParentChildData($productCollection, $primaryStoreId);
                 
                 // manageProductCollection needs to be called for each parent product
                 // The observer does this by passing a single product's data

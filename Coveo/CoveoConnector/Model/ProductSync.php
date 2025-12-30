@@ -319,7 +319,7 @@ class ProductSync extends AbstractModel
                                             foreach ($batchCollection as $product) {
                                                 $batchProductIds[] = $product->getEntityId();
                                             }
-                                            $this->dictionaryHelper->preloadDictionaryValues($batchProductIds);
+                                            $this->dictionaryHelper->preloadDictionaryValues($batchProductIds, $store->getId());
                                             $batchTimings['preload_dictionary'] = round((microtime(true) - $batchStart) * 1000);
                                             $sectionStart = microtime(true);
                                             
@@ -336,7 +336,7 @@ class ProductSync extends AbstractModel
                                             $sectionStart = microtime(true);
                                             
                                             try {
-                                                $productCollectionArray = $this->getParentChildData($batchCollection);
+                                                $productCollectionArray = $this->getParentChildData($batchCollection, $store->getId());
                                             } catch (\Exception $e) {
                                                 $this->coveoLogger->error("Error processing batch {$page}: " . $e->getMessage() . " - skipping to next batch");
                                                 if (!$cronRun) {
@@ -705,10 +705,15 @@ class ProductSync extends AbstractModel
      * create array of parent child product
      *
      * @param array $productCollection
+     * @param int|null $storeId Store ID for dictionary fields (defaults to primary store)
      * @return array
      */
-    public function getParentChildData($productCollection)
+    public function getParentChildData($productCollection, $storeId = null)
     {
+        // Default to primary store if not specified
+        if ($storeId === null) {
+            $storeId = $this->configHelper->getPrimaryStoreId();
+        }
         $parentProductArray = array();
         $childProductArray = array();
         $unsetChildArray = array();
@@ -909,7 +914,7 @@ class ProductSync extends AbstractModel
         // Add variant price min/max to parent products
         if ($isPriceDictionary && !empty($parentChildIds)) {
             // Dictionary mode: compute min/max per store, returns dictionary objects with store codes as keys
-            $variantPriceDictionaries = $this->dictionaryHelper->getVariantPriceDictionaries($parentChildIds);
+            $variantPriceDictionaries = $this->dictionaryHelper->getVariantPriceDictionaries($parentChildIds, $storeId);
             foreach ($variantPriceDictionaries as $parentId => $priceData) {
                 if (isset($parentProductArray[$parentId])) {
                     // Set ec_price to lowest variant price as dictionary: {"": 19.99, "default": 19.99, "french": 21.99}
