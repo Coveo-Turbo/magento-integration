@@ -705,6 +705,26 @@ class DictionaryHelper
     }
 
     /**
+     * Get the dictionary cache array (for backward compatibility with Data.php)
+     *
+     * @return array
+     */
+    public function getDictionaryCache()
+    {
+        return $this->dictionaryCache;
+    }
+
+    /**
+     * Check if dictionary cache is loaded (for backward compatibility with Data.php)
+     *
+     * @return bool
+     */
+    public function isDictionaryCacheLoaded()
+    {
+        return $this->dictionaryCacheLoaded;
+    }
+
+    /**
      * Bulk preload dictionary field values for a batch of products (PERFORMANCE OPTIMIZATION)
      * This replaces N×M×K individual productRepository calls with bulk SQL queries
      * where N=products, M=stores, K=dictionary fields
