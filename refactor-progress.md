@@ -17,10 +17,15 @@ This document tracks the refactoring effort to reduce the size and complexity of
 
 | Metric | Before | After | Change |
 |--------|--------|-------|--------|
-| Data.php Lines | 1831 | 1163 | -668 (-36%) |
+| Data.php Lines | 1831 | 1307 | -524 (-29%) |
 | Helper Classes | 0 | 10 | +10 |
+| Helpers Injected in Data.php | 10 | 5 | -5 |
 | Unit Tests | 160 | 157 | -3 (removed obsolete) |
 | Test Assertions | 446 | 446 | 0 |
+
+**Note:** Data.php increased from 1163 to 1307 lines after adding back 3 helpers
+(StockHelper, AttributeCacheHelper, DictionaryHelper) needed by getParentProducts()
+internal method calls. Still a net reduction of 524 lines (29%).
 
 ---
 
