@@ -11,6 +11,9 @@ use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Helper\Data as DataHelper;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Category\CategoryFilterHelper;
 use Magento\Framework\App\ResourceConnection;
 
 class EdgeCaseCharacterizationTest extends TestCase
@@ -24,6 +27,21 @@ class EdgeCaseCharacterizationTest extends TestCase
      * @var DataHelper
      */
     private $dataHelper;
+
+    /**
+     * @var ConfigHelper
+     */
+    private $configHelper;
+
+    /**
+     * @var DictionaryHelper
+     */
+    private $dictionaryHelper;
+
+    /**
+     * @var CategoryFilterHelper
+     */
+    private $categoryFilterHelper;
 
     /**
      * @var ResourceConnection
@@ -40,6 +58,9 @@ class EdgeCaseCharacterizationTest extends TestCase
         $objectManager = Bootstrap::getObjectManager();
         $this->productSync = $objectManager->get(ProductSync::class);
         $this->dataHelper = $objectManager->get(DataHelper::class);
+        $this->configHelper = $objectManager->get(ConfigHelper::class);
+        $this->dictionaryHelper = $objectManager->get(DictionaryHelper::class);
+        $this->categoryFilterHelper = $objectManager->get(CategoryFilterHelper::class);
         $this->resourceConnection = $objectManager->get(ResourceConnection::class);
         $this->connection = $this->resourceConnection->getConnection();
     }
@@ -206,7 +227,7 @@ class EdgeCaseCharacterizationTest extends TestCase
     public function testShouldIncludeCategoryHandlesNullCategory()
     {
         // Test with null input and characterize the return value
-        $result = $this->dataHelper->shouldIncludeCategory(null);
+        $result = $this->categoryFilterHelper->shouldIncludeCategory(null);
 
         $this->assertIsBool(
             $result,
@@ -219,7 +240,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testGetProductAttributesHandlesNoConfiguration()
     {
-        $result = $this->dataHelper->getProductAttributes();
+        $result = $this->configHelper->getProductAttributes();
 
         $this->assertTrue(
             is_string($result) || is_null($result),
@@ -232,7 +253,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testGetDictionaryFieldsHandlesMissingConfiguration()
     {
-        $result = $this->dataHelper->getDictionaryFields();
+        $result = $this->dictionaryHelper->getDictionaryFields();
 
         $this->assertIsArray(
             $result,
@@ -245,8 +266,8 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testBatchSizeMethodsReturnPositiveValues()
     {
-        $fullSyncBatch = $this->dataHelper->getFullSyncStoreLevelBatch();
-        $deltaSyncBatch = $this->dataHelper->getDeltaSyncStoreLevelBatch();
+        $fullSyncBatch = $this->configHelper->getFullSyncStoreLevelBatch();
+        $deltaSyncBatch = $this->configHelper->getDeltaSyncStoreLevelBatch();
 
         $this->assertGreaterThan(
             0,
@@ -265,7 +286,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testGetPrimaryStoreIdReturnsValidStoreId()
     {
-        $storeId = $this->dataHelper->getPrimaryStoreId();
+        $storeId = $this->configHelper->getPrimaryStoreId();
 
         $this->assertIsNumeric(
             $storeId,

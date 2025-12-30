@@ -501,8 +501,8 @@ class Data extends AbstractHelper implements Constants
             $productDataArray[self::OBJECTTYPE] = self::PRODUCT;
             $productDataArray[self::TYPE_ID] = $product->getTypeId();
 
-            if ($this->getProductAttributes()) {
-                $productAttributesArray = explode(',', $this->getProductAttributes());
+            if ($this->configHelper->getProductAttributes()) {
+                $productAttributesArray = explode(',', $this->configHelper->getProductAttributes());
                 foreach ($productAttributesArray as $productAttribute) {
                     if ($productAttribute == self::NAME) {
                         $productDataArray[self::EC_NAME] = $product->getName();

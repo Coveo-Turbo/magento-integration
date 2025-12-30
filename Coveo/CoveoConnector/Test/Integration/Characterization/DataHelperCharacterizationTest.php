@@ -1,21 +1,25 @@
 <?php
 /**
- * Phase 2 Characterization Tests for Helper/Data.php
+ * Characterization Tests for Coveo Connector Helpers
  * 
- * These tests document CURRENT behavior of critical Data helper methods.
+ * These tests document CURRENT behavior of critical helper methods.
  * They capture what the code does now to ensure refactoring doesn't change behavior.
  * 
- * Focus areas:
- * - Dictionary field retrieval and caching
- * - Category filtering logic
- * - Product helper methods (URLs, images, parents)
- * - Attribute and stock caching
+ * NOTE: Methods originally in Data helper have been refactored to specialized helpers:
+ * - ConfigHelper: Core configuration methods
+ * - DictionaryHelper: Dictionary field/store methods
+ * - CategoryFilterHelper: Category filtering logic
+ * - StoreHelper: Store-related configuration
  */
 namespace Coveo\CoveoConnector\Test\Integration\Characterization;
 
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Helper\Data as DataHelper;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Category\CategoryFilterHelper;
+use Coveo\CoveoConnector\Helper\Config\StoreHelper;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Api\CategoryRepositoryInterface;
 use Magento\Catalog\Model\ProductFactory;
@@ -25,50 +29,50 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 
 class DataHelperCharacterizationTest extends TestCase
 {
-    /**
-     * @var DataHelper
-     */
+    /** @var DataHelper */
     private $dataHelper;
 
-    /**
-     * @var ProductRepositoryInterface
-     */
+    /** @var ConfigHelper */
+    private $configHelper;
+
+    /** @var DictionaryHelper */
+    private $dictionaryHelper;
+
+    /** @var CategoryFilterHelper */
+    private $categoryFilterHelper;
+
+    /** @var StoreHelper */
+    private $storeHelper;
+
+    /** @var ProductRepositoryInterface */
     private $productRepository;
 
-    /**
-     * @var CategoryRepositoryInterface
-     */
+    /** @var CategoryRepositoryInterface */
     private $categoryRepository;
 
-    /**
-     * @var ProductFactory
-     */
+    /** @var ProductFactory */
     private $productFactory;
 
-    /**
-     * @var CategoryFactory
-     */
+    /** @var CategoryFactory */
     private $categoryFactory;
 
-    /**
-     * @var StoreManagerInterface
-     */
+    /** @var StoreManagerInterface */
     private $storeManager;
 
-    /**
-     * @var ScopeConfigInterface
-     */
+    /** @var ScopeConfigInterface */
     private $scopeConfig;
 
-    /**
-     * @var int Test category ID for cleanup
-     */
+    /** @var int Test category ID for cleanup */
     private $testCategoryId;
 
     protected function setUp(): void
     {
         $objectManager = Bootstrap::getObjectManager();
         $this->dataHelper = $objectManager->get(DataHelper::class);
+        $this->configHelper = $objectManager->get(ConfigHelper::class);
+        $this->dictionaryHelper = $objectManager->get(DictionaryHelper::class);
+        $this->categoryFilterHelper = $objectManager->get(CategoryFilterHelper::class);
+        $this->storeHelper = $objectManager->get(StoreHelper::class);
         $this->productRepository = $objectManager->get(ProductRepositoryInterface::class);
         $this->categoryRepository = $objectManager->get(CategoryRepositoryInterface::class);
         $this->productFactory = $objectManager->get(ProductFactory::class);
@@ -79,7 +83,6 @@ class DataHelperCharacterizationTest extends TestCase
 
     protected function tearDown(): void
     {
-        // Clean up test categories
         if ($this->testCategoryId) {
             try {
                 $category = $this->categoryRepository->get($this->testCategoryId);
@@ -92,15 +95,14 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: getDictionaryFields returns array of field definitions
+     * Method in: DictionaryHelper
      */
     public function testGetDictionaryFieldsReturnsArrayStructure()
     {
-        $fields = $this->dataHelper->getDictionaryFields();
+        $fields = $this->dictionaryHelper->getDictionaryFields();
 
         $this->assertIsArray($fields, 'getDictionaryFields should return an array');
         
-        // Characterize the structure of dictionary fields
-        // Can be numeric array or associative array depending on configuration
         if (!empty($fields)) {
             $this->assertGreaterThan(0, count($fields), 'Fields array should not be empty');
         }
@@ -108,14 +110,14 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: getDictionaryStores returns store configuration
+     * Method in: DictionaryHelper
      */
     public function testGetDictionaryStoresReturnsStoreArray()
     {
-        $stores = $this->dataHelper->getDictionaryStores();
+        $stores = $this->dictionaryHelper->getDictionaryStores();
 
         $this->assertIsArray($stores, 'getDictionaryStores should return an array');
         
-        // Characterize: returns array of store IDs (strings or integers)
         if (!empty($stores)) {
             foreach ($stores as $storeId) {
                 $this->assertTrue(
@@ -128,12 +130,12 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: getSyncEnabledOnly returns boolean config value
+     * Method in: StoreHelper
      */
     public function testGetSyncEnabledOnlyReturnsBooleanOrNumeric()
     {
-        $result = $this->dataHelper->getSyncEnabledOnly();
+        $result = $this->storeHelper->getSyncEnabledOnly();
 
-        // Config values can be boolean, numeric string, or integer
         $this->assertTrue(
             is_bool($result) || is_numeric($result),
             'getSyncEnabledOnly should return boolean or numeric value'
@@ -142,12 +144,12 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: getUseProductVariants returns configuration value
+     * Method in: ConfigHelper
      */
     public function testGetUseProductVariantsReturnsConfigValue()
     {
-        $result = $this->dataHelper->getUseProductVariants();
+        $result = $this->configHelper->getUseProductVariants();
 
-        // Config values can be boolean, numeric string, or integer
         $this->assertTrue(
             is_bool($result) || is_numeric($result),
             'getUseProductVariants should return boolean or numeric value'
@@ -156,10 +158,11 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: isCategoryFilterEnabled returns boolean
+     * Method in: CategoryFilterHelper
      */
     public function testIsCategoryFilterEnabledReturnsBooleanOrNumeric()
     {
-        $result = $this->dataHelper->isCategoryFilterEnabled();
+        $result = $this->categoryFilterHelper->isCategoryFilterEnabled();
 
         $this->assertTrue(
             is_bool($result) || is_numeric($result),
@@ -169,10 +172,11 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: getCategoryFilterAttribute returns string or null
+     * Method in: CategoryFilterHelper
      */
     public function testGetCategoryFilterAttributeReturnsStringOrNull()
     {
-        $result = $this->dataHelper->getCategoryFilterAttribute();
+        $result = $this->categoryFilterHelper->getCategoryFilterAttribute();
 
         $this->assertTrue(
             is_string($result) || is_null($result),
@@ -182,10 +186,11 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: getCategoryFilterAction returns string or null
+     * Method in: CategoryFilterHelper
      */
     public function testGetCategoryFilterActionReturnsStringOrNull()
     {
-        $result = $this->dataHelper->getCategoryFilterAction();
+        $result = $this->categoryFilterHelper->getCategoryFilterAction();
 
         $this->assertTrue(
             is_string($result) || is_null($result),
@@ -195,10 +200,11 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: getCategoryFilterCondition returns string or null
+     * Method in: CategoryFilterHelper
      */
     public function testGetCategoryFilterConditionReturnsStringOrNull()
     {
-        $result = $this->dataHelper->getCategoryFilterCondition();
+        $result = $this->categoryFilterHelper->getCategoryFilterCondition();
 
         $this->assertTrue(
             is_string($result) || is_null($result),
@@ -208,38 +214,29 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: shouldIncludeCategory evaluates filter logic
-     * This test documents the current behavior of category filtering
+     * Method in: CategoryFilterHelper
      */
     public function testShouldIncludeCategoryHandlesValidCategory()
     {
-        // Create test category
         $category = $this->categoryFactory->create();
         $category->setName('Test Category Characterization');
-        $category->setIsActive(true); // Active category
-        $category->setParentId(2); // Default category parent
+        $category->setIsActive(true);
+        $category->setParentId(2);
         $category = $this->categoryRepository->save($category);
         $this->testCategoryId = $category->getId();
 
-        // Call shouldIncludeCategory - characterize return value
-        // Note: Category filtering logic depends on:
-        // - isCategoryFilterEnabled config setting (must be enabled)
-        // - Category isActive flag (inactive categories may be filtered)
-        // - Filter attribute, action, and condition config values
-        $result = $this->dataHelper->shouldIncludeCategory($category);
+        $result = $this->categoryFilterHelper->shouldIncludeCategory($category);
 
-        // Document current behavior: returns boolean indicating if category should be included
-        $this->assertIsBool(
-            $result,
-            'shouldIncludeCategory should return boolean value'
-        );
+        $this->assertIsBool($result, 'shouldIncludeCategory should return boolean value');
     }
 
     /**
      * Characterization: getDataIndex returns index configuration
+     * Method in: ConfigHelper
      */
     public function testGetDataIndexReturnsStringOrNull()
     {
-        $result = $this->dataHelper->getDataIndex();
+        $result = $this->configHelper->getDataIndex();
 
         $this->assertTrue(
             is_string($result) || is_null($result),
@@ -249,72 +246,59 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: getProductAttributes returns comma-separated string from config
+     * Method in: ConfigHelper
      */
     public function testGetProductAttributesReturnsString()
     {
-        $attributes = $this->dataHelper->getProductAttributes();
+        $attributes = $this->configHelper->getProductAttributes();
 
-        // Characterize: returns string or null from config
         $this->assertTrue(
             is_string($attributes) || is_null($attributes),
             'getProductAttributes should return string or null'
         );
 
-        // If string, should be comma-separated attribute codes
         if (is_string($attributes)) {
-            $this->assertNotEmpty(
-                $attributes,
-                'Attribute string should not be empty if present'
-            );
+            $this->assertNotEmpty($attributes, 'Attribute string should not be empty if present');
         }
     }
 
     /**
      * Characterization: getPrimaryStoreId returns store ID
+     * Method in: ConfigHelper
      */
     public function testGetPrimaryStoreIdReturnsNumericValue()
     {
-        $storeId = $this->dataHelper->getPrimaryStoreId();
+        $storeId = $this->configHelper->getPrimaryStoreId();
 
-        $this->assertIsNumeric(
-            $storeId,
-            'getPrimaryStoreId should return numeric store ID'
-        );
-        $this->assertGreaterThanOrEqual(
-            0,
-            $storeId,
-            'Store ID should be non-negative'
-        );
+        $this->assertIsNumeric($storeId, 'getPrimaryStoreId should return numeric store ID');
+        $this->assertGreaterThanOrEqual(0, $storeId, 'Store ID should be non-negative');
     }
 
     /**
      * Characterization: Email configuration methods return expected types
+     * Methods in: ConfigHelper
      */
     public function testEmailConfigurationMethodsReturnExpectedTypes()
     {
-        // getEnableEmailDelta
-        $enableEmail = $this->dataHelper->getEnableEmailDelta();
+        $enableEmail = $this->configHelper->getEnableEmailDelta();
         $this->assertTrue(
             is_bool($enableEmail) || is_numeric($enableEmail),
             'getEnableEmailDelta should return boolean or numeric'
         );
 
-        // getSenderEmailAddress
-        $senderEmail = $this->dataHelper->getSenderEmailAddress();
+        $senderEmail = $this->configHelper->getSenderEmailAddress();
         $this->assertTrue(
             is_string($senderEmail) || is_null($senderEmail),
             'getSenderEmailAddress should return string or null'
         );
 
-        // getReceiverEmailAddress
-        $receiverEmail = $this->dataHelper->getReceiverEmailAddress();
+        $receiverEmail = $this->configHelper->getReceiverEmailAddress();
         $this->assertTrue(
             is_string($receiverEmail) || is_null($receiverEmail),
             'getReceiverEmailAddress should return string or null'
         );
 
-        // getEmailSenderName
-        $senderName = $this->dataHelper->getEmailSenderName();
+        $senderName = $this->configHelper->getEmailSenderName();
         $this->assertTrue(
             is_string($senderName) || is_null($senderName),
             'getEmailSenderName should return string or null'
@@ -323,28 +307,31 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: Batch size configuration methods return numeric values
+     * Methods in: ConfigHelper
      */
     public function testBatchSizeConfigurationMethodsReturnNumeric()
     {
-        // getFullSyncStoreLevelBatch
-        $fullSyncBatch = $this->dataHelper->getFullSyncStoreLevelBatch();
-        $this->assertIsNumeric(
-            $fullSyncBatch,
-            'getFullSyncStoreLevelBatch should return numeric value'
-        );
+        $fullSyncBatch = $this->configHelper->getFullSyncStoreLevelBatch();
+        $this->assertIsNumeric($fullSyncBatch, 'getFullSyncStoreLevelBatch should return numeric value');
 
-        // getDeltaSyncStoreLevelBatch
-        $deltaSyncBatch = $this->dataHelper->getDeltaSyncStoreLevelBatch();
-        $this->assertIsNumeric(
-            $deltaSyncBatch,
-            'getDeltaSyncStoreLevelBatch should return numeric value'
-        );
+        $deltaSyncBatch = $this->configHelper->getDeltaSyncStoreLevelBatch();
+        $this->assertIsNumeric($deltaSyncBatch, 'getDeltaSyncStoreLevelBatch should return numeric value');
 
-        // getFullSyncSharedCatalogLevelBatch
-        $sharedCatalogBatch = $this->dataHelper->getFullSyncSharedCatalogLevelBatch();
-        $this->assertIsNumeric(
-            $sharedCatalogBatch,
-            'getFullSyncSharedCatalogLevelBatch should return numeric value'
+        $sharedCatalogBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
+        $this->assertIsNumeric($sharedCatalogBatch, 'getFullSyncSharedCatalogLevelBatch should return numeric value');
+    }
+
+    /**
+     * Characterization: isActive returns module activation state
+     * Method in: ConfigHelper
+     */
+    public function testIsActiveReturnsBooleanOrNumeric()
+    {
+        $result = $this->configHelper->isActive();
+
+        $this->assertTrue(
+            is_bool($result) || is_numeric($result),
+            'isActive should return boolean or numeric value'
         );
     }
 }
