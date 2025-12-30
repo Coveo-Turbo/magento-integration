@@ -88,7 +88,8 @@ class SyncWorkflowTest extends TestCase
             } catch (\Magento\Framework\Exception\NoSuchEntityException $e) {
                 // Product doesn't exist - already cleaned up or test failed before creation
             } catch (\Exception $e) {
-                // Log unexpected exceptions but don't fail test cleanup
+                // Use error_log for test cleanup as logger injection in tearDown adds unnecessary complexity
+                // This is standard practice for PHPUnit test cleanup where framework services may be unavailable
                 error_log(sprintf(
                     'Unexpected exception during test product cleanup (ID: %d): %s',
                     $this->testProductId,
@@ -436,11 +437,8 @@ class SyncWorkflowTest extends TestCase
 
     /**
      * Test 5: Product Update Workflow
-     * Tests updating existing product triggers delta sync
-     * 
-     * Note: Due to Magento caching, the updated product name may not immediately
-     * appear in the sync record JSON. This test verifies that the update flow
-     * creates a sync record, which is the critical behavior.
+     * Tests updating existing product triggers delta sync by creating a changelog entry
+     * and sync table record with valid JSON structure.
      */
     public function testProductUpdateTriggersDeltaSync()
     {
