@@ -4,6 +4,13 @@ description: Magento Unit and Integration Test Development Instructions
 
 # Agent Instructions: Test Development
 
+## Working Directory
+
+**Critical:** All operations must be performed from:
+```bash
+cd /Users/acherney2/repos/ps_totaltools/magento_docker/magentointegration/
+```
+
 ## Quick Start
 
 **Development Workflow:**
@@ -43,9 +50,15 @@ public function testGetOpenStreamReturnsBodyOnSuccess()
 ### 2. Understand the Code Before Testing
 
 **Required Steps:**
-1. Read the source method implementation in Docker:
+1. Read the source method implementation locally:
    ```bash
-   docker exec magento247-phpfpm-1 bash -c "sed -n '148,210p' /var/www/html/app/code/Coveo/CoveoConnector/Model/CoveoStreamApi.php"
+   # Read specific lines from local code
+   sed -n '148,210p' Coveo/CoveoConnector/Model/CoveoStreamApi.php
+   
+   # Or use AI tools:
+   # - read_file for specific line ranges
+   # - grep_search for pattern matching
+   # - semantic_search for conceptual queries
    ```
 
 2. Identify:
@@ -57,7 +70,7 @@ public function testGetOpenStreamReturnsBodyOnSuccess()
 
 3. List public methods:
    ```bash
-   docker exec magento247-phpfpm-1 bash -c "grep 'public function' /path/to/file.php"
+   grep 'public function' Coveo/CoveoConnector/Model/ClassName.php
    ```
 
 ### 3. Mock All Dependencies Properly
@@ -316,9 +329,12 @@ For each logical test module (Indexer Classes, Cron Classes, SyncProgress, Helpe
 
 ### 1. Create Feature Branch
 ```bash
+# Ensure you're in the correct directory
+cd /Users/acherney2/repos/ps_totaltools/magento_docker/magentointegration/
+
 # Create descriptive branch starting with tests/
-git checkout release_2.4.7
-git pull origin release_2.4.7
+git checkout develop
+git pull origin develop
 git checkout -b tests/indexer-classes
 ```
 
@@ -327,6 +343,8 @@ Branch naming convention:
 - `tests/cron-classes` - Cron job scheduling and execution tests
 - `tests/sync-progress` - Progress tracking and state management tests
 - `tests/helper-classes` - Remaining helper method tests
+
+**Note:** Base all feature branches on `develop`, not `release_2.4.7`
 
 ### 2. Implement Tests
 ```bash
@@ -363,77 +381,147 @@ git commit -m "Add unit tests for Indexer classes
 git push -u origin tests/indexer-classes
 ```
 
-### 4. Create Pull Request
-Create PR on GitHub:
-- **Base:** `release_2.4.7`
-- **Compare:** `tests/indexer-classes`
-- **Title:** `[Tests] Add unit tests for Indexer classes`
-- **Description:**
-  ```
-  ## Summary
-  Adds comprehensive unit tests for Indexer classes (Priority 1 from integration-test-status.md)
-  
-  ## Test Coverage
-  - [x] Index management logic
-  - [x] Update flow
-  - [x] Exception handling
-  
-  ## Test Results
-  ✅ 15 tests, 45 assertions - all passing
-  ⏱️ Execution time: ~5 seconds
-  
-  ## Changes
-  - Created IndexerTest.php with comprehensive test coverage
-  - Followed established patterns from ProductSyncTest.php
-  - All tests pass locally
-  ```
+### 4. Create Pull Request (GitHub MCP)
+Use GitHub MCP tools to automate PR creation:
 
-### 5. Iterative PR Review
-Review GitHub Copilot PR comments and address feedback:
+```markdown
+# AI Agent will execute:
+# 1. Get authenticated user details
+user = mcp_github_get_details_of_the_authenticated_user()
+owner = user.login  # Use authenticated GitHub username
+
+# 2. Create pull request
+mcp_github_create_pull_request(
+  owner: owner,
+  repo: "ps_totaltools",
+  title: "[Tests] Add unit tests for Indexer classes",
+  head: "tests/indexer-classes",
+  base: "develop",
+  body: "## Summary
+Adds comprehensive unit tests for Indexer classes (Priority 1 from integration-test-status.md)
+
+## Test Coverage
+- [x] Index management logic
+- [x] Update flow
+- [x] Exception handling
+
+## Test Results
+✅ 15 tests, 45 assertions - all passing
+⏱️ Execution time: ~5 seconds
+
+## Changes
+- Created IndexerTest.php with comprehensive test coverage
+- Followed established patterns from ProductSyncTest.php
+- All tests pass locally"
+)
+
+# 3. Request GitHub Copilot review
+mcp_github_request_copilot_review(
+  owner: owner,
+  repo: "ps_totaltools",
+  pullNumber: <PR_NUMBER>
+)
+```
+
+**Manual alternative:** Create PR via GitHub UI if MCP tools unavailable
+
+### 5. Iterative PR Review (GitHub MCP)
+Address GitHub Copilot review comments:
 
 ```bash
-# Checkout your feature branch
+# Make requested changes locally
 git checkout tests/indexer-classes
 
-# Make requested changes
 # Example: Fix assertion per Copilot feedback
+# Edit test file...
 
 # Test changes
 make sync && make test-quick
 
-# Commit fixes
+# Commit and push fixes
 git add .
 git commit -m "Address PR review: improve assertion specificity"
 git push origin tests/indexer-classes
-
-# Continue until PR approved
 ```
 
-### 6. Merge PR
-Once approved:
-```bash
-# Merge via GitHub UI (Squash and merge recommended)
-# OR via command line:
-git checkout release_2.4.7
-git pull origin release_2.4.7
-git merge --no-ff tests/indexer-classes
-git push origin release_2.4.7
+```markdown
+# AI Agent monitors and responds to review comments:
+# 1. Get review comments (automatic via GitHub MCP)
+# 2. Make code changes
+# 3. Push updates
+# 4. Request re-review if needed
+mcp_github_request_copilot_review(
+  owner: owner,  # Use authenticated GitHub username from step 4
+  repo: "ps_totaltools", 
+  pullNumber: <PR_NUMBER>
+)
 ```
 
-### 7. Delete Feature Branch
-```bash
-# Delete remote branch
-git push origin --delete tests/indexer-classes
+### 6. Merge PR (GitHub MCP)
+Once approved, merge using GitHub MCP:
 
-# Delete local branch
+```markdown
+# AI Agent will execute:
+mcp_github_merge_pull_request(
+  owner: owner,  # Use authenticated GitHub username from step 4
+  repo: "ps_totaltools",
+  pullNumber: <PR_NUMBER>,
+  merge_method: "merge",  # See merge strategy notes below
+  commit_title: "[Tests] Add unit tests for Indexer classes",
+  commit_message: "- Test index management logic
+- Test update flow with mocked dependencies
+- Cover success, error, and exception scenarios
+- 15 tests, 45 assertions added"
+)
+```
+
+**Merge Strategy Considerations:**
+
+**✅ Merge Commit (Selected):**
+- **Pros:** Preserves complete development history, shows review iterations, maintains traceability
+- **Cons:** More commits in history including incremental changes
+- **Best for:** Projects where commit history provides valuable context, audit trails
+
+**Alternative: Squash Merge:**
+```markdown
+merge_method: "squash"  # Combines all commits into one
+```
+- **Pros:** Clean linear history, one commit per logical feature, easy to track what tests were added
+- **Cons:** Loses granular commit history from development process
+- **Best for:** Test development, documentation updates, small feature additions where individual commits aren't valuable
+
+**Alternative: Rebase:**
+```markdown
+merge_method: "rebase"  # Linear history without merge commit
+```
+- **Pros:** Clean linear history, preserves individual commits
+- **Cons:** Rewrites commit history (changes SHAs), can be confusing if not familiar with rebase
+- **Best for:** Teams that prefer linear history and meaningful individual commits
+
+**Current Strategy:** Using **merge commit** to preserve complete development history and maintain audit trail of all changes.
+
+**Manual alternative:** Merge via GitHub UI if MCP tools unavailable
+
+### 7. Cleanup Local Branch
+```bash
+# Update local develop branch
+git checkout develop
+git pull origin develop
+
+# Delete local feature branch
 git branch -d tests/indexer-classes
 ```
 
+Note: Remote branch is automatically deleted after merge if configured in GitHub repo settings, or can be deleted via GitHub UI.
+
 ### 8. Repeat for Next Module
 ```bash
+# Ensure correct directory
+cd /Users/acherney2/repos/ps_totaltools/magento_docker/magentointegration/
+
 # Start next logical block
-git checkout release_2.4.7
-git pull origin release_2.4.7
+git checkout develop
+git pull origin develop
 git checkout -b tests/cron-classes
 # ... repeat steps 2-7
 ```
