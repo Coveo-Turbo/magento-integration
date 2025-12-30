@@ -201,8 +201,7 @@ class EdgeCaseCharacterizationTest extends TestCase
 
     /**
      * Edge case: shouldIncludeCategory with null category.
-     * Characterization test: verifies method handles null without throwing and
-     * returns a boolean.
+     * Characterization test: verifies method returns a boolean when given null input.
      */
     public function testShouldIncludeCategoryHandlesNullCategory()
     {

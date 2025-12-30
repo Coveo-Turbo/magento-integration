@@ -115,13 +115,12 @@ class DataHelperCharacterizationTest extends TestCase
 
         $this->assertIsArray($stores, 'getDictionaryStores should return an array');
         
-        // Characterize: returns array of store IDs or store data
+        // Characterize: returns array of store IDs (strings or integers)
         if (!empty($stores)) {
-            // Values can be strings, integers, or arrays depending on config
             foreach ($stores as $storeData) {
                 $this->assertTrue(
-                    is_string($storeData) || is_int($storeData) || is_array($storeData),
-                    'Each store entry should be string, int, or array'
+                    is_string($storeData) || is_int($storeData),
+                    'Each store entry should be a store ID (string or int)'
                 );
             }
         }
@@ -218,13 +217,16 @@ class DataHelperCharacterizationTest extends TestCase
         $category->setName('Test Category Characterization');
         $category->setIsActive(true);
         $category->setParentId(2); // Default category parent
+        $category->setIsActive(true); // Active category
         $category = $this->categoryRepository->save($category);
         $this->testCategoryId = $category->getId();
 
         // Call shouldIncludeCategory - characterize return value
+        // Note: Category filtering logic depends on config settings (isCategoryFilterEnabled)
+        // and category attributes (filter attribute, action, condition)
         $result = $this->dataHelper->shouldIncludeCategory($category);
 
-        // Document current behavior: returns boolean
+        // Document current behavior: returns boolean indicating if category should be included
         $this->assertIsBool(
             $result,
             'shouldIncludeCategory should return boolean value'
