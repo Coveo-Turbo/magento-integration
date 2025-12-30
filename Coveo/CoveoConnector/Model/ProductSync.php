@@ -19,6 +19,12 @@ use Magento\Store\Api\StoreRepositoryInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Catalog\Model\ProductRepository;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
+use Coveo\CoveoConnector\Helper\Product\ParentProductHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
+use Coveo\CoveoConnector\Helper\Stock\StockHelper;
+use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -74,6 +80,36 @@ class ProductSync extends AbstractModel
     protected $syncProgress;
 
     /**
+     * @var ProductCollectionHelper
+     */
+    protected $productCollectionHelper;
+
+    /**
+     * @var ParentProductHelper
+     */
+    protected $parentProductHelper;
+
+    /**
+     * @var DictionaryHelper
+     */
+    protected $dictionaryHelper;
+
+    /**
+     * @var CategoryCacheHelper
+     */
+    protected $categoryCacheHelper;
+
+    /**
+     * @var StockHelper
+     */
+    protected $stockHelper;
+
+    /**
+     * @var AttributeCacheHelper
+     */
+    protected $attributeCacheHelper;
+
+    /**
      * @param ProductLinkManagementInterface $productLinkManagement
      * @param StoreRepositoryInterface $storeRepository
      * @param ProductRepository $productRepository
@@ -83,6 +119,12 @@ class ProductSync extends AbstractModel
      * @param CoveoLogger $coveoLogger
      * @param ResourceConnection $resourceConnection
      * @param SyncProgress $syncProgress
+     * @param ProductCollectionHelper $productCollectionHelper
+     * @param ParentProductHelper $parentProductHelper
+     * @param DictionaryHelper $dictionaryHelper
+     * @param CategoryCacheHelper $categoryCacheHelper
+     * @param StockHelper $stockHelper
+     * @param AttributeCacheHelper $attributeCacheHelper
      */
     public function __construct(
         ProductLinkManagementInterface $productLinkManagement,
@@ -93,7 +135,13 @@ class ProductSync extends AbstractModel
         DateTime $dateTime,
         CoveoLogger $coveoLogger,
         ResourceConnection $resourceConnection,
-        SyncProgress $syncProgress
+        SyncProgress $syncProgress,
+        ProductCollectionHelper $productCollectionHelper,
+        ParentProductHelper $parentProductHelper,
+        DictionaryHelper $dictionaryHelper,
+        CategoryCacheHelper $categoryCacheHelper,
+        StockHelper $stockHelper,
+        AttributeCacheHelper $attributeCacheHelper
     )
     {
         $this->productLinkManagement = $productLinkManagement;
@@ -105,6 +153,12 @@ class ProductSync extends AbstractModel
         $this->dateTime = $dateTime;
         $this->coveoLogger = $coveoLogger;
         $this->resourceConnection = $resourceConnection;
+        $this->productCollectionHelper = $productCollectionHelper;
+        $this->parentProductHelper = $parentProductHelper;
+        $this->dictionaryHelper = $dictionaryHelper;
+        $this->categoryCacheHelper = $categoryCacheHelper;
+        $this->stockHelper = $stockHelper;
+        $this->attributeCacheHelper = $attributeCacheHelper;
     }
 
     /**
@@ -131,7 +185,7 @@ class ProductSync extends AbstractModel
                 $this->syncProgress->clearStopRequest();
             }
             
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             $isEnabled = $this->dataHelper->isActive();
             
             if ($isEnabled) {
@@ -173,7 +227,7 @@ class ProductSync extends AbstractModel
                             }
                             
                             // Get total count first WITHOUT loading all products
-                            $productCollection = $this->dataHelper->getProducts($store->getId());
+                            $productCollection = $this->productCollectionHelper->getProducts($store->getId());
                             $totalProducts = $productCollection->getSize();
                                                 
                             if ($totalProducts > 0) {
@@ -192,7 +246,7 @@ class ProductSync extends AbstractModel
                                     
                                     // PERFORMANCE: Pre-load attribute options once per store
                                     // This caches select/multiselect option labels to avoid repeated lookups
-                                    $this->dataHelper->preloadAttributeOptions($store->getId());
+                                    $this->attributeCacheHelper->preloadAttributeOptions($store->getId());
                                     
                                     // Initialize progress tracking
                                     if (!$cronRun) {
@@ -214,7 +268,7 @@ class ProductSync extends AbstractModel
                                         }
                                         
                                         // Create fresh collection for each batch to avoid memory issues
-                                        $batchCollection = $this->dataHelper->getProducts($store->getId());
+                                        $batchCollection = $this->productCollectionHelper->getProducts($store->getId());
                                         $batchCollection->setPageSize($batchSize);
                                         $batchCollection->setCurPage($page);
                                         $batchCollection->clear(); // Clear previous data
@@ -246,19 +300,19 @@ class ProductSync extends AbstractModel
                                             foreach ($batchCollection as $product) {
                                                 $batchProductIds[] = $product->getEntityId();
                                             }
-                                            $this->dataHelper->preloadDictionaryValues($batchProductIds);
+                                            $this->dictionaryHelper->preloadDictionaryValues($batchProductIds);
                                             $batchTimings['preload_dictionary'] = round((microtime(true) - $batchStart) * 1000);
                                             $sectionStart = microtime(true);
                                             
                                             // PERFORMANCE: Pre-load all categories for this batch in bulk
                                             // This eliminates N+1 queries by loading all categories once instead of per-product
-                                            $this->dataHelper->preloadCategoriesForProducts($batchCollection, $store->getId());
+                                            $this->categoryCacheHelper->preloadCategoriesForProducts($batchCollection, $store->getId());
                                             $batchTimings['preload_categories'] = round((microtime(true) - $sectionStart) * 1000);
                                             $sectionStart = microtime(true);
                                             
                                             // PERFORMANCE: Pre-load stock status for all products in batch
                                             // This eliminates N individual stockRegistry calls
-                                            $this->dataHelper->preloadStockStatus($batchProductIds);
+                                            $this->stockHelper->preloadStockStatus($batchProductIds);
                                             $batchTimings['preload_stock'] = round((microtime(true) - $sectionStart) * 1000);
                                             $sectionStart = microtime(true);
                                             
@@ -409,9 +463,9 @@ class ProductSync extends AbstractModel
                                         unset($batchCollection, $productCollectionArray, $productDataArray);
                                         
                                         // Clear dictionary, category, and stock caches to free memory
-                                        $this->dataHelper->clearDictionaryCache();
-                                        $this->dataHelper->clearCategoryCache();
-                                        $this->dataHelper->clearStockCache();
+                                        $this->dictionaryHelper->clearDictionaryCache();
+                                        $this->categoryCacheHelper->clearCategoryCache();
+                                        $this->stockHelper->clearStockCache();
                                         
                                         // Force garbage collection to free memory
                                         if (function_exists('gc_collect_cycles')) {
@@ -425,7 +479,7 @@ class ProductSync extends AbstractModel
                                     );
                                     
                                     // Clear attribute cache before moving to next store
-                                    $this->dataHelper->clearAttributeCache();
+                                    $this->attributeCacheHelper->clearAttributeCache();
                                     
                                     // Mark sync as completed
                                     $this->syncProgress->completeSync(true);
@@ -508,7 +562,7 @@ class ProductSync extends AbstractModel
                     $organizationId = $this->dataHelper->getOrganizationId();
                     if (!empty($apiKey) && !empty($coveoSourceId)) {
                         foreach ($sharedCatalogProductData as $productSku) {
-                            $productCollection = $this->dataHelper->getProductsBySku($productSku);
+                            $productCollection = $this->productCollectionHelper->getProductsBySku($productSku);
                             $productCollectionArray = $this->getParentChildData($productCollection);
                             foreach ($productCollectionArray as $key => $productdata) {
                                 if ($key == Data::PARENT_PRODUCT_ARRAY) {
@@ -651,7 +705,7 @@ class ProductSync extends AbstractModel
         // Track bundle children IDs that need price lookup (for fallback case)
         $bundleChildIdsForPriceLookup = array();
         // Check if price is a dictionary field (determines how we process variant prices)
-        $isPriceDictionary = $this->dataHelper->isDictionaryField(Data::PRICE);
+        $isPriceDictionary = $this->dictionaryHelper->isDictionaryField(Data::PRICE);
         
         // Granular timing for getParentChildData
         $timing = [
@@ -836,7 +890,7 @@ class ProductSync extends AbstractModel
         // Add variant price min/max to parent products
         if ($isPriceDictionary && !empty($parentChildIds)) {
             // Dictionary mode: compute min/max per store, returns dictionary objects with store codes as keys
-            $variantPriceDictionaries = $this->dataHelper->getVariantPriceDictionaries($parentChildIds);
+            $variantPriceDictionaries = $this->dictionaryHelper->getVariantPriceDictionaries($parentChildIds);
             foreach ($variantPriceDictionaries as $parentId => $priceData) {
                 if (isset($parentProductArray[$parentId])) {
                     // Set ec_price to lowest variant price as dictionary: {"": 19.99, "default": 19.99, "french": 21.99}
@@ -1147,7 +1201,7 @@ class ProductSync extends AbstractModel
                 return false;
             }
             
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             if ($debugMode == 1) {
                 $this->coveoLogger->info("getDeltaSyncToCoveoSource (File Container) called for table: $tableName, status: " . Data::PENDING . ", action: U");
             }
@@ -1348,13 +1402,13 @@ class ProductSync extends AbstractModel
                 if (is_array($recordId)) {
                     // Batch delete multiple records
                     $deletedCount = $connection->delete($table, [Data::RECORD_ID . ' IN (?)' => $recordId]);
-                    if ($this->dataHelper->getDebugMode() == 1) {
+                    if ($this->productCollectionHelper->getDebugMode() == 1) {
                         $this->coveoLogger->info("Deleted {$deletedCount} record(s) from sync table after successful sync");
                     }
                 } else {
                     // Delete specific record after successful sync
                     $deletedCount = $connection->delete($table, [Data::RECORD_ID . ' = ?' => $recordId]);
-                    if ($this->dataHelper->getDebugMode() == 1) {
+                    if ($this->productCollectionHelper->getDebugMode() == 1) {
                         $this->coveoLogger->info("Deleted {$deletedCount} record(s) with record_id {$recordId} from sync table after successful sync");
                     }
                 }
@@ -1727,7 +1781,7 @@ class ProductSync extends AbstractModel
     public function disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName)
     {
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             if ($debugMode == 1) {
                 $this->coveoLogger->info("disableProductToCoveo (File Container) called for table: $tableName");
             }
@@ -1830,7 +1884,7 @@ class ProductSync extends AbstractModel
     public function deltaSyncToCoveo($sync)
     {
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             
             // Get API configuration (single source for all stores)
             $apiKey = $this->dataHelper->getApiKey();
@@ -1984,7 +2038,7 @@ class ProductSync extends AbstractModel
                 throw new \RuntimeException('Expected key "PARENT_PRODUCT_ARRAY" missing from parentProductArray.');
             }
             $productDataArray = $parentProductArray[Data::PARENT_PRODUCT_ARRAY];
-            $productConfigurableIDS = $this->dataHelper->getConfigurableParentIds($productId);
+            $productConfigurableIDS = $this->parentProductHelper->getConfigurableParentIds($productId);
             $unsetArray = array();
             if (!empty($productConfigurableIDS)) {
                 foreach ($productConfigurableIDS as $parentId) {
@@ -1996,7 +2050,7 @@ class ProductSync extends AbstractModel
                     $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
                 }
             }
-            $productBundleIDS = $this->dataHelper->getBundleParentIds($productId);
+            $productBundleIDS = $this->parentProductHelper->getBundleParentIds($productId);
             if (!empty($productBundleIDS)) {
                 foreach ($productBundleIDS as $parentId) {
                     $unsetArray[$productId] = $productId;
@@ -2007,7 +2061,7 @@ class ProductSync extends AbstractModel
                     $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
                 }
             }
-            $productGroupIDS = $this->dataHelper->getGroupedParentIds($productId);
+            $productGroupIDS = $this->parentProductHelper->getGroupedParentIds($productId);
             if (!empty($productGroupIDS)) {
                 foreach ($productGroupIDS as $parentId) {
                     $unsetArray[$productId] = $productId;
@@ -2083,7 +2137,7 @@ class ProductSync extends AbstractModel
             $tableRecordArray = $connection->fetchAll($select);
             if (!empty($tableRecordArray)) {
                 foreach ($tableRecordArray as $tableRecord) {
-                    $productCollection = $this->dataHelper->getProductsBySku($tableRecord[Data::PRODUCT_SKU]);
+                    $productCollection = $this->productCollectionHelper->getProductsBySku($tableRecord[Data::PRODUCT_SKU]);
                     foreach ($productCollection as $product) {
                         $productDataDecodeArray = (array)json_decode($tableRecord[Data::JSON_STRING]);
                         if (array_key_exists(Data::CAT . Data::STATUS, $productDataDecodeArray)) {

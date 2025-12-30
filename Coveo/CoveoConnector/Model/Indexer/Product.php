@@ -26,6 +26,10 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Framework\Api\SearchCriteriaBuilderFactory;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
+use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
@@ -93,6 +97,26 @@ class Product implements ActionInterface, MviewActionInterface
     private $syncProgress;
 
     /**
+     * @var ProductCollectionHelper
+     */
+    private $productCollectionHelper;
+
+    /**
+     * @var DictionaryHelper
+     */
+    private $dictionaryHelper;
+
+    /**
+     * @var CategoryCacheHelper
+     */
+    private $categoryCacheHelper;
+
+    /**
+     * @var StockHelper
+     */
+    private $stockHelper;
+
+    /**
      * @param IndexerRegistry $indexerRegistry
      * @param ProductRepositoryInterface $productRepository
      * @param StoreManagerInterface $storeManager
@@ -103,6 +127,10 @@ class Product implements ActionInterface, MviewActionInterface
      * @param ProductSync $productSync
      * @param SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
      * @param SyncProgress $syncProgress
+     * @param ProductCollectionHelper $productCollectionHelper
+     * @param DictionaryHelper $dictionaryHelper
+     * @param CategoryCacheHelper $categoryCacheHelper
+     * @param StockHelper $stockHelper
      */
     public function __construct(
         IndexerRegistry $indexerRegistry,
@@ -114,7 +142,11 @@ class Product implements ActionInterface, MviewActionInterface
         DateTime $dateTime,
         ProductSync $productSync,
         SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
-        SyncProgress $syncProgress
+        SyncProgress $syncProgress,
+        ProductCollectionHelper $productCollectionHelper,
+        DictionaryHelper $dictionaryHelper,
+        CategoryCacheHelper $categoryCacheHelper,
+        StockHelper $stockHelper
     ) {
         $this->indexerRegistry = $indexerRegistry;
         $this->productRepository = $productRepository;
@@ -126,6 +158,10 @@ class Product implements ActionInterface, MviewActionInterface
         $this->productSync = $productSync;
         $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
         $this->syncProgress = $syncProgress;
+        $this->productCollectionHelper = $productCollectionHelper;
+        $this->dictionaryHelper = $dictionaryHelper;
+        $this->categoryCacheHelper = $categoryCacheHelper;
+        $this->stockHelper = $stockHelper;
     }
     
     /**
@@ -228,7 +264,7 @@ class Product implements ActionInterface, MviewActionInterface
         $connection = $this->resourceConnection->getConnection();
         $tableName = Data::COVEO_RECORD_TABLE;
         $count = 0;
-        $debugMode = $this->dataHelper->getDebugMode();
+        $debugMode = $this->productCollectionHelper->getDebugMode();
         
         // Get the primary store from configuration
         $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
@@ -310,7 +346,7 @@ class Product implements ActionInterface, MviewActionInterface
             try {
                 // Get all products at once by their SKUs
                 $skuList = array_keys($validSkus);
-                $productCollection = $this->dataHelper->getProductsBySku($skuList, $storeCode);
+                $productCollection = $this->productCollectionHelper->getProductsBySku($skuList, $storeCode);
                 
                 // PERFORMANCE: Pre-load dictionary field values for the batch
                 // This replaces N×M×K productRepository calls with bulk SQL queries
@@ -318,14 +354,14 @@ class Product implements ActionInterface, MviewActionInterface
                 foreach ($productCollection as $product) {
                     $batchProductIds[] = $product->getEntityId();
                 }
-                $this->dataHelper->preloadDictionaryValues($batchProductIds);
+                $this->dictionaryHelper->preloadDictionaryValues($batchProductIds);
                 
                 // PERFORMANCE: Pre-load all categories for this batch in bulk
                 // This eliminates N+1 queries by loading all categories once instead of per-product
-                $this->dataHelper->preloadCategoriesForProducts($productCollection, $primaryStoreId);
+                $this->categoryCacheHelper->preloadCategoriesForProducts($productCollection, $primaryStoreId);
                 
                 // PERFORMANCE: Pre-load stock status for all products in batch
-                $this->dataHelper->preloadStockStatus($batchProductIds);
+                $this->stockHelper->preloadStockStatus($batchProductIds);
                 
                 // Build JSON for all products at once
                 // getParentChildData returns an array with keys: parentProductArray, childProductArray, etc.
@@ -379,7 +415,7 @@ class Product implements ActionInterface, MviewActionInterface
      */
     protected function queueProductDeletion($productId, $connection, $tableName, ?string $sku = null): int
     {
-        $debugMode = $this->dataHelper->getDebugMode();
+        $debugMode = $this->productCollectionHelper->getDebugMode();
 
         if ($sku === null || $sku === '') {
             // Try to get SKU from the product entity table directly

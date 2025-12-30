@@ -9,6 +9,12 @@ use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
+use Coveo\CoveoConnector\Helper\Product\ParentProductHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
+use Coveo\CoveoConnector\Helper\Stock\StockHelper;
+use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
@@ -55,6 +61,11 @@ class ProductSyncTest extends TestCase
      */
     private $syncProgressMock;
 
+    /**
+     * @var ProductCollectionHelper|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $productCollectionHelperMock;
+
     protected function setUp(): void
     {
         $this->dataHelperMock = $this->createMock(Data::class);
@@ -63,6 +74,7 @@ class ProductSyncTest extends TestCase
         $this->resourceConnectionMock = $this->createMock(ResourceConnection::class);
         $this->streamApiMock = $this->createMock(CoveoStreamApi::class);
         $this->syncProgressMock = $this->createMock(SyncProgress::class);
+        $this->productCollectionHelperMock = $this->createMock(ProductCollectionHelper::class);
 
         $objectManager = new ObjectManager($this);
 
@@ -77,7 +89,13 @@ class ProductSyncTest extends TestCase
                 'productLinkManagement' => $this->createMock(ProductLinkManagementInterface::class),
                 'storeRepository' => $this->createMock(StoreRepositoryInterface::class),
                 'dateTime' => $this->createMock(DateTime::class),
-                'syncProgress' => $this->syncProgressMock
+                'syncProgress' => $this->syncProgressMock,
+                'productCollectionHelper' => $this->productCollectionHelperMock,
+                'parentProductHelper' => $this->createMock(ParentProductHelper::class),
+                'dictionaryHelper' => $this->createMock(DictionaryHelper::class),
+                'categoryCacheHelper' => $this->createMock(CategoryCacheHelper::class),
+                'stockHelper' => $this->createMock(StockHelper::class),
+                'attributeCacheHelper' => $this->createMock(AttributeCacheHelper::class)
             ]
         );
     }
@@ -376,7 +394,13 @@ class ProductSyncTest extends TestCase
                 $this->createMock(DateTime::class),
                 $this->loggerMock,
                 $this->resourceConnectionMock,
-                $this->syncProgressMock
+                $this->syncProgressMock,
+                $this->productCollectionHelperMock,
+                $this->createMock(ParentProductHelper::class),
+                $this->createMock(DictionaryHelper::class),
+                $this->createMock(CategoryCacheHelper::class),
+                $this->createMock(StockHelper::class),
+                $this->createMock(AttributeCacheHelper::class)
             ])
             ->onlyMethods($methods)
             ->getMock();
@@ -412,7 +436,7 @@ class ProductSyncTest extends TestCase
     public function testGetDeltaSyncWithNoPendingRecords()
     {
         $this->syncProgressMock->method('shouldStop')->willReturn(false);
-        $this->dataHelperMock->method('getDebugMode')->willReturn(0);
+        $this->productCollectionHelperMock->method('getDebugMode')->willReturn(0);
 
         $productSyncMock = $this->createPartialMockProductSync();
 
@@ -435,7 +459,7 @@ class ProductSyncTest extends TestCase
     public function testGetDeltaSyncCallsFileContainerApiOnSuccess()
     {
         $this->syncProgressMock->method('shouldStop')->willReturn(false);
-        $this->dataHelperMock->method('getDebugMode')->willReturn(0);
+        $this->productCollectionHelperMock->method('getDebugMode')->willReturn(0);
 
         $productSyncMock = $this->createPartialMockProductSync();
 
@@ -493,7 +517,7 @@ class ProductSyncTest extends TestCase
      */
     public function testDisableProductWithNoPendingRecords()
     {
-        $this->dataHelperMock->method('getDebugMode')->willReturn(0);
+        $this->productCollectionHelperMock->method('getDebugMode')->willReturn(0);
 
         $productSyncMock = $this->createPartialMockProductSync();
 
@@ -514,7 +538,7 @@ class ProductSyncTest extends TestCase
      */
     public function testDisableProductCallsFileContainerApiOnSuccess()
     {
-        $this->dataHelperMock->method('getDebugMode')->willReturn(0);
+        $this->productCollectionHelperMock->method('getDebugMode')->willReturn(0);
 
         $productSyncMock = $this->createPartialMockProductSync();
 
@@ -904,7 +928,7 @@ class ProductSyncTest extends TestCase
             ->with('test_sync_table')
             ->willReturn('test_sync_table');
         
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->expects($this->once())
             ->method('getDebugMode')
             ->willReturn(1);
@@ -939,7 +963,7 @@ class ProductSyncTest extends TestCase
             ->method('getTableName')
             ->willReturn('test_sync_table');
         
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->expects($this->once())
             ->method('getDebugMode')
             ->willReturn(1);

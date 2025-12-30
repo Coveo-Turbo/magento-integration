@@ -18,6 +18,7 @@ namespace Coveo\CoveoConnector\Observer\Backend;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -44,22 +45,30 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
     protected $coveoLogger;
 
     /**
+     * @var ProductCollectionHelper
+     */
+    protected $productCollectionHelper;
+
+    /**
      * @param Data $dataHelper
      * @param StoreManagerInterface $storeManager
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
+     * @param ProductCollectionHelper $productCollectionHelper
      */
     public function __construct(
         Data $dataHelper,
         StoreManagerInterface $storeManager,
         ProductSync $productSync,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        ProductCollectionHelper $productCollectionHelper
     )
     {
         $this->dataHelper = $dataHelper;
         $this->storeManager = $storeManager;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
+        $this->productCollectionHelper = $productCollectionHelper;
     }
 
     /**
@@ -117,7 +126,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
                     $sku = $product->getSku();
                     
                     // Get product collection for this SKU
-                    $productCollection = $this->dataHelper->getProductsBySku($sku, $primaryStore->getCode());
+                    $productCollection = $this->productCollectionHelper->getProductsBySku($sku, $primaryStore->getCode());
                     $productCollectionArray = $this->productSync->getParentChildData($productCollection);
                     
                     // Queue product for sync

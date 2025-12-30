@@ -14,6 +14,7 @@ namespace Coveo\CoveoConnector\Model;
 
 use Magento\Framework\HTTP\Client\Curl;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Filesystem;
@@ -45,6 +46,11 @@ class CoveoStreamApi
     protected $filesystem;
 
     /**
+     * @var ProductCollectionHelper
+     */
+    protected $productCollectionHelper;
+
+    /**
      * @var int
      */
     private static $requestCounter = 0;
@@ -54,18 +60,21 @@ class CoveoStreamApi
      * @param Curl $curl
      * @param CoveoLogger $coveoLogger
      * @param Filesystem $filesystem
+     * @param ProductCollectionHelper $productCollectionHelper
      */
     public function __construct(
         Data $dataHelper,
         Curl $curl,
         CoveoLogger $coveoLogger,
-        Filesystem $filesystem
+        Filesystem $filesystem,
+        ProductCollectionHelper $productCollectionHelper
     )
     {
         $this->dataHelper = $dataHelper;
         $this->curl = $curl;
         $this->coveoLogger = $coveoLogger;
         $this->filesystem = $filesystem;
+        $this->productCollectionHelper = $productCollectionHelper;
     }
 
     /**
@@ -149,7 +158,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             
             // Construct the full URL for opening the stream
             $openUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/open';
@@ -204,7 +213,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             
             if ($debugMode == 1) {
                 $this->coveoLogger->info('Add Update Stream - Request URL: ' . $apiUrl);
@@ -280,7 +289,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             
             // Construct the full URL for closing the stream
             $closeUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/close';
@@ -340,7 +349,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             
             // Construct the full URL for getting chunk for stream
             $chunkUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/chunk';
@@ -406,7 +415,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             $EnableEmailDeltaSync = $this->dataHelper->getEnableEmailDelta();
             $data = array();
             $url = $apiUrl . 'organizations/' . $organizationId . '/files?useVirtualHostedStyleUrl=true';
@@ -448,7 +457,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             
             $this->curl->setHeaders([
                 'Content-Type' => 'application/octet-stream',
@@ -515,7 +524,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->productCollectionHelper->getDebugMode();
             $EnableEmailDeltaSync = $this->dataHelper->getEnableEmailDelta();
             $data = array();
             $url = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/update?fileId=' . $fieldId;

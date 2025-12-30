@@ -8,6 +8,7 @@ namespace Coveo\CoveoConnector\Test\Unit\Model;
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Magento\Framework\HTTP\Client\Curl;
 use Magento\Framework\Filesystem;
@@ -24,6 +25,11 @@ class CoveoStreamApiTest extends TestCase
      * @var Data|\PHPUnit\Framework\MockObject\MockObject
      */
     private $dataHelperMock;
+
+    /**
+     * @var ProductCollectionHelper|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $productCollectionHelperMock;
 
     /**
      * @var Curl|\PHPUnit\Framework\MockObject\MockObject
@@ -43,6 +49,7 @@ class CoveoStreamApiTest extends TestCase
     protected function setUp(): void
     {
         $this->dataHelperMock = $this->createMock(Data::class);
+        $this->productCollectionHelperMock = $this->createMock(ProductCollectionHelper::class);
         $this->curlMock = $this->createMock(Curl::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
         $this->filesystemMock = $this->createMock(Filesystem::class);
@@ -54,7 +61,8 @@ class CoveoStreamApiTest extends TestCase
                 'dataHelper' => $this->dataHelperMock,
                 'curl' => $this->curlMock,
                 'coveoLogger' => $this->loggerMock,
-                'filesystem' => $this->filesystemMock
+                'filesystem' => $this->filesystemMock,
+                'productCollectionHelper' => $this->productCollectionHelperMock
             ]
         );
     }
@@ -70,7 +78,7 @@ class CoveoStreamApiTest extends TestCase
         $sourceId = 'test-source-id';
         $expectedResponse = '{"streamId":"abc123","uploadUri":"https://upload.url"}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -124,7 +132,7 @@ class CoveoStreamApiTest extends TestCase
         $organizationId = 'test-org-id';
         $sourceId = 'test-source-id';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -155,7 +163,7 @@ class CoveoStreamApiTest extends TestCase
         $organizationId = 'test-org-id';
         $sourceId = 'test-source-id';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(1);
 
@@ -201,7 +209,7 @@ class CoveoStreamApiTest extends TestCase
         $sourceId = 'test-source-id';
         $exceptionMessage = 'Connection timeout';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -233,7 +241,7 @@ class CoveoStreamApiTest extends TestCase
         $apiKey = 'test-api-key';
         $jsonData = '{"AddOrUpdate":[{"documentId":"123","data":{"title":"Test"}}]}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -295,7 +303,7 @@ class CoveoStreamApiTest extends TestCase
         $apiKey = 'test-api-key';
         $jsonData = '{"AddOrUpdate":[{"documentId":"123"}]}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -345,7 +353,7 @@ class CoveoStreamApiTest extends TestCase
         $apiKey = 'test-api-key';
         $jsonData = '{"AddOrUpdate":[{"documentId":"123","data":{"title":"Test"}}]}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(1); // Debug mode enabled
 
@@ -420,7 +428,7 @@ class CoveoStreamApiTest extends TestCase
         $jsonData = '{"AddOrUpdate":[]}';
         $exceptionMessage = 'Network error';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -464,7 +472,7 @@ class CoveoStreamApiTest extends TestCase
         $sourceId = 'test-source-id';
         $streamId = 'stream-123';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -535,7 +543,7 @@ class CoveoStreamApiTest extends TestCase
         $sourceId = 'test-source-id';
         $streamId = 'stream-123';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -559,7 +567,7 @@ class CoveoStreamApiTest extends TestCase
         $sourceId = 'test-source-id';
         $streamId = 'stream-123';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(1);
 
@@ -589,7 +597,7 @@ class CoveoStreamApiTest extends TestCase
         $streamId = 'stream-123';
         $exceptionMessage = 'Connection timeout';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -625,7 +633,7 @@ class CoveoStreamApiTest extends TestCase
         $expectedResponse = '{"uploadUri":"https://upload.url/chunk"}';
         $expectedUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/chunk';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -696,7 +704,7 @@ class CoveoStreamApiTest extends TestCase
         $errorResponse = '{"errorCode":"TooManyRequests","message":"Rate limit exceeded"}';
         $expectedUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/chunk';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -744,7 +752,7 @@ class CoveoStreamApiTest extends TestCase
         $streamId = 'stream-123';
         $expectedUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/chunk';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(1);
 
@@ -795,7 +803,7 @@ class CoveoStreamApiTest extends TestCase
         $streamId = 'stream-123';
         $exceptionMessage = 'Connection timeout';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -833,7 +841,7 @@ class CoveoStreamApiTest extends TestCase
         $expectedUrl = $apiUrl . 'organizations/' . $organizationId . '/files?useVirtualHostedStyleUrl=true';
         $expectedResponse = '{"uploadUri":"https://s3.amazonaws.com/upload","fileId":"file-123"}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -883,7 +891,7 @@ class CoveoStreamApiTest extends TestCase
         $organizationId = 'test-org-id';
         $expectedResponse = '{"uploadUri":"https://s3.amazonaws.com/upload","fileId":"file-123"}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -920,7 +928,7 @@ class CoveoStreamApiTest extends TestCase
         $organizationId = 'test-org-id';
         $exceptionMessage = 'Network error';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -959,7 +967,7 @@ class CoveoStreamApiTest extends TestCase
         $apiUrl = 'https://s3.amazonaws.com/upload-url';
         $jsonData = '{"addOrUpdate":[{"documentId":"doc1"}]}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -1002,7 +1010,7 @@ class CoveoStreamApiTest extends TestCase
         $apiUrl = 'https://s3.amazonaws.com/upload-url';
         $jsonData = '{"addOrUpdate":[{"documentId":"doc1"}]}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -1031,7 +1039,7 @@ class CoveoStreamApiTest extends TestCase
         $apiUrl = 'https://s3.amazonaws.com/upload-url';
         $jsonData = '{"addOrUpdate":[{"documentId":"doc1"}]}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -1072,7 +1080,7 @@ class CoveoStreamApiTest extends TestCase
         $jsonData = '{"addOrUpdate":[{"documentId":"doc1"}]}';
         $exceptionMessage = 'Upload failed';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -1118,7 +1126,7 @@ class CoveoStreamApiTest extends TestCase
         $expectedUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/update?fileId=' . $fileId;
         $expectedResponse = '{"orderingId":"order-789"}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -1166,7 +1174,7 @@ class CoveoStreamApiTest extends TestCase
         $sourceId = 'source-456';
         $expectedResponse = '{"orderingId":"order-789"}';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
@@ -1201,7 +1209,7 @@ class CoveoStreamApiTest extends TestCase
         $sourceId = 'source-456';
         $exceptionMessage = 'Close failed';
 
-        $this->dataHelperMock
+        $this->productCollectionHelperMock
             ->method('getDebugMode')
             ->willReturn(0);
 
