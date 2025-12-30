@@ -426,7 +426,9 @@ If GitHub MCP tools are disabled or fail:
 1. Create PR manually via GitHub UI using the link from `git push` output
 2. Stop and inform the user that the PR has been created
 3. Wait for user to share PR review comments before proceeding
-4. Do not attempt to merge or make further changes without explicit user request
+4. After addressing review comments, push updates to the same branch
+5. Wait for user to merge the PR on github.com
+6. Do not attempt to merge or commit to parent repository without explicit user request
 
 ### 5. Iterative PR Review (GitHub MCP)
 Address GitHub Copilot review comments:
