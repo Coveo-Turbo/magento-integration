@@ -1,352 +1,270 @@
-# Magento 2.4.7 Coveo Extension - AI Coding Agent Instructions
+# Magento 2.4.7 Coveo Extension - Refactoring Instructions
 
 ## Project Context
-Magento 2.4.7 extension for Coveo search integration running in Docker containers. Focus on test-driven development with comprehensive unit and integration test coverage.
+Refactoring the Coveo Connector Magento 2.4.7 extension. The goal is to improve code organization, reduce file sizes, and remove unused code while maintaining all existing functionality.
+
+## Refactoring Goals
+
+1. **Verify and remove unused code** - Only after human confirmation
+2. **Reduce file size to ≤500 lines** - Unless there's a really good reason to exceed
+3. **Separate logical functions into separate files** - Group related functionality
 
 ## Working Directory
 
-**Important:** All operations should be run from the `magento_docker/magentointegration/` directory within your local clone of the repository.
-
-Make sure your shell is in that directory before running any of the commands below.
+**Important:** All operations should be run from the `magento_docker/magentointegration/` directory.
 
 ## Essential Commands
 
-### Fast Development Cycle
+### Development Cycle
 ```bash
-make sync && make test-quick  # Push changes to Docker + run unit tests (~7 sec)
-make test-unit                # Run all unit tests (~5 sec)
-make test-integration         # Run integration tests with database (~10-30 sec)
-make ai-verify                # Full verification for AI agents
+make sync && make test-quick      # Push changes + run unit tests (~7 sec)
+make test-unit                    # Run all unit tests (~5 sec)
+make test-integration             # Run integration tests (~10-30 sec)
+make ai-verify                    # Full verification for AI agents
 ```
 
 **Critical:** Always run `make sync` after editing any files to push changes to Docker container.
 
-## Unit Test Development Principles
+## Refactoring Principles
 
-### 1. Read Before Writing
-Before writing tests, **always** read the source code locally:
+### 1. Test Before Refactoring
+Before ANY code changes, run the full test suite:
 ```bash
-# List public methods to test
-grep 'public function' Coveo/CoveoConnector/Model/ClassName.php
-
-# Read specific method implementation (lines 150-200)
-sed -n '150,200p' Coveo/CoveoConnector/Model/ClassName.php
-
-# Or use tools: read_file, grep_search, semantic_search
+make test-integration && make test-unit
 ```
+Record the test counts. After refactoring, counts must remain the same or increase.
 
-### 2. Test Real Behavior, Not Mocks
-❌ **Wrong:**
-```php
-public function testDependenciesAreInjected() {
-    $this->assertInstanceOf(Curl::class, $this->curlMock);
-}
-```
+### 2. Identify Unused Code
+Before suggesting removal of any code:
 
-✅ **Correct:**
-```php
-public function testGetOpenStreamReturnsBodyOnSuccess() {
-    $this->curlMock->method('getStatus')->willReturn(201);
-    $this->curlMock->method('getBody')->willReturn('{"streamId":"abc"}');
-    
-    $result = $this->streamApi->getOpenStream($url, $key, $org, $source);
-    
-    $this->assertEquals('{"streamId":"abc"}', $result);
-}
-```
-
-### 3. Mock All Dependencies
-Create mocks for **ALL** constructor dependencies in `setUp()`:
-```php
-protected function setUp(): void {
-    $this->dataHelperMock = $this->createMock(Data::class);
-    $this->curlMock = $this->createMock(Curl::class);
-    $this->loggerMock = $this->createMock(CoveoLogger::class);
-    
-    $objectManager = new ObjectManager($this);
-    $this->service = $objectManager->getObject(
-        ServiceClass::class,
-        [
-            'dataHelper' => $this->dataHelperMock,
-            'curl' => $this->curlMock,
-            'coveoLogger' => $this->loggerMock
-        ]
-    );
-}
-```
-
-### 4. Test Multiple Scenarios
-For each public method, create tests for:
-- ✅ Success case (returns expected value)
-- ❌ Error case (returns false/null/empty)
-- ⚠️ Exception handling (catches and logs)
-- 🔍 Edge cases (empty input, null values)
-
-Example naming:
-```php
-testGetProductsByIdReturnsProduct()           // Success
-testGetProductsByIdHandlesException()          // Exception
-testGetProductSkusByIdsReturnsEmptyArrayForEmptyInput()  // Edge case
-```
-
-### 5. Verify Side Effects
-Always verify logging and email notifications:
-```php
-// Verify error logged
-$this->loggerMock->expects($this->once())
-    ->method('error')
-    ->with($this->stringContains('Error message'));
-
-// Verify email NOT sent on success
-$this->dataHelperMock->expects($this->never())
-    ->method('getSendEmail');
-
-// Verify email sent on exception
-$this->dataHelperMock->expects($this->once())
-    ->method('getSendEmail')
-    ->with($exceptionMessage, Data::ERROR, null);
-```
-
-## PHPUnit 9+ Compatibility
-
-❌ **Avoid deprecated methods:**
-```php
-// withConsecutive() removed in PHPUnit 10
-->withConsecutive([arg1], [arg2])
-```
-
-✅ **Use callbacks instead:**
-```php
-$expectedCalls = [[arg1], [arg2]];
-$callIndex = 0;
-
-$mock->expects($this->exactly(2))
-    ->method('methodName')
-    ->willReturnCallback(function ($arg) use (&$callIndex, $expectedCalls) {
-        \PHPUnit\Framework\Assert::assertSame($expectedCalls[$callIndex][0], $arg);
-        $callIndex++;
-    });
-```
-
-## Git Workflow for Test Development
-
-### Feature Branch Strategy
 ```bash
-# ALWAYS create feature branches from release_2.4.7 - never from other feature branches
-git checkout release_2.4.7
-git pull origin release_2.4.7
-git checkout -b tests/module-name
+# Check if method is called anywhere
+grep -r "methodName" Coveo/ --include="*.php" | grep -v "function methodName"
 
-# Implement tests
+# Check for interface implementations
+grep -r "implements.*InterfaceName" Coveo/ --include="*.php"
+
+# Check di.xml for dependency injection references
+grep -r "methodName\|ClassName" Coveo/CoveoConnector/etc/*.xml
+```
+
+**NEVER** remove code without:
+1. Showing grep results proving it's unused
+2. Getting explicit human confirmation
+3. Explaining the impact
+
+### 3. File Size Target: 500 Lines Maximum
+
+When a file exceeds 500 lines, analyze and propose a split:
+
+```
+Current: Helper/Data.php (3,187 lines)
+
+Proposed split:
+├── Helper/Data.php (~400 lines)           # Core config, basic getters
+├── Helper/Config/SyncConfig.php (~300 lines)     # Sync-related configuration
+├── Helper/Config/StoreConfig.php (~200 lines)    # Store management
+├── Helper/Product/ProductHelper.php (~400 lines) # Product operations
+├── Helper/Product/CategoryHelper.php (~300 lines)# Category operations
+├── Helper/Cache/DictionaryCache.php (~400 lines) # Dictionary field caching
+└── Helper/Cache/AttributeCache.php (~350 lines)  # Attribute caching
+```
+
+### 4. Separation of Concerns
+
+Group methods by their logical function:
+
+| Category | Move To | Example Methods |
+|----------|---------|-----------------|
+| Configuration | Config/*.php | isActive(), getBatchSize(), getPlatformUrl() |
+| Product Operations | Product/*.php | getProducts(), buildProductUrl() |
+| Category Operations | Category/*.php | shouldIncludeCategory(), getCategoryName() |
+| Caching | Cache/*.php | getDictionaryFieldValueCached(), clearCache() |
+| API Operations | Api/*.php | sendToApi(), getOpenStream() |
+| Database Operations | Repository/*.php | fetchFromTable(), insertRecord() |
+
+### 5. Maintain Backward Compatibility
+
+When moving methods to new classes:
+
+```php
+// OLD: Helper/Data.php
+class Data extends AbstractHelper {
+    public function getDictionaryFields() {
+        // Implementation
+    }
+}
+
+// NEW: Helper/Data.php (keep facade for backward compatibility)
+class Data extends AbstractHelper {
+    protected $dictionaryCache;
+    
+    public function __construct(
+        Context $context,
+        DictionaryCache $dictionaryCache  // New dependency
+    ) {
+        $this->dictionaryCache = $dictionaryCache;
+        parent::__construct($context);
+    }
+    
+    /**
+     * @deprecated Use DictionaryCache::getDictionaryFields() directly
+     */
+    public function getDictionaryFields() {
+        return $this->dictionaryCache->getDictionaryFields();
+    }
+}
+
+// NEW: Helper/Cache/DictionaryCache.php
+class DictionaryCache {
+    public function getDictionaryFields() {
+        // Actual implementation moved here
+    }
+}
+```
+
+### 6. Update Dependency Injection
+
+When creating new classes, update `etc/di.xml`:
+
+```xml
+<type name="Coveo\CoveoConnector\Helper\Data">
+    <arguments>
+        <argument name="dictionaryCache" xsi:type="object">Coveo\CoveoConnector\Helper\Cache\DictionaryCache</argument>
+    </arguments>
+</type>
+```
+
+## Refactoring Workflow
+
+### Step 1: Analyze Current File
+```bash
+# Count lines
+wc -l Coveo/CoveoConnector/Helper/Data.php
+
+# List all public methods
+grep 'public function' Coveo/CoveoConnector/Helper/Data.php
+
+# Group methods by category (manually review output)
+grep -n 'public function\|protected function\|private function' Coveo/CoveoConnector/Helper/Data.php
+```
+
+### Step 2: Propose Split Plan
+Present a split plan to user with:
+- Current file stats (lines, method count)
+- Proposed new files with estimated line counts
+- Method assignments for each new file
+- Any methods that seem unused (with grep evidence)
+
+### Step 3: Get Human Confirmation
+**WAIT for explicit approval before:**
+- Removing any code
+- Creating new files
+- Moving methods between files
+
+### Step 4: Execute Refactoring
+One file at a time:
+1. Create new file with extracted methods
+2. Update original file with deprecation notices and delegation
+3. Update di.xml if needed
+4. Run tests: `make sync && make test-integration`
+5. Commit with clear message
+
+### Step 5: Verify After Each Change
+```bash
+# After EVERY file change
 make sync && make test-quick
 
-# Commit with descriptive message
+# After completing a logical unit
+make sync && make test-integration
+```
+
+## Git Workflow for Refactoring
+
+### Branch Strategy
+```bash
+# Create refactor branch from release_2.4.7
+git checkout release_2.4.7
+git pull origin release_2.4.7
+git checkout -b refactor/helper-data-split
+
+# Commit frequently with descriptive messages
 git add .
-git commit -m "Add unit tests for Module classes
+git commit -m "Extract DictionaryCache from Helper/Data
 
-- Test method1 with success/error/exception scenarios
-- Test method2 edge cases
-- Cover logging and email side effects
-- 12 tests, 36 assertions added"
-
-# Push feature branch
-git push -u origin tests/module-name
+- Move getDictionaryFields, getDictionaryStores to DictionaryCache
+- Add deprecation notices to original methods
+- Update di.xml with new dependency
+- All 57 integration tests passing"
 ```
 
-### Branch Naming Convention
-- `tests/indexer-classes` - Indexer management tests
-- `tests/cron-classes` - Cron job tests
-- `tests/sync-progress` - Progress tracking tests
-- `tests/helper-classes` - Helper method tests
-
-**Critical:** Each new feature branch must be created from `release_2.4.7`, not from other feature branches.
-
-### 4. Creating Pull Requests and Monitoring Reviews
-
-**Creating PRs:**
-If GitHub MCP tools are available, use them to create PRs and request reviews.
-
-**Checking if Copilot review is complete:**
-Use `mcp_github_pull_request_read` with `method: "get"` to check PR status:
-- If `requested_reviewers` array contains Copilot → review in progress
-- If `requested_reviewers` is empty → check for new review with `get_reviews` method
-- Compare review `commit_id` with current head SHA to confirm review is for latest commit
-
-**Fetching review comments (CRITICAL - Always get latest):**
-ALWAYS fetch ALL pages of comments to get the most recent feedback:
+### Commit Message Format
 ```
-# Step 1: Get latest review to know the review timestamp
-reviews = mcp_github_pull_request_read(method='get_reviews', owner, repo, pullNumber)
-latestReview = reviews[0]  # Most recent review
-latestReviewTime = latestReview.submitted_at
+[Refactor] Extract <NewClass> from <OldClass>
 
-# Step 2: Fetch first page of comments
-comments1 = mcp_github_pull_request_read(method='get_review_comments', owner, repo, pullNumber)
-
-# Step 3: Fetch remaining pages using endCursor if hasNextPage is true
-allThreads = comments1.reviewThreads
-pageInfo = comments1.pageInfo
-
-while pageInfo.hasNextPage:
-    commentsNext = mcp_github_pull_request_read(
-        method='get_review_comments', 
-        owner, repo, pullNumber,
-        after=pageInfo.endCursor
-    )
-    allThreads.extend(commentsNext.reviewThreads)
-    pageInfo = commentsNext.pageInfo
-
-# Step 4: Filter by review timestamp (NOT IsOutdated flag)
-# IsOutdated only indicates line changes, not which review created the comment
-activeComments = [
-    t for t in allThreads 
-    if any(c.CreatedAt >= latestReviewTime for c in t.Comments.Nodes)
-]
+- List methods moved
+- Note any deprecations added
+- Confirm test count unchanged
+- Note line count reduction (e.g., 3187 → 2800)
 ```
-- Comments created after `latestReviewTime` are from the current review
-- Comments created before are from previous rounds (ignore even if IsOutdated: false)
-- ONLY present comments from the latest review
 
-**If GitHub MCP is unavailable or fails:**
-1. Push the branch with `git push -u origin tests/branch-name`
-2. Create PR manually using this URL format (replace branch name):
-   ```
-   https://github.com/coveo/magentointegration/compare/release_2.4.7...tests/branch-name?expand=1
-   ```
-3. Inform the user that the PR needs to be created manually via the provided link
-4. Stop and wait for the user to share PR review comments
-5. When user provides review comments, address them and push updates to the same branch
-6. Wait for user to merge the PR on github.com
-7. Do not attempt to merge or commit to parent repository without explicit user request
+## Copilot PR Review Workflow
 
-### Copilot PR Review Workflow (Automated)
-
-**Important:** If GitHub MCP tools appear inactive or unavailable, attempt to activate them first:
-- Use the `activate_repository_management_tools` function to enable GitHub PR/repository tools
-- Use the `activate_comment_management_tools` function to enable GitHub comment tools
-- These tools may need to be explicitly activated before first use in a session
-
-When user requests "request copilot review, wait for completion, fetch comments, present to user":
+When submitting refactoring PRs for review:
 
 1. **Request review:** `mcp_github_request_copilot_review(owner, repo, pullNumber)`
-2. **Poll for completion:** Check PR status every 60 seconds:
+2. **Poll for completion:** Check every 60 seconds until Copilot not in requested_reviewers
+3. **Fetch comments with pagination:**
    ```
-   prDetails = mcp_github_pull_request_read(method='get', owner, repo, pullNumber)
-   if 'Copilot' NOT in prDetails.requested_reviewers:
-       # Review complete - check for new review
-       reviews = mcp_github_pull_request_read(method='get_reviews', owner, repo, pullNumber)
-       latestReview = reviews[0]  # Most recent review
-       if latestReview.commit_id == prDetails.head.sha:
-           # Review is for latest commit - proceed to fetch comments
-   ```
-3. **Fetch ALL comments (with pagination) and filter by review timestamp:**
-   ```
+   # Get latest review timestamp
+   reviews = mcp_github_pull_request_read(method='get_reviews', ...)
+   latestReviewTime = reviews[0].submitted_at
+   
+   # Fetch ALL pages of comments
    allThreads = []
-   pageInfo = None
+   result = mcp_github_pull_request_read(method='get_review_comments', ...)
+   while result.pageInfo.hasNextPage:
+       # Continue fetching with after=result.pageInfo.endCursor
    
-   # Fetch first page
-   result = mcp_github_pull_request_read(method='get_review_comments', owner, repo, pullNumber)
-   allThreads.extend(result.reviewThreads)
-   pageInfo = result.pageInfo
-   
-   # Fetch remaining pages if any
-   while pageInfo.hasNextPage:
-       result = mcp_github_pull_request_read(
-           method='get_review_comments', 
-           owner, repo, pullNumber,
-           after=pageInfo.endCursor
-       )
-       allThreads.extend(result.reviewThreads)
-       pageInfo = result.pageInfo
-   
-   # CRITICAL: Filter by review timestamp, not IsOutdated flag
-   # IsOutdated only indicates line changes, not which review created the comment
-   latestReviewTime = latestReview.submitted_at  # From step 1
-   activeComments = [
-       t for t in allThreads 
-       if any(c.CreatedAt >= latestReviewTime for c in t.Comments.Nodes)
-   ]
+   # Filter by timestamp (NOT IsOutdated flag)
+   activeComments = [t for t in allThreads 
+       if any(c.CreatedAt >= latestReviewTime for c in t.Comments.Nodes)]
    ```
-4. **Present to user:** 
-   - Count total comments: `len(allThreads)`
-   - Count outdated: `len([t for t in allThreads if t.IsOutdated])`
-   - Count active: `len(activeComments)`
-   - **ONLY present active comments** (IsOutdated=false) - these need action
-   - Summarize the active comment issues
-   - Ask user: "X active comments found (Y total, Z outdated). What would you like to do? (fix/merge/discuss)"
+4. **Present only active comments** from the latest review
 
-**Typical polling loop:**
-- Wait 60 seconds between checks (Copilot reviews typically take 2-5 minutes)
-- Check up to 10 times (10 minutes max)
-- If still pending after 10 minutes, inform user and ask whether to continue waiting
+## Safety Checklist
 
-**When addressing review comments:**
-1. Make code fixes locally
-2. `make sync && make test-quick` to verify
-3. Commit and push fixes
-4. Repeat the automated review workflow to verify fixes resolved comments
+Before removing ANY code:
+- [ ] `grep -r` shows no usage outside the function definition
+- [ ] No references in di.xml or other XML configs
+- [ ] No interface contracts requiring the method
+- [ ] Human has explicitly confirmed removal
 
-## Common Mock Patterns
+Before creating a new file:
+- [ ] Proposed file structure shown to user
+- [ ] Estimated line counts provided
+- [ ] User has approved the split
 
-### HTTP Client (Curl)
-```php
-$this->curlMock->expects($this->once())
-    ->method('post')
-    ->with($expectedUrl, $expectedBody);
-$this->curlMock->method('getStatus')->willReturn(201);
-$this->curlMock->method('getBody')->willReturn('{"result":"success"}');
-```
+After each refactoring step:
+- [ ] `make sync && make test-quick` passes
+- [ ] No new PHP errors or warnings
+- [ ] Test count unchanged or increased
 
-### Database Operations
-```php
-$connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-$selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+Before completing refactor:
+- [ ] All tests pass: `make test-integration && make test-unit`
+- [ ] All files under 500 lines (or justified exceptions)
+- [ ] Backward compatibility maintained via delegation
+- [ ] di.xml updated for new dependencies
 
-$this->resourceConnectionMock->method('getConnection')->willReturn($connectionMock);
-$connectionMock->method('select')->willReturn($selectMock);
-$selectMock->method('from')->willReturnSelf();
-$selectMock->method('where')->willReturnSelf();
-$connectionMock->method('fetchAll')->willReturn($expectedData);
-```
+## Target Files for Refactoring
 
-### Chained Methods
-```php
-$selectMock->expects($this->once())
-    ->method('from')
-    ->with('table_name', ['column1', 'column2'])
-    ->willReturnSelf();  // Allow method chaining
-```
+| File | Current Lines | Target | Priority |
+|------|---------------|--------|----------|
+| Helper/Data.php | 3,187 | 6-7 files ≤500 lines | HIGH |
+| Model/ProductSync.php | 2,507 | 5-6 files ≤500 lines | HIGH |
+| Model/CoveoStreamApi.php | ~800 | 2 files ≤500 lines | MEDIUM |
 
-## File Structure
-```
-Coveo/CoveoConnector/
-├── Test/
-│   ├── Unit/
-│   │   ├── Helper/DataTest.php
-│   │   └── Model/
-│   │       ├── CoveoStreamApiTest.php
-│   │       └── ProductSyncTest.php
-│   └── Integration/
-│       ├── Model/SyncTableTest.php
-│       └── Cron/ProcessChangelogTest.php
-```
+## Reference: Testing Instructions
 
-## Checklist Before Committing
-
-- [ ] Read source code implementation in Docker
-- [ ] Mock all constructor dependencies
-- [ ] Test success, error, and exception scenarios
-- [ ] Verify side effects (logging, emails)
-- [ ] Use PHPUnit 9+ compatible assertions
-- [ ] Run `make sync && make test-quick` - all tests pass
-- [ ] Descriptive test method names
-- [ ] Assertion count increased
-
-## Complete Documentation
-
-For comprehensive patterns, examples, troubleshooting, and GitHub MCP workflow:
-📖 [magento_docker/magentointegration/.agent/workflows/test-development.md](../magento_docker/magentointegration/.agent/workflows/test-development.md)
-
----
-
-**Quick Reference:** This file provides essential patterns for AI coding agents. For detailed examples, integration testing, troubleshooting, and complete workflows, see the full test-development.md documentation.
+For test development patterns, see:
+📖 `.github/copilot-instructions-testing.md`
