@@ -4,7 +4,7 @@
  *
  * @category: Magento
  * @package: Coveo/CoveoConnector
- * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * @copyright: Copyright © 2025 Magento, Inc. All rights reserved.
  * @author: Perficient and Coveo
  */
 
@@ -773,15 +773,11 @@ class SyncProgressTest extends TestCase
         $cachedData = json_encode($progressData);
 
         // Expect stop flag to be saved
-        $expectedCalls = [
-            [SyncProgress::CACHE_KEY_STOP_FLAG],
-            [SyncProgress::CACHE_KEY]
-        ];
         $callIndex = 0;
 
         $this->cacheMock->expects($this->exactly(2))
             ->method('save')
-            ->willReturnCallback(function ($data, $key) use (&$callIndex, $expectedCalls) {
+            ->willReturnCallback(function ($data, $key) use (&$callIndex) {
                 if ($callIndex === 0) {
                     \PHPUnit\Framework\Assert::assertEquals('1', $data);
                     \PHPUnit\Framework\Assert::assertEquals(SyncProgress::CACHE_KEY_STOP_FLAG, $key);

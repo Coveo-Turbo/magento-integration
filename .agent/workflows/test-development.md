@@ -6,10 +6,9 @@ description: Magento Unit and Integration Test Development Instructions
 
 ## Working Directory
 
-**Critical:** All operations must be performed from:
-```bash
-cd /Users/acherney2/repos/ps_totaltools/magento_docker/magentointegration/
-```
+**Critical:** All operations must be run from the `magento_docker/magentointegration/` directory within your local clone of the repository.
+
+Make sure your shell is in that directory before running any of the commands in this document.
 
 ## Quick Start
 
@@ -329,9 +328,6 @@ For each logical test module (Indexer Classes, Cron Classes, SyncProgress, Helpe
 
 ### 1. Create Feature Branch
 ```bash
-# Ensure you're in the correct directory
-cd /Users/acherney2/repos/ps_totaltools/magento_docker/magentointegration/
-
 # Create descriptive branch starting with tests/
 git checkout develop
 git pull origin develop
@@ -386,14 +382,14 @@ Use GitHub MCP tools to automate PR creation:
 
 ```markdown
 # AI Agent will execute:
-# 1. Get authenticated user details
-user = mcp_github_get_details_of_the_authenticated_user()
-owner = user.login  # Use authenticated GitHub username
+# 1. Set repository details (coveo/magentointegration submodule)
+owner = "coveo"
+repo = "magentointegration"
 
 # 2. Create pull request
-mcp_github_create_pull_request(
+prResponse = mcp_github_create_pull_request(
   owner: owner,
-  repo: "ps_totaltools",
+  repo: repo,
   title: "[Tests] Add unit tests for Indexer classes",
   head: "tests/indexer-classes",
   base: "develop",
@@ -414,16 +410,23 @@ Adds comprehensive unit tests for Indexer classes (Priority 1 from integration-t
 - Followed established patterns from ProductSyncTest.php
 - All tests pass locally"
 )
+prNumber = prResponse.number  # Capture PR number from response
 
 # 3. Request GitHub Copilot review
 mcp_github_request_copilot_review(
   owner: owner,
-  repo: "ps_totaltools",
-  pullNumber: <PR_NUMBER>
+  repo: repo,
+  pullNumber: prNumber
 )
 ```
 
-**Manual alternative:** Create PR via GitHub UI if MCP tools unavailable
+**Manual alternative if GitHub MCP is unavailable:**
+
+If GitHub MCP tools are disabled or fail:
+1. Create PR manually via GitHub UI using the link from `git push` output
+2. Stop and inform the user that the PR has been created
+3. Wait for user to share PR review comments before proceeding
+4. Do not attempt to merge or make further changes without explicit user request
 
 ### 5. Iterative PR Review (GitHub MCP)
 Address GitHub Copilot review comments:
@@ -451,9 +454,9 @@ git push origin tests/indexer-classes
 # 3. Push updates
 # 4. Request re-review if needed
 mcp_github_request_copilot_review(
-  owner: owner,  # Use authenticated GitHub username from step 4
-  repo: "ps_totaltools", 
-  pullNumber: <PR_NUMBER>
+  owner: owner,  # coveo
+  repo: repo,    # magentointegration
+  pullNumber: prNumber  # From step 4
 )
 ```
 
@@ -463,9 +466,9 @@ Once approved, merge using GitHub MCP:
 ```markdown
 # AI Agent will execute:
 mcp_github_merge_pull_request(
-  owner: owner,  # Use authenticated GitHub username from step 4
-  repo: "ps_totaltools",
-  pullNumber: <PR_NUMBER>,
+  owner: owner,  # coveo
+  repo: repo,    # magentointegration
+  pullNumber: prNumber,  # From step 4
   merge_method: "merge",  # See merge strategy notes below
   commit_title: "[Tests] Add unit tests for Indexer classes",
   commit_message: "- Test index management logic
@@ -516,9 +519,6 @@ Note: Remote branch is automatically deleted after merge if configured in GitHub
 
 ### 8. Repeat for Next Module
 ```bash
-# Ensure correct directory
-cd /Users/acherney2/repos/ps_totaltools/magento_docker/magentointegration/
-
 # Start next logical block
 git checkout develop
 git pull origin develop
