@@ -87,6 +87,8 @@ class ProcessChangelogTest extends TestCase
      */
     protected function setupIndexerMocks($currentVersion, $latestVersion, $productIds = [], $isScheduled = true)
     {
+        // Note: getActionInstance() exists in concrete Indexer implementations but not in IndexerInterface.
+        // Using addMethods() allows mocking this real method without requiring the concrete class.
         $indexerMock = $this->getMockBuilder(IndexerInterface::class)
             ->addMethods(['getActionInstance'])
             ->getMockForAbstractClass();
@@ -270,19 +272,22 @@ class ProcessChangelogTest extends TestCase
         $this->syncProgressMock->expects($this->once())
             ->method('releaseDeltaSyncLock');
 
+        $loggedMessages = [];
         $this->loggerMock->expects($this->exactly(2))
             ->method('info')
-            ->willReturnCallback(function ($message) use ($productIds) {
-                if (strpos($message, 'Processing') !== false) {
-                    \PHPUnit\Framework\Assert::assertStringContainsString(count($productIds) . ' product IDs', $message);
-                    \PHPUnit\Framework\Assert::assertStringContainsString('version 100 to 105', $message);
-                } elseif (strpos($message, 'Queued') !== false) {
-                    \PHPUnit\Framework\Assert::assertStringContainsString('version 105', $message);
-                }
+            ->willReturnCallback(function ($message) use (&$loggedMessages) {
+                $loggedMessages[] = $message;
             });
 
         $result = $this->cron->execute();
 
+        // Assert log messages contain expected content
+        $this->assertCount(2, $loggedMessages);
+        $this->assertStringContainsString(count($productIds) . ' product IDs', $loggedMessages[0]);
+        $this->assertStringContainsString('version 100 to 105', $loggedMessages[0]);
+        $this->assertStringContainsString('Queued', $loggedMessages[1]);
+        $this->assertStringContainsString('version 105', $loggedMessages[1]);
+        
         $this->assertTrue($result);
     }
 
@@ -339,7 +344,7 @@ class ProcessChangelogTest extends TestCase
 
         $this->loggerMock->expects($this->once())
             ->method('error')
-            ->with($this->stringContains('Cron ProcessChangelog error'));
+            ->with($this->stringContains('Cron ProcessChangelog error: Indexer not found'));
 
         $this->dataHelperMock->expects($this->once())
             ->method('getSendEmail')
@@ -481,7 +486,9 @@ class ProcessChangelogTest extends TestCase
         $this->syncProgressMock->expects($this->once())
             ->method('clearStopRequest');
 
-        $this->cron->execute();
+        $result = $this->cron->execute();
+        
+        $this->assertTrue($result);
     }
 
     // Test execute() - releases lock in finally block
@@ -503,6 +510,8 @@ class ProcessChangelogTest extends TestCase
         $this->syncProgressMock->expects($this->once())
             ->method('releaseDeltaSyncLock');
 
-        $this->cron->execute();
+        $result = $this->cron->execute();
+        
+        $this->assertTrue($result);
     }
 }
