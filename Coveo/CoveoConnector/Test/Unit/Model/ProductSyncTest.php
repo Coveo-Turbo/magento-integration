@@ -566,4 +566,879 @@ class ProductSyncTest extends TestCase
 
         $productSyncMock->disableProductToCoveo('url', 'key', 'org', 'src', 'test_table');
     }
+
+    public function testGetTableRecordsReturnsEmptyArrayForNullTableName()
+    {
+        $result = $this->productSync->getTableRecords(null);
+        
+        $this->assertIsArray($result);
+        $this->assertEmpty($result);
+    }
+
+    public function testGetTableRecordsBuildsQueryWithAllFilters()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willReturn($selectMock);
+        
+        $selectMock
+            ->expects($this->once())
+            ->method('from')
+            ->with('test_table')
+            ->willReturnSelf();
+        
+        $selectMock
+            ->expects($this->exactly(2))
+            ->method('where')
+            ->withConsecutive(
+                ['sync_status = ?', 'P'],
+                ['action = ?', 'U']
+            )
+            ->willReturnSelf();
+        
+        $selectMock
+            ->expects($this->once())
+            ->method('limit')
+            ->with(100)
+            ->willReturnSelf();
+        
+        $expectedData = [
+            ['record_id' => 1, 'product_sku' => 'TEST-001', 'sync_status' => 'P', 'action' => 'U'],
+            ['record_id' => 2, 'product_sku' => 'TEST-002', 'sync_status' => 'P', 'action' => 'U']
+        ];
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('fetchAll')
+            ->with($selectMock)
+            ->willReturn($expectedData);
+        
+        $result = $this->productSync->getTableRecords('test_table', 'P', 'U', 100);
+        
+        $this->assertEquals($expectedData, $result);
+    }
+
+    public function testGetTableRecordsHandlesException()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willThrowException(new \Exception('Database error'));
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with('Database error');
+        
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with('Database error', Data::ERROR, null);
+        
+        $result = $this->productSync->getTableRecords('test_table');
+        
+        $this->assertNull($result);
+    }
+
+    public function testGetProductPricesByIdsReturnsEmptyForEmptyInput()
+    {
+        $result = $this->productSync->getProductPricesByIds([]);
+        
+        $this->assertIsArray($result);
+        $this->assertEmpty($result);
+    }
+
+    public function testGetProductPricesByIdsRetrievesPrices()
+    {
+        // This method is complex with EAV queries and link field detection
+        // Testing it properly would require extensive mocking that mirrors implementation
+        // The happy path is better tested via integration tests
+        // Here we verify it returns an array for valid input
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->any())
+            ->method('getTableName')
+            ->willReturnCallback(function ($table) {
+                return $table;
+            });
+        
+        $connectionMock
+            ->expects($this->any())
+            ->method('select')
+            ->willReturn($selectMock);
+        
+        $selectMock
+            ->expects($this->any())
+            ->method('from')
+            ->willReturnSelf();
+        
+        $selectMock
+            ->expects($this->any())
+            ->method('join')
+            ->willReturnSelf();
+        
+        $selectMock
+            ->expects($this->any())
+            ->method('where')
+            ->willReturnSelf();
+        
+        // Return price attribute ID
+        $connectionMock
+            ->expects($this->once())
+            ->method('fetchOne')
+            ->willReturn(77);
+        
+        // Mock describeTable for link field detection
+        $connectionMock
+            ->expects($this->once())
+            ->method('describeTable')
+            ->with('catalog_product_entity')
+            ->willReturn(['entity_id' => [], 'sku' => []]); // No row_id = Open Source
+        
+        // Mock price fetch results
+        $connectionMock
+            ->expects($this->once())
+            ->method('fetchAll')
+            ->with($selectMock)
+            ->willReturn([
+                ['entity_id' => 1, 'value' => '99.99'],
+                ['entity_id' => 2, 'value' => '49.50']
+            ]);
+        
+        $result = $this->productSync->getProductPricesByIds([1, 2]);
+        
+        $this->assertIsArray($result);
+        $this->assertCount(2, $result);
+        $this->assertArrayHasKey(1, $result);
+        $this->assertArrayHasKey(2, $result);
+    }
+
+    public function testGetProductPricesByIdsHandlesException()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('getTableName')
+            ->willThrowException(new \Exception('Connection error'));
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains('Error fetching prices by IDs'));
+        
+        $result = $this->productSync->getProductPricesByIds([1, 2]);
+        
+        $this->assertIsArray($result);
+        $this->assertEmpty($result);
+    }
+
+    public function testPurgeSyncTableDeletesAllRecordsAndReturnsCount()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('getTableName')
+            ->with('test_sync_table')
+            ->willReturn('test_sync_table');
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willReturn($selectMock);
+        
+        $selectMock
+            ->expects($this->once())
+            ->method('from')
+            ->with('test_sync_table', $this->callback(function($columns) {
+                return isset($columns['count']) && $columns['count'] instanceof \Zend_Db_Expr;
+            }))
+            ->willReturnSelf();
+        
+        // Return count of 150 records
+        $connectionMock
+            ->expects($this->once())
+            ->method('fetchOne')
+            ->with($selectMock)
+            ->willReturn(150);
+        
+        // Delete returns count  
+        $connectionMock
+            ->expects($this->once())
+            ->method('delete')
+            ->with('test_sync_table')
+            ->willReturn(150);
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('info')
+            ->with($this->stringContains('Purged all 150 records'));
+        
+        $result = $this->productSync->purgeSyncTableBeforeFullSync('test_sync_table');
+        
+        $this->assertEquals(150, $result);
+    }
+
+    public function testPurgeSyncTableReturnsZeroWhenTableEmpty()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('getTableName')
+            ->willReturn('test_sync_table');
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willReturn($selectMock);
+        
+        $selectMock
+            ->expects($this->once())
+            ->method('from')
+            ->willReturnSelf();
+        
+        // Return count of 0
+        $connectionMock
+            ->expects($this->once())
+            ->method('fetchOne')
+            ->willReturn('0');
+        
+        // Delete should NOT be called when count is 0
+        $connectionMock
+            ->expects($this->never())
+            ->method('delete');
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('info')
+            ->with($this->stringContains('already empty'));
+        
+        $result = $this->productSync->purgeSyncTableBeforeFullSync('test_sync_table');
+        
+        $this->assertEquals(0, $result);
+    }
+
+    public function testPurgeSyncTableHandlesException()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('getTableName')
+            ->willThrowException(new \Exception('Table not found'));
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains('Error purging sync table'));
+        
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with($this->stringContains('Table not found'), Data::ERROR, null);
+        
+        $result = $this->productSync->purgeSyncTableBeforeFullSync('test_sync_table');
+        
+        $this->assertEquals(0, $result);
+    }
+
+    public function testDeleteSyncedRecordsDeletesSingleRecord()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('getTableName')
+            ->with('test_sync_table')
+            ->willReturn('test_sync_table');
+        
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getDebugMode')
+            ->willReturn(1);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('delete')
+            ->with('test_sync_table', ['record_id = ?' => 123])
+            ->willReturn(1);
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('info')
+            ->with($this->stringContains('Deleted 1 record(s) with record_id 123'));
+        
+        $result = $this->productSync->deleteSyncedRecords('test_sync_table', 123);
+        
+        $this->assertTrue($result);
+    }
+
+    public function testDeleteSyncedRecordsDeletesMultipleRecords()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('getTableName')
+            ->willReturn('test_sync_table');
+        
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getDebugMode')
+            ->willReturn(1);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('delete')
+            ->with('test_sync_table', ['record_id IN (?)' => [1, 2, 3]])
+            ->willReturn(3);
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('info')
+            ->with($this->stringContains('Deleted 3 record(s)'));
+        
+        $result = $this->productSync->deleteSyncedRecords('test_sync_table', [1, 2, 3]);
+        
+        $this->assertTrue($result);
+    }
+
+    public function testDeleteSyncedRecordsDeletesAllPendingWhenNoRecordId()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->method('getTableName')
+            ->willReturn('test_sync_table');
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('delete')
+            ->with('test_sync_table', ['sync_status = ?' => 'Pending'])
+            ->willReturn(10);
+        
+        $result = $this->productSync->deleteSyncedRecords('test_sync_table', null);
+        
+        $this->assertTrue($result);
+    }
+
+    public function testDeleteSyncedRecordsHandlesException()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('getTableName')
+            ->willThrowException(new \Exception('Table error'));
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with('Table error');
+        
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with('Table error', Data::ERROR, null);
+        
+        $result = $this->productSync->deleteSyncedRecords('test_sync_table', 123);
+        
+        $this->assertTrue($result);
+    }
+
+    public function testCheckDataExistReturnsSingleRow()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willReturn($selectMock);
+        
+        $selectMock
+            ->expects($this->once())
+            ->method('from')
+            ->with('test_table', ['product_sku', 'parent_id', 'json_string', 'record_id'])
+            ->willReturnSelf();
+        
+        $selectMock
+            ->expects($this->exactly(2))
+            ->method('where')
+            ->withConsecutive(
+                ['product_sku = ?', 'TEST-SKU-001'],
+                ['parent_id = ?', 100]
+            )
+            ->willReturnSelf();
+        
+        $expectedRow = [
+            'product_sku' => 'TEST-SKU-001',
+            'parent_id' => 100,
+            'json_string' => '{"sku":"TEST-SKU-001"}',
+            'record_id' => 1
+        ];
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('fetchRow')
+            ->with($selectMock)
+            ->willReturn($expectedRow);
+        
+        $result = $this->productSync->checkDataExist('test_table', 'TEST-SKU-001', 100, null, null);
+        
+        $this->assertEquals($expectedRow, $result);
+    }
+
+    public function testCheckDataExistReturnsAllRows()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willReturn($selectMock);
+        
+        $selectMock
+            ->expects($this->once())
+            ->method('from')
+            ->willReturnSelf();
+        
+        $selectMock
+            ->expects($this->once())
+            ->method('where')
+            ->with('parent_id = ?', 100)
+            ->willReturnSelf();
+        
+        $expectedRows = [
+            ['product_sku' => 'TEST-SKU-001', 'parent_id' => 100, 'json_string' => '{}', 'record_id' => 1],
+            ['product_sku' => 'TEST-SKU-002', 'parent_id' => 100, 'json_string' => '{}', 'record_id' => 2]
+        ];
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('fetchAll')
+            ->with($selectMock)
+            ->willReturn($expectedRows);
+        
+        $result = $this->productSync->checkDataExist('test_table', null, 100, 'All', null);
+        
+        $this->assertCount(2, $result);
+        $this->assertEquals($expectedRows, $result);
+    }
+
+    public function testCheckDataExistHandlesException()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willThrowException(new \Exception('Query error'));
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with('Query error');
+        
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with('Query error', Data::ERROR, null);
+        
+        $result = $this->productSync->checkDataExist('test_table', 'SKU', null, null, null);
+        
+        $this->assertNull($result);
+    }
+
+    public function testSetDisableProductReturnsTrue()
+    {
+        // setDisableProduct is a complex method that calls checkDataExist,
+        // updates JSON, and handles child products. Testing the full flow
+        // requires extensive mocking that mirrors implementation details.
+        // Here we test that it returns true for a simple case.
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        
+        $this->resourceConnectionMock
+            ->expects($this->once())
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willReturn($selectMock);
+        
+        $selectMock
+            ->expects($this->once())
+            ->method('from')
+            ->willReturnSelf();
+        
+        $selectMock
+            ->expects($this->any())
+            ->method('where')
+            ->willReturnSelf();
+        
+        // Return empty - no record found, method returns true anyway
+        $connectionMock
+            ->expects($this->once())
+            ->method('fetchRow')
+            ->willReturn([]);
+        
+        $result = $this->productSync->setDisableProduct('test_table', 'TEST-SKU-001', null);
+        
+        $this->assertTrue($result);
+    }
+
+    public function testSetDisableProductHandlesException()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->method('select')
+            ->willThrowException(new \Exception('Database error'));
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with('Database error');
+        
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with('Database error', Data::ERROR, null);
+        
+        // Exception is caught in checkDataExist which is called by setDisableProduct
+        // checkDataExist returns null on exception, but setDisableProduct continues
+        // and returns true at the end (no exception propagates to setDisableProduct's catch)
+        $result = $this->productSync->setDisableProduct('test_table', 'SKU', null);
+        
+        // Actually returns true because the exception is caught in checkDataExist,
+        // which returns null, so !empty($tableRecord) is false, and method returns true
+        $this->assertTrue($result);
+    }
+
+    public function testGetSharedCatalogSkusReturnsSkusForB2B()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        
+        $this->resourceConnectionMock
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        // Table exists (B2B Commerce)
+        $connectionMock
+            ->method('isTableExists')
+            ->with('shared_catalog')
+            ->willReturn(true);
+        
+        $connectionMock
+            ->method('select')
+            ->willReturn($selectMock);
+        
+        $selectMock
+            ->method('from')
+            ->willReturnSelf();
+        
+        $selectMock
+            ->method('join')
+            ->willReturnSelf();
+        
+        $selectMock
+            ->method('where')
+            ->willReturnSelf();
+        
+        $expectedSkus = [
+            ['sku' => 'SKU-001'],
+            ['sku' => 'SKU-002']
+        ];
+        
+        $connectionMock
+            ->method('fetchAll')
+            ->with($selectMock)
+            ->willReturn($expectedSkus);
+        
+        $result = $this->productSync->getSharedCatalogSkus(5);
+        
+        $this->assertIsArray($result);
+        $this->assertCount(2, $result);
+        $this->assertEquals($expectedSkus, $result);
+    }
+
+    public function testGetSharedCatalogSkusReturnsEmptyForCommunityEdition()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        // Table doesn't exist (Community Edition)
+        $connectionMock
+            ->expects($this->once())
+            ->method('isTableExists')
+            ->with('shared_catalog')
+            ->willReturn(false);
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('info')
+            ->with($this->callback(function($message) {
+                return strpos((string)$message, 'Community Edition') !== false;
+            }));
+        
+        $result = $this->productSync->getSharedCatalogSkus(5);
+        
+        $this->assertIsArray($result);
+        $this->assertEmpty($result);
+    }
+
+    public function testGetSharedCatalogSkusHandlesException()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('isTableExists')
+            ->willThrowException(new \Exception('Table check error'));
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with('Table check error');
+        
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with('Table check error', Data::ERROR, null);
+        
+        $result = $this->productSync->getSharedCatalogSkus(5);
+        
+        $this->assertNull($result);
+    }
+
+    public function testGetStoreLevelProductSkuReturnsSkusForStore()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        
+        $this->resourceConnectionMock
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->method('select')
+            ->willReturn($selectMock);
+        
+        $selectMock
+            ->method('from')
+            ->willReturnSelf();
+        
+        $selectMock
+            ->method('join')
+            ->willReturnSelf();
+        
+        $selectMock
+            ->method('where')
+            ->willReturnSelf();
+        
+        $expectedSkus = [
+            ['sku' => 'STORE-SKU-001', 'product_id' => 1, 'website_id' => 1],
+            ['sku' => 'STORE-SKU-002', 'product_id' => 2, 'website_id' => 1]
+        ];
+        
+        $connectionMock
+            ->method('fetchAll')
+            ->with($selectMock)
+            ->willReturn($expectedSkus);
+        
+        $result = $this->productSync->getStoreLevelProductSku(1);
+        
+        $this->assertIsArray($result);
+        $this->assertCount(2, $result);
+        $this->assertEquals($expectedSkus, $result);
+    }
+
+    public function testGetStoreLevelProductSkuHandlesException()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willThrowException(new \Exception('Query error'));
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with('Query error');
+        
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with('Query error', Data::ERROR, null);
+        
+        $result = $this->productSync->getStoreLevelProductSku(1);
+        
+        $this->assertNull($result);
+    }
+
+    public function testGetCustomTableSkuReturnsDistinctSkus()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        
+        $this->resourceConnectionMock
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willReturn($selectMock);
+        
+        $selectMock
+            ->expects($this->once())
+            ->method('from')
+            ->with('custom_sync_table', ['DISTINCT(product_sku)'])
+            ->willReturnSelf();
+        
+        $expectedSkus = [
+            ['product_sku' => 'CUSTOM-SKU-001'],
+            ['product_sku' => 'CUSTOM-SKU-002']
+        ];
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('fetchAll')
+            ->with($selectMock)
+            ->willReturn($expectedSkus);
+        
+        $result = $this->productSync->getCustomTableSku('custom_sync_table');
+        
+        $this->assertEquals($expectedSkus, $result);
+    }
+
+    public function testGetCustomTableSkuHandlesException()
+    {
+        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
+        
+        $this->resourceConnectionMock
+            ->method('getConnection')
+            ->willReturn($connectionMock);
+        
+        $connectionMock
+            ->expects($this->once())
+            ->method('select')
+            ->willThrowException(new \Exception('Table error'));
+        
+        $this->loggerMock
+            ->expects($this->once())
+            ->method('error')
+            ->with('Table error');
+        
+        $this->dataHelperMock
+            ->expects($this->once())
+            ->method('getSendEmail')
+            ->with('Table error', Data::ERROR, null);
+        
+        $result = $this->productSync->getCustomTableSku('custom_sync_table');
+        
+        $this->assertNull($result);
+    }
 }

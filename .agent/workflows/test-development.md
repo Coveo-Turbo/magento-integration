@@ -310,6 +310,134 @@ After writing tests:
 - [ ] Check assertion count increased
 - [ ] Review test names are descriptive
 
+## Priority 1: Feature Branch Workflow
+
+For each logical test module (Indexer Classes, Cron Classes, SyncProgress, Helper Classes), follow this workflow:
+
+### 1. Create Feature Branch
+```bash
+# Create descriptive branch starting with tests/
+git checkout release_2.4.7
+git pull origin release_2.4.7
+git checkout -b tests/indexer-classes
+```
+
+Branch naming convention:
+- `tests/indexer-classes` - Indexer management and update logic tests
+- `tests/cron-classes` - Cron job scheduling and execution tests
+- `tests/sync-progress` - Progress tracking and state management tests
+- `tests/helper-classes` - Remaining helper method tests
+
+### 2. Implement Tests
+```bash
+# Create test file following established patterns
+# Example: Coveo/CoveoConnector/Test/Unit/Model/IndexerTest.php
+
+# Follow core principles:
+# - Read source code in Docker first
+# - Mock all dependencies
+# - Test success, error, and exception scenarios
+# - Write descriptive test names
+
+# Fast iteration
+make sync && make test-quick
+
+# Verify tests pass
+make test-unit
+```
+
+### 3. Commit and Push
+```bash
+# Stage changes
+git add .
+
+# Descriptive commit message
+git commit -m "Add unit tests for Indexer classes
+
+- Test index management logic
+- Test update flow with mocked dependencies
+- Cover success, error, and exception scenarios
+- 15 tests, 45 assertions added"
+
+# Push feature branch
+git push -u origin tests/indexer-classes
+```
+
+### 4. Create Pull Request
+Create PR on GitHub:
+- **Base:** `release_2.4.7`
+- **Compare:** `tests/indexer-classes`
+- **Title:** `[Tests] Add unit tests for Indexer classes`
+- **Description:**
+  ```
+  ## Summary
+  Adds comprehensive unit tests for Indexer classes (Priority 1 from integration-test-status.md)
+  
+  ## Test Coverage
+  - [x] Index management logic
+  - [x] Update flow
+  - [x] Exception handling
+  
+  ## Test Results
+  ✅ 15 tests, 45 assertions - all passing
+  ⏱️ Execution time: ~5 seconds
+  
+  ## Changes
+  - Created IndexerTest.php with comprehensive test coverage
+  - Followed established patterns from ProductSyncTest.php
+  - All tests pass locally
+  ```
+
+### 5. Iterative PR Review
+Review GitHub Copilot PR comments and address feedback:
+
+```bash
+# Checkout your feature branch
+git checkout tests/indexer-classes
+
+# Make requested changes
+# Example: Fix assertion per Copilot feedback
+
+# Test changes
+make sync && make test-quick
+
+# Commit fixes
+git add .
+git commit -m "Address PR review: improve assertion specificity"
+git push origin tests/indexer-classes
+
+# Continue until PR approved
+```
+
+### 6. Merge PR
+Once approved:
+```bash
+# Merge via GitHub UI (Squash and merge recommended)
+# OR via command line:
+git checkout release_2.4.7
+git pull origin release_2.4.7
+git merge --no-ff tests/indexer-classes
+git push origin release_2.4.7
+```
+
+### 7. Delete Feature Branch
+```bash
+# Delete remote branch
+git push origin --delete tests/indexer-classes
+
+# Delete local branch
+git branch -d tests/indexer-classes
+```
+
+### 8. Repeat for Next Module
+```bash
+# Start next logical block
+git checkout release_2.4.7
+git pull origin release_2.4.7
+git checkout -b tests/cron-classes
+# ... repeat steps 2-7
+```
+
 ## Test Execution Commands
 
 ```bash
