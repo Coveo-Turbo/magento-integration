@@ -57,7 +57,6 @@ class Data extends AbstractHelper
     const XML_PATH_FULL_SYNC_STORE_LEVEL_BATCH = 'coveoconnector/data_index_tab/full_sync_store_level_batch';
     const XML_PATH_FULL_SYNC_SHAREDCATALOG_LEVEL_BATCH = 'coveoconnector/data_index_tab/full_sync_sharedcatalog_level_batch';
     const XML_PATH_DELTA_SYNC_STORE_LEVEL_BATCH = 'coveoconnector/data_index_tab/delta_sync_store_level_batch';
-    const XML_PATH_DELTA_SYNC_SHAREDCATALOG_LEVEL_BATCH = 'coveoconnector/data_index_tab/delta_sync_sharedcatalog_level_batch';
     const XML_PATH_ENABLE_EMAIL_DELTA = 'coveoconnector/debug_tab/enable_email_delta';
     const XML_PATH_EMAIL_TEMPLATE = 'coveoconnector/debug_tab/email_template';
     const XML_PATH_EMAIL_SENDER_NAME = 'coveoconnector/debug_tab/sender_name';
@@ -140,9 +139,6 @@ class Data extends AbstractHelper
     const PARENT_ID = 'parent_id';
     const ACTION = 'action';
     const COMPLETED = 'Completed';
-    const CORE_CONFIG_DATA = 'core_config_data';
-    const SCOPE_ID = 'scope_id';
-    const PATH = 'path';
     const CAT = 'cat_';
     const CAT_CATEGORY_LEVEL_1_NAME = 'cat_category_level_1_name';
     const CAT_CATEGORY_LEVEL_2_NAME = 'cat_category_level_2_name';
@@ -636,21 +632,6 @@ class Data extends AbstractHelper
         );
     }
 
-
-    /**
-     * Delta Sync Shared Catalog Level Batch.
-     *
-     * @param int|null $storeId
-     * @return int
-     */
-    public function getDeltaSyncSharedCatalogLevelBatch($storeId = null)
-    {
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_DELTA_SYNC_SHAREDCATALOG_LEVEL_BATCH,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
 
     /**
      * Set Debug mode for log
@@ -3061,28 +3042,6 @@ class Data extends AbstractHelper
         return $value;
     }
 
-
-    /**
-     * Get Store Config value
-     * @param int $storeId
-     * @param string $configPath
-     * @return array
-     */
-    public function getStoreConfig($storeId, $configPath)
-    {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $select = $connection->select()
-                ->from([Data::CORE_CONFIG_DATA])
-                ->where(Data::SCOPE_ID . ' = ?', $storeId)
-                ->where(Data::PATH . ' = ?', $configPath);
-            $storeConfig = $connection->fetchRow($select);
-            return $storeConfig;
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->getSendEmail($e->getMessage(),self::ERROR, null);
-        }
-    }
 
     /**
      * Get Configurable Parent Id By Child
