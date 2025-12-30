@@ -18,6 +18,7 @@ use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\Config\Storage\WriterInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Model\CreateDropTable;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -48,6 +49,11 @@ class ConfigChange implements ObserverInterface
     protected $dataHelper;
 
     /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
+
+    /**
      * @var CreateDropTable
      */
     protected $createDropTable;
@@ -62,6 +68,7 @@ class ConfigChange implements ObserverInterface
      * @param WriterInterface $configWriter
      * @param StoreRepositoryInterface $storeRepository
      * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      * @param CreateDropTable $createDropTable
      * @param CoveoLogger $coveoLogger
      */
@@ -70,6 +77,7 @@ class ConfigChange implements ObserverInterface
         WriterInterface $configWriter,
         StoreRepositoryInterface $storeRepository,
         Data $dataHelper,
+        ConfigHelper $configHelper,
         CreateDropTable $createDropTable,
         CoveoLogger $coveoLogger
     )
@@ -78,6 +86,7 @@ class ConfigChange implements ObserverInterface
         $this->configWriter = $configWriter;
         $this->storeRepository = $storeRepository;
         $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         $this->createDropTable = $createDropTable;
         $this->coveoLogger = $coveoLogger;
     }
@@ -90,12 +99,12 @@ class ConfigChange implements ObserverInterface
      */
     public function execute(EventObserver $observer)
     {
-        $isEnabled = $this->dataHelper->isActive();
+        $isEnabled = $this->configHelper->isActive();
         if ($isEnabled) {
             try {
                 // Get API key and Source ID from default scope
-                $apiKey = $this->dataHelper->getApiKey();
-                $sourceId = $this->dataHelper->getSourceId();
+                $apiKey = $this->configHelper->getApiKey();
+                $sourceId = $this->configHelper->getSourceId();
 
                 // Use single table for all stores (dictionary fields handle per-store values)
                 $tableName = Data::COVEO_RECORD_TABLE;

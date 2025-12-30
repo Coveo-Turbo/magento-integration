@@ -19,6 +19,7 @@ use Magento\Store\Api\StoreRepositoryInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Catalog\Model\ProductRepository;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentProductHelper;
 use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
@@ -53,6 +54,11 @@ class ProductSync extends AbstractModel
      * @var Data
      */
     protected $dataHelper;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
 
     /**
      * @var CoveoStreamApi
@@ -114,6 +120,7 @@ class ProductSync extends AbstractModel
      * @param StoreRepositoryInterface $storeRepository
      * @param ProductRepository $productRepository
      * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      * @param CoveoStreamApi $coveoStreamApi
      * @param DateTime $dateTime
      * @param CoveoLogger $coveoLogger
@@ -131,6 +138,7 @@ class ProductSync extends AbstractModel
         StoreRepositoryInterface $storeRepository,
         ProductRepository $productRepository,
         Data $dataHelper,
+        ConfigHelper $configHelper,
         CoveoStreamApi $coveoStreamApi,
         DateTime $dateTime,
         CoveoLogger $coveoLogger,
@@ -148,6 +156,7 @@ class ProductSync extends AbstractModel
         $this->storeRepository = $storeRepository;
         $this->productRepository = $productRepository;
         $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         $this->coveoStreamApi = $coveoStreamApi;
         $this->syncProgress = $syncProgress;
         $this->dateTime = $dateTime;
@@ -186,7 +195,7 @@ class ProductSync extends AbstractModel
             }
             
             $debugMode = $this->productCollectionHelper->getDebugMode();
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             
             if ($isEnabled) {
                 // Purge delta sync table at the START of full sync
@@ -195,7 +204,7 @@ class ProductSync extends AbstractModel
                 $tableName = Data::COVEO_RECORD_TABLE;
                 $this->purgeSyncTableBeforeFullSync($tableName);
                 // Get the primary store ID from configuration
-                $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+                $primaryStoreId = $this->configHelper->getPrimaryStoreId();
                 
                 if (empty($primaryStoreId)) {
                     $this->coveoLogger->error("No primary store configured for Coveo sync. Please configure 'Primary Store View for Sync' in admin.");
@@ -211,17 +220,17 @@ class ProductSync extends AbstractModel
                 
                 $this->coveoLogger->info("Using primary store '{$store->getCode()}' (ID: {$store->getId()}) for full sync with dictionary fields");
                 
-                $dataIndex = $this->dataHelper->getDataIndex($store->getId());
+                $dataIndex = $this->configHelper->getDataIndex($store->getId());
                 if ($dataIndex) {
-                    $apiKey = $this->dataHelper->getApiKey();
-                    $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
-                    $sourceId = $this->dataHelper->getSourceId();
-                    $organizationId = $this->dataHelper->getOrganizationId($store->getId());
+                    $apiKey = $this->configHelper->getApiKey();
+                    $apiUrl = $this->configHelper->getCategoryApiUrl($store->getId());
+                    $sourceId = $this->configHelper->getSourceId();
+                    $organizationId = $this->configHelper->getOrganizationId($store->getId());
                     $tableName = Data::COVEO_RECORD_TABLE;
                         
                         if (!empty($apiKey) && !empty($sourceId)) {
                             // IMPROVEMENT: Get batch size from configuration (default 500)
-                            $batchSize = $this->dataHelper->getFullSyncStoreLevelBatch($store->getId());
+                            $batchSize = $this->configHelper->getFullSyncStoreLevelBatch($store->getId());
                             if (empty($batchSize)) {
                                 $batchSize = 500; // Default batch size
                             }
@@ -545,7 +554,7 @@ class ProductSync extends AbstractModel
             }
             $lockAcquired = true;
             
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 $sharedCatalog = $this->getSharedCatalog($sharedCatalogId);
                 $sharedCatalogProductData = $sharedCatalog[Data::SHAREDCATALOGDATA];
@@ -558,8 +567,8 @@ class ProductSync extends AbstractModel
                     $coveoSourceId = $getCredential[Data::COVEO_SOURCE_ID];
                     $apiKey = $getCredential[Data::COVEO_API_KEY];
                     $sourceId = $getCredential[Data::COVEO_SOURCE_ID];
-                    $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                    $organizationId = $this->dataHelper->getOrganizationId();
+                    $apiUrl = $this->configHelper->getCategoryApiUrl();
+                    $organizationId = $this->configHelper->getOrganizationId();
                     if (!empty($apiKey) && !empty($coveoSourceId)) {
                         foreach ($sharedCatalogProductData as $productSku) {
                             $productCollection = $this->productCollectionHelper->getProductsBySku($productSku);
@@ -603,7 +612,7 @@ class ProductSync extends AbstractModel
                             /*if (count($productDataArray) > 0) {
                                 $this->getSyncToCoveoSource($productDataArray, $apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
                             }*/
-                            $limitBatch = $this->dataHelper->getFullSyncSharedCatalogLevelBatch();
+                            $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
                             $totalRecord = $this->getTableRecords($tableName, Data::PENDING);
                             if (!empty($totalRecord)) {
                                 $totalRecordCount = count($totalRecord);
@@ -964,7 +973,7 @@ class ProductSync extends AbstractModel
     {
         try {
             // Check if variants should be used - when false, treat all products as independent products
-            $useProductVariants = $this->dataHelper->getUseProductVariants();
+            $useProductVariants = $this->configHelper->getUseProductVariants();
             
             if ($deltaSync) {
                 $parentChildArray = $parentProductArray;
@@ -1887,10 +1896,10 @@ class ProductSync extends AbstractModel
             $debugMode = $this->productCollectionHelper->getDebugMode();
             
             // Get API configuration (single source for all stores)
-            $apiKey = $this->dataHelper->getApiKey();
-            $sourceId = $this->dataHelper->getSourceId();
-            $apiUrl = $this->dataHelper->getCategoryApiUrl();
-            $organizationId = $this->dataHelper->getOrganizationId();
+            $apiKey = $this->configHelper->getApiKey();
+            $sourceId = $this->configHelper->getSourceId();
+            $apiUrl = $this->configHelper->getCategoryApiUrl();
+            $organizationId = $this->configHelper->getOrganizationId();
             $tableName = Data::COVEO_RECORD_TABLE;
             
             // Ensure sync table exists
@@ -2177,19 +2186,19 @@ class ProductSync extends AbstractModel
             }
             $lockAcquired = true;
             
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 $this->getFullSync('cronRun', true); // skipLock=true since we already hold the lock
                 
                 // Use single table (dictionary fields handle per-store values)
-                $apiKey = $this->dataHelper->getApiKey();
-                $sourceId = $this->dataHelper->getSourceId();
-                $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                $organizationId = $this->dataHelper->getOrganizationId();
+                $apiKey = $this->configHelper->getApiKey();
+                $sourceId = $this->configHelper->getSourceId();
+                $apiUrl = $this->configHelper->getCategoryApiUrl();
+                $organizationId = $this->configHelper->getOrganizationId();
                 $tableName = Data::COVEO_RECORD_TABLE;
                 
                 if (!empty($apiKey) && !empty($sourceId)) {
-                    $limitBatch = $this->dataHelper->getFullSyncStoreLevelBatch();
+                    $limitBatch = $this->configHelper->getFullSyncStoreLevelBatch();
                     // Note: Per-store SKU validation removed as it's not applicable to single-table architecture.
                     // With dictionary fields, products are stored once for all stores. The getFullSync() call
                     // above populates the table, so we simply process all pending records.
@@ -2319,7 +2328,7 @@ class ProductSync extends AbstractModel
     public function getSharedCatalogLevelFullSync()
     {
         try {
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 // Check if SharedCatalog tables exist
                 $connection = $this->resourceConnection->getConnection();
@@ -2334,12 +2343,12 @@ class ProductSync extends AbstractModel
                             $sharedCatalogName = $sharedCatalog[Data::NAME];
                             $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
                             $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                            $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                            $organizationId = $this->dataHelper->getOrganizationId();
+                            $apiUrl = $this->configHelper->getCategoryApiUrl();
+                            $organizationId = $this->configHelper->getOrganizationId();
                             $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
                             if (!empty($apiKey) && !empty($sourceId)) {
                                 $this->getSharedCatalogFullSync($sharedCatalogId, 'cronRun');
-                                $limitBatch = $this->dataHelper->getFullSyncSharedCatalogLevelBatch();
+                                $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
                                 $sharedCatalogSku = $this->getSharedCatalogSkus($sharedCatalogId);
                                 $sharedCatalogCustomTableSkus = $this->getCustomTableSku($tableName);
                                 $totalSharedCatalogSku = 0;
@@ -2450,13 +2459,13 @@ class ProductSync extends AbstractModel
             }
             $lockAcquired = true;
             
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 // Use single table (dictionary fields handle per-store values)
-                $apiKey = $this->dataHelper->getApiKey();
-                $sourceId = $this->dataHelper->getSourceId();
-                $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                $organizationId = $this->dataHelper->getOrganizationId();
+                $apiKey = $this->configHelper->getApiKey();
+                $sourceId = $this->configHelper->getSourceId();
+                $apiUrl = $this->configHelper->getCategoryApiUrl();
+                $organizationId = $this->configHelper->getOrganizationId();
                 $tableName = Data::COVEO_RECORD_TABLE;
                 
                 if (!empty($apiKey) && !empty($sourceId)) {
@@ -2508,7 +2517,7 @@ class ProductSync extends AbstractModel
             }
             $lockAcquired = true;
             
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 // Check if SharedCatalog tables exist
                 $connection = $this->resourceConnection->getConnection();
@@ -2522,8 +2531,8 @@ class ProductSync extends AbstractModel
                             $sharedCatalogId = $sharedCatalog[Data::ENTITY_ID];
                             $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
                             $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                            $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                            $organizationId = $this->dataHelper->getOrganizationId();
+                            $apiUrl = $this->configHelper->getCategoryApiUrl();
+                            $organizationId = $this->configHelper->getOrganizationId();
                             $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
                             if (!empty($apiKey) && !empty($sourceId)) {
                                 $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);

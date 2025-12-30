@@ -11,6 +11,7 @@
 namespace Coveo\CoveoConnector\Test\Unit\Model\Indexer;
 
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
@@ -68,6 +69,11 @@ class ProductTest extends TestCase
     protected $dataHelperMock;
 
     /**
+     * @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject
+     */
+    protected $configHelperMock;
+
+    /**
      * @var CoveoLogger|\PHPUnit\Framework\MockObject\MockObject
      */
     protected $loggerMock;
@@ -104,6 +110,7 @@ class ProductTest extends TestCase
         $this->storeManagerMock = $this->createMock(StoreManagerInterface::class);
         $this->resourceConnectionMock = $this->createMock(ResourceConnection::class);
         $this->dataHelperMock = $this->createMock(Data::class);
+        $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
         $this->dateTimeMock = $this->createMock(DateTime::class);
         $this->productSyncMock = $this->createMock(ProductSync::class);
@@ -120,6 +127,7 @@ class ProductTest extends TestCase
                 'storeManager' => $this->storeManagerMock,
                 'resourceConnection' => $this->resourceConnectionMock,
                 'dataHelper' => $this->dataHelperMock,
+                'configHelper' => $this->configHelperMock,
                 'coveoLogger' => $this->loggerMock,
                 'dateTime' => $this->dateTimeMock,
                 'productSync' => $this->productSyncMock,
@@ -143,8 +151,8 @@ class ProductTest extends TestCase
      */
     protected function setupExecuteMocks($primaryStoreId = 1, $batchSize = 100, $products = [])
     {
-        $this->dataHelperMock->method('getDeltaSyncStoreLevelBatch')->willReturn($batchSize);
-        $this->dataHelperMock->method('getPrimaryStoreId')->willReturn($primaryStoreId);
+        $this->configHelperMock->method('getDeltaSyncStoreLevelBatch')->willReturn($batchSize);
+        $this->configHelperMock->method('getPrimaryStoreId')->willReturn($primaryStoreId);
         
         if ($primaryStoreId !== null) {
             $storeMock = $this->createMock(StoreInterface::class);

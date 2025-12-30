@@ -18,6 +18,7 @@ use Magento\Framework\App\Request\Http;
 use Coveo\CoveoConnector\Block\Adminhtml\GenericButton;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 
 /**
  * Class FullSyncButton
@@ -45,23 +46,31 @@ class FullSyncButton extends GenericButton implements ButtonProviderInterface
     protected $dataHelper;
 
     /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
+
+    /**
      * Constructor
      *
      * @param Context $context
      * @param Http $request
      * @param ProductSync $productSync
      * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      */
     public function __construct(
         Context $context,
         Http $request,
         ProductSync $productSync,
-        Data $dataHelper
+        Data $dataHelper,
+        ConfigHelper $configHelper
     )
     {
         $this->authorization = $context->getAuthorization();
         $this->productSync = $productSync;
         $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         parent::__construct($context, $request);
     }
 
@@ -74,7 +83,7 @@ class FullSyncButton extends GenericButton implements ButtonProviderInterface
         $data = [];
         if ($sharedCatalogId) {
             $message = __('Do you want full sync to Coveo for this Shared Catalog ?');
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 $sharedCatalog = $this->productSync->getSharedCatalog($sharedCatalogId);
                 $getCredential = $sharedCatalog[Data::CREDENTIAL];

@@ -26,6 +26,7 @@ use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Framework\Api\SearchCriteriaBuilderFactory;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
@@ -70,6 +71,11 @@ class Product implements ActionInterface, MviewActionInterface
      * @var Data
      */
     private $dataHelper;
+    
+    /**
+     * @var ConfigHelper
+     */
+    private $configHelper;
     
     /**
      * @var CoveoLogger
@@ -122,6 +128,7 @@ class Product implements ActionInterface, MviewActionInterface
      * @param StoreManagerInterface $storeManager
      * @param ResourceConnection $resourceConnection
      * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      * @param CoveoLogger $coveoLogger
      * @param DateTime $dateTime
      * @param ProductSync $productSync
@@ -138,6 +145,7 @@ class Product implements ActionInterface, MviewActionInterface
         StoreManagerInterface $storeManager,
         ResourceConnection $resourceConnection,
         Data $dataHelper,
+        ConfigHelper $configHelper,
         CoveoLogger $coveoLogger,
         DateTime $dateTime,
         ProductSync $productSync,
@@ -154,6 +162,7 @@ class Product implements ActionInterface, MviewActionInterface
         $this->resourceConnection = $resourceConnection;
         $this->dateTime = $dateTime;
         $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         $this->coveoLogger = $coveoLogger;
         $this->productSync = $productSync;
         $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
@@ -192,7 +201,7 @@ class Product implements ActionInterface, MviewActionInterface
         
         // Process in batches to avoid memory issues
         // Use configured delta batch size, default to 100 if not set
-        $batchSize = $this->dataHelper->getDeltaSyncStoreLevelBatch() ?: 100;
+        $batchSize = $this->configHelper->getDeltaSyncStoreLevelBatch() ?: 100;
         $chunks = array_chunk($ids, $batchSize);
 
         $totalQueued = 0;
@@ -267,7 +276,7 @@ class Product implements ActionInterface, MviewActionInterface
         $debugMode = $this->productCollectionHelper->getDebugMode();
         
         // Get the primary store from configuration
-        $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+        $primaryStoreId = $this->configHelper->getPrimaryStoreId();
         
         if (empty($primaryStoreId)) {
             $this->coveoLogger->warning(

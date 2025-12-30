@@ -21,6 +21,7 @@ namespace Coveo\CoveoConnector\Cron;
 
 use Magento\Framework\Indexer\IndexerRegistry;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -42,6 +43,11 @@ class ProcessChangelog
     protected $dataHelper;
 
     /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
+
+    /**
      * @var ProductSync
      */
     protected $productSync;
@@ -59,6 +65,7 @@ class ProcessChangelog
     /**
      * @param IndexerRegistry $indexerRegistry
      * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
@@ -66,12 +73,14 @@ class ProcessChangelog
     public function __construct(
         IndexerRegistry $indexerRegistry,
         Data $dataHelper,
+        ConfigHelper $configHelper,
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
     ) {
         $this->indexerRegistry = $indexerRegistry;
         $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;
@@ -93,7 +102,7 @@ class ProcessChangelog
     public function execute(): bool
     {
         try {
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             
             if (!$isEnabled) {
                 return false;

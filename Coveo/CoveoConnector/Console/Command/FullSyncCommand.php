@@ -18,7 +18,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Magento\Framework\App\Area;
 use Magento\Framework\App\State;
 
@@ -42,9 +42,9 @@ class FullSyncCommand extends Command
     protected $coveoLogger;
 
     /**
-     * @var Data
+     * @var ConfigHelper
      */
-    protected $dataHelper;
+    protected $configHelper;
 
     /**
      * @var State
@@ -59,7 +59,7 @@ class FullSyncCommand extends Command
     /**
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
-     * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      * @param State $state
      * @param SyncProgress $syncProgress
      * @param string|null $name
@@ -67,14 +67,14 @@ class FullSyncCommand extends Command
     public function __construct(
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
-        Data $dataHelper,
+        ConfigHelper $configHelper,
         State $state,
         SyncProgress $syncProgress,
         $name = null
     ) {
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
-        $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         $this->state = $state;
         $this->syncProgress = $syncProgress;
         parent::__construct($name);
@@ -123,14 +123,14 @@ class FullSyncCommand extends Command
             $output->writeln('');
 
             // Check if module is enabled
-            if (!$this->dataHelper->isActive()) {
+            if (!$this->configHelper->isActive()) {
                 $output->writeln('<error>Coveo Connector module is not enabled!</error>');
                 $output->writeln('<comment>Enable it at: Stores > Configuration > Coveo > Coveo Connector > General Configuration</comment>');
                 return Command::FAILURE;
             }
 
             // Check if data index is enabled
-            if (!$this->dataHelper->getDataIndex($storeId)) {
+            if (!$this->configHelper->getDataIndex($storeId)) {
                 $output->writeln('<error>Product data index is not enabled!</error>');
                 $output->writeln('<comment>Enable it at: Stores > Configuration > Coveo > Coveo Connector > Data Index</comment>');
                 return Command::FAILURE;

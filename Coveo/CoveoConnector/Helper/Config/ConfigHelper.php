@@ -15,6 +15,7 @@ namespace Coveo\CoveoConnector\Helper\Config;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Encryption\EncryptorInterface;
 use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\StoreManagerInterface;
 
 /**
  * Class ConfigHelper
@@ -41,6 +42,8 @@ class ConfigHelper
     const XML_PATH_EMAIL_SENDER_EMAIL = 'coveoconnector/debug_tab/sender_email';
     const XML_PATH_EMAIL_RECEIVER_EMAIL = 'coveoconnector/debug_tab/receiver_email';
     const XML_PATH_TEST_PRODUCT_LIMIT = 'coveoconnector/debug_tab/test_product_limit';
+    const XML_PATH_PRIMARY_STORE_VIEW = 'coveoconnector/store_sync_tab/primary_store_view';
+    const XML_PATH_USE_PRODUCT_VARIANTS = 'coveoconnector/general/use_product_variants';
 
     /**
      * @var ScopeConfigInterface
@@ -53,15 +56,23 @@ class ConfigHelper
     protected $encryptor;
 
     /**
+     * @var StoreManagerInterface
+     */
+    protected $storeManager;
+
+    /**
      * @param ScopeConfigInterface $scopeConfig
      * @param EncryptorInterface $encryptor
+     * @param StoreManagerInterface $storeManager
      */
     public function __construct(
         ScopeConfigInterface $scopeConfig,
-        EncryptorInterface $encryptor
+        EncryptorInterface $encryptor,
+        StoreManagerInterface $storeManager
     ) {
         $this->scopeConfig = $scopeConfig;
         $this->encryptor = $encryptor;
+        $this->storeManager = $storeManager;
     }
 
     /**
@@ -322,5 +333,43 @@ class ConfigHelper
         );
         
         return (!empty($limit) && is_numeric($limit) && (int)$limit > 0) ? (int)$limit : null;
+    }
+
+    /**
+     * Get Primary Store View ID for sync
+     * This is the store from which products will be synced
+     *
+     * @return int|null
+     */
+    public function getPrimaryStoreId()
+    {
+        $storeId = $this->scopeConfig->getValue(
+            self::XML_PATH_PRIMARY_STORE_VIEW,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+        
+        // If not configured, return first non-admin store
+        if (empty($storeId)) {
+            foreach ($this->storeManager->getStores() as $store) {
+                return $store->getId();
+            }
+        }
+        
+        return $storeId ? (int)$storeId : null;
+    }
+
+    /**
+     * Check if product variants should be used
+     * When false, variants (child products) are treated as individual products
+     * When true, variants are grouped under their parent product
+     *
+     * @return bool
+     */
+    public function getUseProductVariants()
+    {
+        return (bool)$this->scopeConfig->getValue(
+            self::XML_PATH_USE_PRODUCT_VARIANTS,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
     }
 }

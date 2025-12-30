@@ -16,6 +16,7 @@ use Magento\Framework\Event\ObserverInterface;
 use Magento\Quote\Model\ResourceModel\Quote;
 use Magento\Store\Model\StoreManagerInterface;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -31,6 +32,11 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
      * @var Data
      */
     protected $dataHelper;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
 
     /**
      * @var StoreManagerInterface
@@ -55,6 +61,7 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
     /**
      * @param Quote $quote
      * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      * @param StoreManagerInterface $storeManager
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
@@ -63,6 +70,7 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
     public function __construct(
         Quote $quote,
         Data $dataHelper,
+        ConfigHelper $configHelper,
         StoreManagerInterface $storeManager,
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
@@ -71,6 +79,7 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
     {
         $this->quote = $quote;
         $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         $this->storeManager = $storeManager;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
@@ -104,19 +113,19 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
         $productId = $product->getId();
         $productStatus = $product->getStatus();
         $sharedCatalogIds = $product->getSharedCatalog();
-        $isEnabled = $this->dataHelper->isActive();
+        $isEnabled = $this->configHelper->isActive();
         if ($isEnabled) {
             try {
                 // Use single table for all products (dictionary fields handle per-store values)
-                $apiKey = $this->dataHelper->getApiKey();
-                $sourceId = $this->dataHelper->getSourceId();
+                $apiKey = $this->configHelper->getApiKey();
+                $sourceId = $this->configHelper->getSourceId();
                 $tableName = Data::COVEO_RECORD_TABLE;
-                $dataIndex = $this->dataHelper->getDataIndex();
+                $dataIndex = $this->configHelper->getDataIndex();
                 
                 if ($dataIndex) {
                     if (!empty($apiKey) && !empty($sourceId)) {
                         // Get product collection using primary store for dictionary field support
-                        $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+                        $primaryStoreId = $this->configHelper->getPrimaryStoreId();
                         $primaryStore = $this->storeManager->getStore($primaryStoreId);
                         $productCollection = $this->productCollectionHelper->getProductsBySku($sku, $primaryStore->getCode());
                         $productCollectionArray = $this->productSync->getParentChildData($productCollection);

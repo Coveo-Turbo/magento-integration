@@ -12,6 +12,7 @@ namespace Coveo\CoveoConnector\Test\Unit\Cron;
 
 use Coveo\CoveoConnector\Cron\ProcessChangelog;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
@@ -41,6 +42,11 @@ class ProcessChangelogTest extends TestCase
     protected $dataHelperMock;
 
     /**
+     * @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject
+     */
+    protected $configHelperMock;
+
+    /**
      * @var ProductSync|\PHPUnit\Framework\MockObject\MockObject
      */
     protected $productSyncMock;
@@ -59,6 +65,7 @@ class ProcessChangelogTest extends TestCase
     {
         $this->indexerRegistryMock = $this->createMock(IndexerRegistry::class);
         $this->dataHelperMock = $this->createMock(Data::class);
+        $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->productSyncMock = $this->createMock(ProductSync::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
         $this->syncProgressMock = $this->createMock(SyncProgress::class);
@@ -69,6 +76,7 @@ class ProcessChangelogTest extends TestCase
             [
                 'indexerRegistry' => $this->indexerRegistryMock,
                 'dataHelper' => $this->dataHelperMock,
+                'configHelper' => $this->configHelperMock,
                 'productSync' => $this->productSyncMock,
                 'coveoLogger' => $this->loggerMock,
                 'syncProgress' => $this->syncProgressMock
@@ -122,7 +130,7 @@ class ProcessChangelogTest extends TestCase
 
     public function testExecuteReturnsFalseWhenModuleDisabled()
     {
-        $this->dataHelperMock->method('isActive')->willReturn(false);
+        $this->configHelperMock->method('isActive')->willReturn(false);
 
         $this->syncProgressMock->expects($this->never())->method('isFullSyncRunning');
         $this->loggerMock->expects($this->never())->method('info');
@@ -136,7 +144,7 @@ class ProcessChangelogTest extends TestCase
 
     public function testExecuteSkipsWhenFullSyncRunning()
     {
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(true);
 
         $this->syncProgressMock->expects($this->never())->method('acquireDeltaSyncLock');
@@ -154,7 +162,7 @@ class ProcessChangelogTest extends TestCase
 
     public function testExecuteSkipsWhenCannotAcquireLock()
     {
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(false);
 
@@ -171,7 +179,7 @@ class ProcessChangelogTest extends TestCase
 
     public function testExecuteSkipsWhenIndexerNotScheduled()
     {
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
@@ -194,7 +202,7 @@ class ProcessChangelogTest extends TestCase
 
     public function testExecuteSkipsWhenNoVersionChange()
     {
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
@@ -217,7 +225,7 @@ class ProcessChangelogTest extends TestCase
 
     public function testExecuteUpdatesStateWhenVersionChangedButNoIds()
     {
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
@@ -249,7 +257,7 @@ class ProcessChangelogTest extends TestCase
     {
         $productIds = [1, 2, 3, 4, 5];
         
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
@@ -305,7 +313,7 @@ class ProcessChangelogTest extends TestCase
     {
         $productIds = range(1, 500);
         
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
@@ -337,7 +345,7 @@ class ProcessChangelogTest extends TestCase
 
     public function testExecuteReleasesLockOnException()
     {
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
@@ -371,7 +379,7 @@ class ProcessChangelogTest extends TestCase
 
     public function testExecuteLogsErrorWhenLockReleaseFailsAfterException()
     {
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
@@ -416,7 +424,7 @@ class ProcessChangelogTest extends TestCase
     {
         $productIds = [1, 2, 3];
         
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
@@ -449,7 +457,7 @@ class ProcessChangelogTest extends TestCase
     {
         $productIds = [1, 2, 3];
         
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
@@ -485,7 +493,7 @@ class ProcessChangelogTest extends TestCase
 
     public function testExecuteClearsStopRequestFlag()
     {
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
@@ -505,7 +513,7 @@ class ProcessChangelogTest extends TestCase
     {
         $productIds = [1, 2, 3];
         
-        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 

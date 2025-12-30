@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentProductHelper;
 use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
@@ -35,6 +36,11 @@ class ProductSyncTest extends TestCase
      * @var Data|\PHPUnit\Framework\MockObject\MockObject
      */
     private $dataHelperMock;
+
+    /**
+     * @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $configHelperMock;
 
     /**
      * @var CoveoLogger|\PHPUnit\Framework\MockObject\MockObject
@@ -69,6 +75,7 @@ class ProductSyncTest extends TestCase
     protected function setUp(): void
     {
         $this->dataHelperMock = $this->createMock(Data::class);
+        $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
         $this->productRepositoryMock = $this->createMock(ProductRepository::class);
         $this->resourceConnectionMock = $this->createMock(ResourceConnection::class);
@@ -82,6 +89,7 @@ class ProductSyncTest extends TestCase
             ProductSync::class,
             [
                 'dataHelper' => $this->dataHelperMock,
+                'configHelper' => $this->configHelperMock,
                 'coveoLogger' => $this->loggerMock,
                 'productRepository' => $this->productRepositoryMock,
                 'resourceConnection' => $this->resourceConnectionMock,
@@ -390,6 +398,7 @@ class ProductSyncTest extends TestCase
                 $this->createMock(StoreRepositoryInterface::class),
                 $this->productRepositoryMock,
                 $this->dataHelperMock,
+                $this->configHelperMock,
                 $this->streamApiMock,
                 $this->createMock(DateTime::class),
                 $this->loggerMock,

@@ -16,6 +16,7 @@ use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -32,6 +33,11 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
     protected $dataHelper;
 
     /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
+
+    /**
      * @var ProductSync
      */
     protected $productSync;
@@ -44,18 +50,21 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
     /**
      * @param StoreRepositoryInterface $storeRepository
      * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      */
     public function __construct(
         StoreRepositoryInterface $storeRepository,
         Data $dataHelper,
+        ConfigHelper $configHelper,
         ProductSync $productSync,
         CoveoLogger $coveoLogger
     )
     {
         $this->storeRepository = $storeRepository;
         $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
     }
@@ -68,15 +77,15 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
      */
     public function execute(Observer $observer)
     {
-        $isEnabled = $this->dataHelper->isActive();
+        $isEnabled = $this->configHelper->isActive();
         if ($isEnabled) {
             try {
                 $eventProduct = $observer->getEvent()->getProduct();
                 $sku = $eventProduct->getSku();
                 if ($sku) {
                     // Use single table for deletion (dictionary fields handle all stores)
-                    $apiKey = $this->dataHelper->getApiKey();
-                    $sourceId = $this->dataHelper->getSourceId();
+                    $apiKey = $this->configHelper->getApiKey();
+                    $sourceId = $this->configHelper->getSourceId();
                     $tableName = Data::COVEO_RECORD_TABLE;
                     if (!empty($apiKey) && !empty($sourceId)) {
                         $this->productSync->setDisableProduct($tableName, $sku);

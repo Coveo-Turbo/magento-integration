@@ -18,6 +18,7 @@ namespace Coveo\CoveoConnector\Observer\Backend;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -28,6 +29,11 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
      * @var Data
      */
     protected $dataHelper;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
 
     /**
      * @var StoreManagerInterface
@@ -51,6 +57,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
 
     /**
      * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      * @param StoreManagerInterface $storeManager
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
@@ -58,6 +65,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
      */
     public function __construct(
         Data $dataHelper,
+        ConfigHelper $configHelper,
         StoreManagerInterface $storeManager,
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
@@ -65,6 +73,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
     )
     {
         $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         $this->storeManager = $storeManager;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
@@ -83,7 +92,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
      */
     public function execute(\Magento\Framework\Event\Observer $observer)
     {
-        $isEnabled = $this->dataHelper->isActive();
+        $isEnabled = $this->configHelper->isActive();
         if (!$isEnabled) {
             return;
         }
@@ -100,17 +109,17 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
             $this->coveoLogger->info("Bulk attribute update detected for " . count($productIds) . " products");
             
             // Use single table for all products (dictionary fields handle per-store values)
-            $apiKey = $this->dataHelper->getApiKey();
-            $sourceId = $this->dataHelper->getSourceId();
+            $apiKey = $this->configHelper->getApiKey();
+            $sourceId = $this->configHelper->getSourceId();
             $tableName = Data::COVEO_RECORD_TABLE;
-            $dataIndex = $this->dataHelper->getDataIndex();
+            $dataIndex = $this->configHelper->getDataIndex();
             
             if (!$dataIndex || empty($apiKey) || empty($sourceId)) {
                 return;
             }
 
             // Get primary store for dictionary field support
-            $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+            $primaryStoreId = $this->configHelper->getPrimaryStoreId();
             $primaryStore = $this->storeManager->getStore($primaryStoreId);
             
             // Queue each product for Coveo sync
