@@ -38,6 +38,8 @@ use Magento\Framework\Translate\Inline\StateInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductUrlHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
@@ -117,6 +119,16 @@ class Data extends AbstractHelper implements Constants
      * @var EncryptorInterface
      */
     protected $encryptor;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
+
+    /**
+     * @var EmailHelper
+     */
+    protected $emailHelper;
 
     /**
      * @var CollectionFactory
@@ -302,6 +314,8 @@ class Data extends AbstractHelper implements Constants
         StateInterface $inlineTranslation,
         CoveoLogger $coveoLogger,
         ProductRepositoryInterface $productRepository,
+        ConfigHelper $configHelper,
+        EmailHelper $emailHelper = null,
         CategoryCacheHelper $categoryCacheHelper = null,
         ProductUrlHelper $productUrlHelper = null,
         StockHelper $stockHelper = null,
@@ -331,6 +345,8 @@ class Data extends AbstractHelper implements Constants
         $this->inlineTranslation = $inlineTranslation;
         $this->coveoLogger = $coveoLogger;
         $this->productRepository = $productRepository;
+        $this->configHelper = $configHelper;
+        $this->emailHelper = $emailHelper;
         
         // Assign helpers for delegation
         $this->categoryCacheHelper = $categoryCacheHelper;
@@ -338,262 +354,6 @@ class Data extends AbstractHelper implements Constants
         $this->stockHelper = $stockHelper;
         $this->attributeCacheHelper = $attributeCacheHelper;
         $this->dictionaryHelper = $dictionaryHelper;
-    }
-
-    /**
-     * Check if module is active.
-     * @return bool
-     **/
-    public function isActive()
-    {
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_ENABLE,
-            ScopeInterface::SCOPE_STORE
-        );
-    }
-
-    /**
-     * Get platform url.
-     *
-     * @param int|null $storeId
-     * @return string
-     */
-    public function getPlatformUrl($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_PLATFORM_URL,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Get Category api url.
-     *
-     * @param int|null $storeId
-     * @return string
-     */
-    public function getCategoryApiUrl($storeId = null)
-    {
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_CATEGORY_API_KEY,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Get organization id.
-     *
-     * @param int|null $storeId
-     * @return string
-     */
-    public function getOrganizationId($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_ORGANIZATION_ID,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Get Source id.
-     *
-     * @param int|null $storeId
-     * @return string
-     */
-    public function getSourceId(){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_SOURCE_ID
-        );
-    }
-
-    /**
-     * Get api key.
-     *
-     * @param int|null $storeId
-     * @return string
-     */
-    public function getApiKey(){
-        $apiKey = $this->scopeConfig->getValue(
-            self::XML_PATH_API_KEY
-        );
-        return $this->encryptor->decrypt($apiKey);
-    }
-
-    /**
-     * Get api key.
-     *
-     * @param int|null $storeId
-     * @return string
-     */
-    public function getProductAttributes($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_PRODUCT_ATTRIBUTE_CODE,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Data Index.
-     *
-     * @param int|null $storeId
-     * @return bool
-     */
-    public function getDataIndex($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_DATA_INDEX,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Full Sync Store Level Batch.
-     *
-     * @param int|null $storeId
-     * @return int
-     */
-    public function getFullSyncStoreLevelBatch($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_FULL_SYNC_STORE_LEVEL_BATCH,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Full Sync Shared Catalog Level Batch.
-     *
-     * @param int|null $storeId
-     * @return int
-     */
-    public function getFullSyncSharedCatalogLevelBatch($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_FULL_SYNC_SHAREDCATALOG_LEVEL_BATCH,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Delta Sync Store Level Batch.
-     *
-     * @param int|null $storeId
-     * @return int
-     */
-    public function getDeltaSyncStoreLevelBatch($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_DELTA_SYNC_STORE_LEVEL_BATCH,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Enable email on delta sync
-     *
-     * @param int|null $storeId
-     * @return bool
-     */
-    public function getEnableEmailDelta($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_ENABLE_EMAIL_DELTA,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Email Template Id
-     *
-     * @param int|null $storeId
-     * @return string
-     */
-    public function getEmailTemplateId($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_EMAIL_TEMPLATE,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Email Sender Name
-     *
-     * @param int|null $storeId
-     * @return string
-     */
-    public function getEmailSenderName($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_EMAIL_SENDER_NAME,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Sender Email Address
-     * @return string
-     */
-    public function getSenderEmailAddress($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_EMAIL_SENDER_EMAIL,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Receiver Email Address
-     *
-     * @param int|null $storeId
-     * @return string
-     */
-    public function getReceiverEmailAddress($storeId = null){
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_EMAIL_RECEIVER_EMAIL,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
-    }
-
-    /**
-     * Get Primary Store View ID for sync
-     * This is the store from which products will be synced
-     *
-     * @return int|null
-     */
-    public function getPrimaryStoreId()
-    {
-        $storeId = $this->scopeConfig->getValue(
-            self::XML_PATH_PRIMARY_STORE_VIEW,
-            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
-        );
-        
-        // If not configured, return first non-admin store
-        if (empty($storeId)) {
-            foreach ($this->storeManager->getStores() as $store) {
-                return $store->getId();
-            }
-        }
-        
-        return $storeId ? (int)$storeId : null;
-    }
-
-    /**
-     * Check if product variants should be used
-     * When false, variants (child products) are treated as individual products
-     * When true, variants are grouped under their parent product
-     *
-     * @return bool
-     */
-    public function getUseProductVariants()
-    {
-        return (bool)$this->scopeConfig->getValue(
-            self::XML_PATH_USE_PRODUCT_VARIANTS,
-            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
-        );
     }
 
     /**
@@ -1021,45 +781,22 @@ class Data extends AbstractHelper implements Constants
      * @param array $store
      * @return void
      */
+    /**
+     * Send email notification for sync operations
+     * 
+     * @deprecated Use EmailHelper::sendEmail() instead
+     * @param string $message
+     * @param string $status
+     * @param \Magento\Store\Api\Data\StoreInterface|null $store
+     * @return void
+     */
     public function getSendEmail($message, $status, $store)
     {
-        try {
-            if (!$store) {
-                $store = $this->storeManager->getStore();
-            }
-            if ($status == 'success') {
-                $success = $status;
-                $error = '';
-            } else {
-                $success = '';
-                $error = $status;
-            }
-            $templateOptions = array('area' => \Magento\Framework\App\Area::AREA_FRONTEND, 'store' => $store->getId());
-            $templateVars = array(
-                self::STORE => $store,
-                self::MESSAGE => $message,
-                self::SUCCESS => $success,
-                self::ERROR => $error,
-            );
-            $senderEmail = $this->getSenderEmailAddress();
-            $senderName = $this->getEmailSenderName();
-            $templateId = $this->getEmailTemplateId();
-            $receiverEmails = $this->getReceiverEmailAddress();
-            $from = array(self::EMAIL => $senderEmail, self::NAME => $senderName);
-            if (!empty($senderName) && !empty($receiverEmails) && !empty($templateId)) {
-                $this->inlineTranslation->suspend();
-                $to = explode(",", $receiverEmails);
-                $storeScope = ScopeInterface::SCOPE_STORE;
-                $transport = $this->transportBuilder->setTemplateIdentifier($templateId, $storeScope)->setTemplateOptions($templateOptions)
-                    ->setTemplateVars($templateVars)
-                    ->setFrom($from)
-                    ->addTo($to)
-                    ->getTransport();
-                $transport->sendMessage();
-                $this->inlineTranslation->resume();
-            }
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
+        if ($this->emailHelper) {
+            $this->emailHelper->sendEmail($message, $status, $store);
+        } else {
+            // Fallback for backward compatibility if EmailHelper not injected
+            $this->coveoLogger->warning('EmailHelper not available, email not sent');
         }
     }
 

@@ -14,6 +14,7 @@ namespace Coveo\CoveoConnector\Model;
 
 use Magento\Framework\HTTP\Client\Curl;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Magento\Framework\App\Filesystem\DirectoryList;
@@ -29,6 +30,11 @@ class CoveoStreamApi
      * @var Data
      */
     protected $dataHelper;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
 
     /**
      * @var Curl
@@ -57,6 +63,7 @@ class CoveoStreamApi
 
     /**
      * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      * @param Curl $curl
      * @param CoveoLogger $coveoLogger
      * @param Filesystem $filesystem
@@ -64,6 +71,7 @@ class CoveoStreamApi
      */
     public function __construct(
         Data $dataHelper,
+        ConfigHelper $configHelper,
         Curl $curl,
         CoveoLogger $coveoLogger,
         Filesystem $filesystem,
@@ -71,6 +79,7 @@ class CoveoStreamApi
     )
     {
         $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         $this->curl = $curl;
         $this->coveoLogger = $coveoLogger;
         $this->filesystem = $filesystem;
@@ -416,7 +425,7 @@ class CoveoStreamApi
         $this->resetCurlState();
         try {
             $debugMode = $this->productCollectionHelper->getDebugMode();
-            $EnableEmailDeltaSync = $this->dataHelper->getEnableEmailDelta();
+            $EnableEmailDeltaSync = $this->configHelper->getEnableEmailDelta();
             $data = array();
             $url = $apiUrl . 'organizations/' . $organizationId . '/files?useVirtualHostedStyleUrl=true';
             
@@ -525,7 +534,7 @@ class CoveoStreamApi
         $this->resetCurlState();
         try {
             $debugMode = $this->productCollectionHelper->getDebugMode();
-            $EnableEmailDeltaSync = $this->dataHelper->getEnableEmailDelta();
+            $EnableEmailDeltaSync = $this->configHelper->getEnableEmailDelta();
             $data = array();
             $url = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/update?fileId=' . $fieldId;
             

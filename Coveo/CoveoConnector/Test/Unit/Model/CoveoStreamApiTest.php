@@ -8,6 +8,7 @@ namespace Coveo\CoveoConnector\Test\Unit\Model;
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Magento\Framework\HTTP\Client\Curl;
@@ -25,6 +26,11 @@ class CoveoStreamApiTest extends TestCase
      * @var Data|\PHPUnit\Framework\MockObject\MockObject
      */
     private $dataHelperMock;
+
+    /**
+     * @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $configHelperMock;
 
     /**
      * @var ProductCollectionHelper|\PHPUnit\Framework\MockObject\MockObject
@@ -49,6 +55,7 @@ class CoveoStreamApiTest extends TestCase
     protected function setUp(): void
     {
         $this->dataHelperMock = $this->createMock(Data::class);
+        $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->productCollectionHelperMock = $this->createMock(ProductCollectionHelper::class);
         $this->curlMock = $this->createMock(Curl::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
@@ -59,6 +66,7 @@ class CoveoStreamApiTest extends TestCase
             CoveoStreamApi::class,
             [
                 'dataHelper' => $this->dataHelperMock,
+                'configHelper' => $this->configHelperMock,
                 'curl' => $this->curlMock,
                 'coveoLogger' => $this->loggerMock,
                 'filesystem' => $this->filesystemMock,
@@ -845,7 +853,7 @@ class CoveoStreamApiTest extends TestCase
             ->method('getDebugMode')
             ->willReturn(0);
 
-        $this->dataHelperMock
+        $this->configHelperMock
             ->method('getEnableEmailDelta')
             ->willReturn(0);
 
@@ -895,7 +903,7 @@ class CoveoStreamApiTest extends TestCase
             ->method('getDebugMode')
             ->willReturn(0);
 
-        $this->dataHelperMock
+        $this->configHelperMock
             ->method('getEnableEmailDelta')
             ->willReturn(1);
 
@@ -932,7 +940,7 @@ class CoveoStreamApiTest extends TestCase
             ->method('getDebugMode')
             ->willReturn(0);
 
-        $this->dataHelperMock
+        $this->configHelperMock
             ->method('getEnableEmailDelta')
             ->willReturn(0);
 
@@ -1130,7 +1138,7 @@ class CoveoStreamApiTest extends TestCase
             ->method('getDebugMode')
             ->willReturn(0);
 
-        $this->dataHelperMock
+        $this->configHelperMock
             ->method('getEnableEmailDelta')
             ->willReturn(0);
 
@@ -1178,7 +1186,7 @@ class CoveoStreamApiTest extends TestCase
             ->method('getDebugMode')
             ->willReturn(0);
 
-        $this->dataHelperMock
+        $this->configHelperMock
             ->method('getEnableEmailDelta')
             ->willReturn(1);
 
@@ -1213,7 +1221,7 @@ class CoveoStreamApiTest extends TestCase
             ->method('getDebugMode')
             ->willReturn(0);
 
-        $this->dataHelperMock
+        $this->configHelperMock
             ->method('getEnableEmailDelta')
             ->willReturn(0);
 
