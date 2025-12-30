@@ -204,7 +204,7 @@ class ProductSync extends AbstractModel
                 $this->syncProgress->clearStopRequest();
             }
             
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             $isEnabled = $this->configHelper->isActive();
             
             if ($isEnabled) {
@@ -1225,7 +1225,7 @@ class ProductSync extends AbstractModel
                 return false;
             }
             
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             if ($debugMode == 1) {
                 $this->coveoLogger->info("getDeltaSyncToCoveoSource (File Container) called for table: $tableName, status: " . Constants::PENDING . ", action: U");
             }
@@ -1426,13 +1426,13 @@ class ProductSync extends AbstractModel
                 if (is_array($recordId)) {
                     // Batch delete multiple records
                     $deletedCount = $connection->delete($table, [Constants::RECORD_ID . ' IN (?)' => $recordId]);
-                    if ($this->productCollectionHelper->getDebugMode() == 1) {
+                    if ($this->configHelper->getDebugMode() == 1) {
                         $this->coveoLogger->info("Deleted {$deletedCount} record(s) from sync table after successful sync");
                     }
                 } else {
                     // Delete specific record after successful sync
                     $deletedCount = $connection->delete($table, [Constants::RECORD_ID . ' = ?' => $recordId]);
-                    if ($this->productCollectionHelper->getDebugMode() == 1) {
+                    if ($this->configHelper->getDebugMode() == 1) {
                         $this->coveoLogger->info("Deleted {$deletedCount} record(s) with record_id {$recordId} from sync table after successful sync");
                     }
                 }
@@ -1805,7 +1805,7 @@ class ProductSync extends AbstractModel
     public function disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName)
     {
         try {
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             if ($debugMode == 1) {
                 $this->coveoLogger->info("disableProductToCoveo (File Container) called for table: $tableName");
             }
@@ -1908,7 +1908,7 @@ class ProductSync extends AbstractModel
     public function deltaSyncToCoveo($sync)
     {
         try {
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             // Get API configuration (single source for all stores)
             $apiKey = $this->configHelper->getApiKey();

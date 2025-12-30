@@ -168,7 +168,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             // Construct the full URL for opening the stream
             $openUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/open';
@@ -223,7 +223,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             if ($debugMode == 1) {
                 $this->coveoLogger->info('Add Update Stream - Request URL: ' . $apiUrl);
@@ -299,7 +299,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             // Construct the full URL for closing the stream
             $closeUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/close';
@@ -359,7 +359,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             // Construct the full URL for getting chunk for stream
             $chunkUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/chunk';
@@ -425,7 +425,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             $EnableEmailDeltaSync = $this->configHelper->getEnableEmailDelta();
             $data = array();
             $url = $apiUrl . 'organizations/' . $organizationId . '/files?useVirtualHostedStyleUrl=true';
@@ -467,7 +467,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             $this->curl->setHeaders([
                 'Content-Type' => 'application/octet-stream',
@@ -534,7 +534,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->productCollectionHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             $EnableEmailDeltaSync = $this->configHelper->getEnableEmailDelta();
             $data = array();
             $url = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/update?fileId=' . $fieldId;

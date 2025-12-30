@@ -455,7 +455,7 @@ class ProductSyncTest extends TestCase
     public function testGetDeltaSyncWithNoPendingRecords()
     {
         $this->syncProgressMock->method('shouldStop')->willReturn(false);
-        $this->productCollectionHelperMock->method('getDebugMode')->willReturn(0);
+        $this->configHelperMock->method('getDebugMode')->willReturn(0);
 
         $productSyncMock = $this->createPartialMockProductSync();
 
@@ -478,7 +478,7 @@ class ProductSyncTest extends TestCase
     public function testGetDeltaSyncCallsFileContainerApiOnSuccess()
     {
         $this->syncProgressMock->method('shouldStop')->willReturn(false);
-        $this->productCollectionHelperMock->method('getDebugMode')->willReturn(0);
+        $this->configHelperMock->method('getDebugMode')->willReturn(0);
 
         $productSyncMock = $this->createPartialMockProductSync();
 
@@ -536,7 +536,7 @@ class ProductSyncTest extends TestCase
      */
     public function testDisableProductWithNoPendingRecords()
     {
-        $this->productCollectionHelperMock->method('getDebugMode')->willReturn(0);
+        $this->configHelperMock->method('getDebugMode')->willReturn(0);
 
         $productSyncMock = $this->createPartialMockProductSync();
 
@@ -557,7 +557,7 @@ class ProductSyncTest extends TestCase
      */
     public function testDisableProductCallsFileContainerApiOnSuccess()
     {
-        $this->productCollectionHelperMock->method('getDebugMode')->willReturn(0);
+        $this->configHelperMock->method('getDebugMode')->willReturn(0);
 
         $productSyncMock = $this->createPartialMockProductSync();
 
@@ -947,7 +947,7 @@ class ProductSyncTest extends TestCase
             ->with('test_sync_table')
             ->willReturn('test_sync_table');
         
-        $this->productCollectionHelperMock
+        $this->configHelperMock
             ->expects($this->once())
             ->method('getDebugMode')
             ->willReturn(1);
@@ -982,7 +982,7 @@ class ProductSyncTest extends TestCase
             ->method('getTableName')
             ->willReturn('test_sync_table');
         
-        $this->productCollectionHelperMock
+        $this->configHelperMock
             ->expects($this->once())
             ->method('getDebugMode')
             ->willReturn(1);

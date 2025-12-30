@@ -16,6 +16,7 @@ use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory as ProductColl
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Model\ScopeInterface;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 
 /**
  * Class ProductCollectionHelper
@@ -33,8 +34,6 @@ class ProductCollectionHelper
      * Configuration paths
      */
     const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/general/sync_enabled_only';
-    const XML_PATH_DEBUG_MODE = 'coveoconnector/debug_tab/debug_mode';
-    const XML_PATH_TEST_PRODUCT_LIMIT = 'coveoconnector/debug_tab/test_product_limit';
 
     /**
      * @var ProductCollectionFactory
@@ -52,18 +51,26 @@ class ProductCollectionHelper
     protected $coveoLogger;
 
     /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
+
+    /**
      * @param ProductCollectionFactory $productCollectionFactory
      * @param ScopeConfigInterface $scopeConfig
      * @param CoveoLogger $coveoLogger
+     * @param ConfigHelper $configHelper
      */
     public function __construct(
         ProductCollectionFactory $productCollectionFactory,
         ScopeConfigInterface $scopeConfig,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        ConfigHelper $configHelper
     ) {
         $this->productCollectionFactory = $productCollectionFactory;
         $this->scopeConfig = $scopeConfig;
         $this->coveoLogger = $coveoLogger;
+        $this->configHelper = $configHelper;
     }
 
     /**
@@ -77,33 +84,6 @@ class ProductCollectionHelper
             self::XML_PATH_SYNC_ENABLED_ONLY,
             ScopeInterface::SCOPE_STORE
         );
-    }
-
-    /**
-     * Check if debug mode is enabled
-     *
-     * @return bool
-     */
-    public function getDebugMode()
-    {
-        return (bool)$this->scopeConfig->getValue(
-            self::XML_PATH_DEBUG_MODE,
-            ScopeInterface::SCOPE_STORE
-        );
-    }
-
-    /**
-     * Get test product limit for debug mode
-     *
-     * @return int|null
-     */
-    public function getTestProductLimit()
-    {
-        $limit = $this->scopeConfig->getValue(
-            self::XML_PATH_TEST_PRODUCT_LIMIT,
-            ScopeInterface::SCOPE_STORE
-        );
-        return $limit ? (int)$limit : null;
     }
 
     /**
@@ -144,8 +124,8 @@ class ProductCollectionHelper
             
             // Apply test product limit if configured in Debug settings AND debug mode is enabled
             // This is a safety measure to prevent accidental production use
-            if ($this->getDebugMode()) {
-                $testLimit = $this->getTestProductLimit();
+            if ($this->configHelper->getDebugMode()) {
+                $testLimit = $this->configHelper->getTestProductLimit();
                 if ($testLimit) {
                     $this->coveoLogger->info("Test mode: Limiting sync to {$testLimit} products (Debug mode enabled)");
                     $idsSelect = clone $collection->getSelect();

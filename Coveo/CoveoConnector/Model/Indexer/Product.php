@@ -265,7 +265,7 @@ class Product implements ActionInterface, MviewActionInterface
         $connection = $this->resourceConnection->getConnection();
         $tableName = Constants::COVEO_RECORD_TABLE;
         $count = 0;
-        $debugMode = $this->productCollectionHelper->getDebugMode();
+        $debugMode = $this->configHelper->getDebugMode();
         
         // Get the primary store from configuration
         $primaryStoreId = $this->configHelper->getPrimaryStoreId();
@@ -416,7 +416,7 @@ class Product implements ActionInterface, MviewActionInterface
      */
     protected function queueProductDeletion($productId, $connection, $tableName, ?string $sku = null): int
     {
-        $debugMode = $this->productCollectionHelper->getDebugMode();
+        $debugMode = $this->configHelper->getDebugMode();
 
         if ($sku === null || $sku === '') {
             // Try to get SKU from the product entity table directly
