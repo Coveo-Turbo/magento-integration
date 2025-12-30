@@ -376,7 +376,8 @@ class DataTest extends TestCase
     }
 
     /**
-     * Test getPrimaryStoreId returns first non-admin store when not configured
+     * Test getPrimaryStoreId returns first available store when not configured
+     * Note: StoreManager::getStores() excludes admin store (ID 0) by default
      */
     public function testGetPrimaryStoreIdReturnsFirstStoreWhenNotConfigured()
     {
