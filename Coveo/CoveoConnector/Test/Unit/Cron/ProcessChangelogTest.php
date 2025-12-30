@@ -221,6 +221,9 @@ class ProcessChangelogTest extends TestCase
 
         $mocks = $this->setupIndexerMocks(100, 105, []);
 
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
+
         $mocks['state']->expects($this->once())
             ->method('setVersionId')
             ->with(105);
@@ -295,6 +298,9 @@ class ProcessChangelogTest extends TestCase
 
         $mocks = $this->setupIndexerMocks(1000, 1050, $productIds);
 
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
+
         $mocks['action']->expects($this->once())
             ->method('execute')
             ->with($productIds);
@@ -321,6 +327,9 @@ class ProcessChangelogTest extends TestCase
         $this->dataHelperMock->method('isActive')->willReturn(true);
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
 
         $this->indexerRegistryMock->method('get')
             ->willThrowException(new \Exception('Indexer not found'));
@@ -353,25 +362,37 @@ class ProcessChangelogTest extends TestCase
         $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
+
         $this->indexerRegistryMock->method('get')
             ->willThrowException(new \Exception('Primary exception'));
 
         $this->syncProgressMock->method('releaseDeltaSyncLock')
             ->willThrowException(new \Exception('Lock release failed'));
 
+        // Note: Using callback instead of withConsecutive() (deprecated in PHPUnit 9, removed in 10)
+        $errorCalls = [];
         $this->loggerMock->expects($this->exactly(2))
             ->method('error')
-            ->willReturnCallback(function ($message) {
-                static $callCount = 0;
-                $callCount++;
-                if ($callCount === 1) {
-                    \PHPUnit\Framework\Assert::assertStringContainsString('Failed to release delta sync lock', $message);
-                } elseif ($callCount === 2) {
-                    \PHPUnit\Framework\Assert::assertStringContainsString('Cron ProcessChangelog error: Primary exception', $message);
-                }
+            ->willReturnCallback(function ($message) use (&$errorCalls) {
+                $errorCalls[] = $message;
             });
 
+        $this->dataHelperMock->expects($this->once())
+            ->method('getSendEmail')
+            ->with(
+                $this->stringContains('Primary exception'),
+                Data::ERROR,
+                null
+            );
+
         $result = $this->cron->execute();
+
+        // Verify error messages after execution
+        $this->assertCount(2, $errorCalls);
+        $this->assertStringContainsString('Failed to release delta sync lock', $errorCalls[0]);
+        $this->assertStringContainsString('Cron ProcessChangelog error: Primary exception', $errorCalls[1]);
 
         $this->assertFalse($result);
     }
@@ -387,6 +408,9 @@ class ProcessChangelogTest extends TestCase
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
         $mocks = $this->setupIndexerMocks(100, 105, $productIds);
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
 
         $mocks['action']->method('execute')
             ->willThrowException(new \Exception('Indexer execution failed'));
@@ -418,6 +442,9 @@ class ProcessChangelogTest extends TestCase
 
         $mocks = $this->setupIndexerMocks(100, 105, $productIds);
 
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
+
         $mocks['state']->method('save')
             ->willThrowException(new \Exception('Database error'));
 
@@ -427,6 +454,14 @@ class ProcessChangelogTest extends TestCase
         $this->loggerMock->expects($this->once())
             ->method('error')
             ->with($this->stringContains('Database error'));
+
+        $this->dataHelperMock->expects($this->once())
+            ->method('getSendEmail')
+            ->with(
+                $this->stringContains('Database error'),
+                Data::ERROR,
+                null
+            );
 
         $result = $this->cron->execute();
 
@@ -460,6 +495,9 @@ class ProcessChangelogTest extends TestCase
         $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
 
         $mocks = $this->setupIndexerMocks(100, 105, $productIds);
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
 
         // Expect lock release even on success
         $this->syncProgressMock->expects($this->once())
