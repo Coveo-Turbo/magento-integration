@@ -1,0 +1,470 @@
+<?php
+/**
+ * Unit tests for ProcessChangelog Cron
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2025 Magento, Inc. All rights reserved.
+ * @author: Perficient and Coveo
+ */
+
+namespace Coveo\CoveoConnector\Test\Unit\Cron;
+
+use Coveo\CoveoConnector\Cron\ProcessChangelog;
+use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
+use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
+use Magento\Framework\Indexer\IndexerInterface;
+use Magento\Framework\Indexer\IndexerRegistry;
+use Magento\Framework\Mview\ViewInterface;
+use Magento\Framework\Mview\View\StateInterface;
+use Magento\Framework\Mview\View\ChangelogInterface;
+use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
+use PHPUnit\Framework\TestCase;
+
+class ProcessChangelogTest extends TestCase
+{
+    /**
+     * @var ProcessChangelog
+     */
+    protected $cron;
+
+    /**
+     * @var IndexerRegistry|\PHPUnit\Framework\MockObject\MockObject
+     */
+    protected $indexerRegistryMock;
+
+    /**
+     * @var Data|\PHPUnit\Framework\MockObject\MockObject
+     */
+    protected $dataHelperMock;
+
+    /**
+     * @var ProductSync|\PHPUnit\Framework\MockObject\MockObject
+     */
+    protected $productSyncMock;
+
+    /**
+     * @var CoveoLogger|\PHPUnit\Framework\MockObject\MockObject
+     */
+    protected $loggerMock;
+
+    /**
+     * @var SyncProgress|\PHPUnit\Framework\MockObject\MockObject
+     */
+    protected $syncProgressMock;
+
+    protected function setUp(): void
+    {
+        $this->indexerRegistryMock = $this->createMock(IndexerRegistry::class);
+        $this->dataHelperMock = $this->createMock(Data::class);
+        $this->productSyncMock = $this->createMock(ProductSync::class);
+        $this->loggerMock = $this->createMock(CoveoLogger::class);
+        $this->syncProgressMock = $this->createMock(SyncProgress::class);
+
+        $objectManager = new ObjectManager($this);
+        $this->cron = $objectManager->getObject(
+            ProcessChangelog::class,
+            [
+                'indexerRegistry' => $this->indexerRegistryMock,
+                'dataHelper' => $this->dataHelperMock,
+                'productSync' => $this->productSyncMock,
+                'coveoLogger' => $this->loggerMock,
+                'syncProgress' => $this->syncProgressMock
+            ]
+        );
+    }
+
+    /**
+     * Helper method to setup indexer mocks for execute() tests
+     *
+     * @param int $currentVersion
+     * @param int $latestVersion
+     * @param array $productIds
+     * @param bool $isScheduled
+     * @return array
+     */
+    protected function setupIndexerMocks($currentVersion, $latestVersion, $productIds = [], $isScheduled = true)
+    {
+        $indexerMock = $this->getMockBuilder(IndexerInterface::class)
+            ->addMethods(['getActionInstance'])
+            ->getMockForAbstractClass();
+        $viewMock = $this->createMock(ViewInterface::class);
+        $stateMock = $this->createMock(StateInterface::class);
+        $changelogMock = $this->createMock(ChangelogInterface::class);
+        $actionMock = $this->createMock(\Coveo\CoveoConnector\Model\Indexer\Product::class);
+
+        $this->indexerRegistryMock->method('get')->with('coveo_products')->willReturn($indexerMock);
+        $indexerMock->method('isScheduled')->willReturn($isScheduled);
+        $indexerMock->method('getView')->willReturn($viewMock);
+        $indexerMock->method('getActionInstance')->willReturn($actionMock);
+        
+        $viewMock->method('getState')->willReturn($stateMock);
+        $viewMock->method('getChangelog')->willReturn($changelogMock);
+        
+        $stateMock->method('getVersionId')->willReturn($currentVersion);
+        $changelogMock->method('getVersion')->willReturn($latestVersion);
+        $changelogMock->method('getList')->with($currentVersion, $latestVersion)->willReturn($productIds);
+
+        return [
+            'indexer' => $indexerMock,
+            'view' => $viewMock,
+            'state' => $stateMock,
+            'changelog' => $changelogMock,
+            'action' => $actionMock
+        ];
+    }
+
+    // Test execute() - disabled module
+
+    public function testExecuteReturnsFalseWhenModuleDisabled()
+    {
+        $this->dataHelperMock->method('isActive')->willReturn(false);
+
+        $this->syncProgressMock->expects($this->never())->method('isFullSyncRunning');
+        $this->loggerMock->expects($this->never())->method('info');
+
+        $result = $this->cron->execute();
+
+        $this->assertFalse($result);
+    }
+
+    // Test execute() - full sync running
+
+    public function testExecuteSkipsWhenFullSyncRunning()
+    {
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(true);
+
+        $this->syncProgressMock->expects($this->never())->method('acquireDeltaSyncLock');
+        
+        $this->loggerMock->expects($this->once())
+            ->method('info')
+            ->with($this->stringContains('Full sync is currently running'));
+
+        $result = $this->cron->execute();
+
+        $this->assertTrue($result);
+    }
+
+    // Test execute() - lock acquisition failure
+
+    public function testExecuteSkipsWhenCannotAcquireLock()
+    {
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(false);
+
+        $this->loggerMock->expects($this->once())
+            ->method('info')
+            ->with($this->stringContains('Another sync is currently running'));
+
+        $result = $this->cron->execute();
+
+        $this->assertTrue($result);
+    }
+
+    // Test execute() - indexer not scheduled
+
+    public function testExecuteSkipsWhenIndexerNotScheduled()
+    {
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $mocks = $this->setupIndexerMocks(100, 100, [], false);
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('releaseDeltaSyncLock');
+
+        $this->loggerMock->expects($this->never())->method('info');
+
+        $result = $this->cron->execute();
+
+        $this->assertTrue($result);
+    }
+
+    // Test execute() - no pending changes
+
+    public function testExecuteSkipsWhenNoVersionChange()
+    {
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $mocks = $this->setupIndexerMocks(100, 100);
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('releaseDeltaSyncLock');
+
+        $this->loggerMock->expects($this->never())->method('info');
+
+        $result = $this->cron->execute();
+
+        $this->assertTrue($result);
+    }
+
+    // Test execute() - version changed but no product IDs
+
+    public function testExecuteUpdatesStateWhenVersionChangedButNoIds()
+    {
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $mocks = $this->setupIndexerMocks(100, 105, []);
+
+        $mocks['state']->expects($this->once())
+            ->method('setVersionId')
+            ->with(105);
+        
+        $mocks['state']->expects($this->once())
+            ->method('save');
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('releaseDeltaSyncLock');
+
+        $this->loggerMock->expects($this->never())->method('info');
+
+        $result = $this->cron->execute();
+
+        $this->assertTrue($result);
+    }
+
+    // Test execute() - success with product IDs
+
+    public function testExecuteProcessesProductIds()
+    {
+        $productIds = [1, 2, 3, 4, 5];
+        
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $mocks = $this->setupIndexerMocks(100, 105, $productIds);
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
+
+        $mocks['action']->expects($this->once())
+            ->method('execute')
+            ->with($productIds);
+
+        $mocks['state']->expects($this->once())
+            ->method('setVersionId')
+            ->with(105);
+        
+        $mocks['state']->expects($this->once())
+            ->method('save');
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('releaseDeltaSyncLock');
+
+        $this->loggerMock->expects($this->exactly(2))
+            ->method('info')
+            ->willReturnCallback(function ($message) use ($productIds) {
+                if (strpos($message, 'Processing') !== false) {
+                    \PHPUnit\Framework\Assert::assertStringContainsString(count($productIds) . ' product IDs', $message);
+                    \PHPUnit\Framework\Assert::assertStringContainsString('version 100 to 105', $message);
+                } elseif (strpos($message, 'Queued') !== false) {
+                    \PHPUnit\Framework\Assert::assertStringContainsString('version 105', $message);
+                }
+            });
+
+        $result = $this->cron->execute();
+
+        $this->assertTrue($result);
+    }
+
+    // Test execute() - large batch processing
+
+    public function testExecuteProcessesLargeBatch()
+    {
+        $productIds = range(1, 500);
+        
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $mocks = $this->setupIndexerMocks(1000, 1050, $productIds);
+
+        $mocks['action']->expects($this->once())
+            ->method('execute')
+            ->with($productIds);
+
+        $mocks['state']->expects($this->once())
+            ->method('setVersionId')
+            ->with(1050);
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('releaseDeltaSyncLock');
+
+        $this->loggerMock->expects($this->atLeastOnce())
+            ->method('info');
+
+        $result = $this->cron->execute();
+
+        $this->assertTrue($result);
+    }
+
+    // Test execute() - exception handling releases lock
+
+    public function testExecuteReleasesLockOnException()
+    {
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $this->indexerRegistryMock->method('get')
+            ->willThrowException(new \Exception('Indexer not found'));
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('releaseDeltaSyncLock');
+
+        $this->loggerMock->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains('Cron ProcessChangelog error'));
+
+        $this->dataHelperMock->expects($this->once())
+            ->method('getSendEmail')
+            ->with(
+                $this->stringContains('Indexer not found'),
+                Data::ERROR,
+                null
+            );
+
+        $result = $this->cron->execute();
+
+        $this->assertFalse($result);
+    }
+
+    // Test execute() - exception during lock release
+
+    public function testExecuteLogsErrorWhenLockReleaseFailsAfterException()
+    {
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $this->indexerRegistryMock->method('get')
+            ->willThrowException(new \Exception('Primary exception'));
+
+        $this->syncProgressMock->method('releaseDeltaSyncLock')
+            ->willThrowException(new \Exception('Lock release failed'));
+
+        $this->loggerMock->expects($this->exactly(2))
+            ->method('error')
+            ->willReturnCallback(function ($message) {
+                static $callCount = 0;
+                $callCount++;
+                if ($callCount === 1) {
+                    \PHPUnit\Framework\Assert::assertStringContainsString('Failed to release delta sync lock', $message);
+                } elseif ($callCount === 2) {
+                    \PHPUnit\Framework\Assert::assertStringContainsString('Cron ProcessChangelog error: Primary exception', $message);
+                }
+            });
+
+        $result = $this->cron->execute();
+
+        $this->assertFalse($result);
+    }
+
+    // Test execute() - exception during indexer action execution
+
+    public function testExecuteHandlesIndexerActionException()
+    {
+        $productIds = [1, 2, 3];
+        
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $mocks = $this->setupIndexerMocks(100, 105, $productIds);
+
+        $mocks['action']->method('execute')
+            ->willThrowException(new \Exception('Indexer execution failed'));
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('releaseDeltaSyncLock');
+
+        $this->loggerMock->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains('Indexer execution failed'));
+
+        $this->dataHelperMock->expects($this->once())
+            ->method('getSendEmail');
+
+        $result = $this->cron->execute();
+
+        $this->assertFalse($result);
+    }
+
+    // Test execute() - state save exception
+
+    public function testExecuteHandlesStateSaveException()
+    {
+        $productIds = [1, 2, 3];
+        
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $mocks = $this->setupIndexerMocks(100, 105, $productIds);
+
+        $mocks['state']->method('save')
+            ->willThrowException(new \Exception('Database error'));
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('releaseDeltaSyncLock');
+
+        $this->loggerMock->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains('Database error'));
+
+        $result = $this->cron->execute();
+
+        $this->assertFalse($result);
+    }
+
+    // Test execute() - clears stop request flag
+
+    public function testExecuteClearsStopRequestFlag()
+    {
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $mocks = $this->setupIndexerMocks(100, 100);
+
+        $this->syncProgressMock->expects($this->once())
+            ->method('clearStopRequest');
+
+        $this->cron->execute();
+    }
+
+    // Test execute() - releases lock in finally block
+
+    public function testExecuteAlwaysReleasesLockInFinallyBlock()
+    {
+        $productIds = [1, 2, 3];
+        
+        $this->dataHelperMock->method('isActive')->willReturn(true);
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+
+        $mocks = $this->setupIndexerMocks(100, 105, $productIds);
+
+        // Expect lock release even on success
+        $this->syncProgressMock->expects($this->once())
+            ->method('releaseDeltaSyncLock');
+
+        $this->cron->execute();
+    }
+}
