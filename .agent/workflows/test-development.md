@@ -328,9 +328,9 @@ For each logical test module (Indexer Classes, Cron Classes, SyncProgress, Helpe
 
 ### 1. Create Feature Branch
 ```bash
-# Create descriptive branch starting with tests/
-git checkout develop
-git pull origin develop
+# ALWAYS start from release_2.4.7 - never branch from other feature branches
+git checkout release_2.4.7
+git pull origin release_2.4.7
 git checkout -b tests/indexer-classes
 ```
 
@@ -340,7 +340,7 @@ Branch naming convention:
 - `tests/sync-progress` - Progress tracking and state management tests
 - `tests/helper-classes` - Remaining helper method tests
 
-**Note:** Base all feature branches on `develop`, not `release_2.4.7`
+**Critical:** Each new feature branch must be created from a clean `release_2.4.7` branch, not from other feature branches. This keeps branches independent and avoids mixing unrelated changes.
 
 ### 2. Implement Tests
 ```bash
@@ -392,7 +392,7 @@ prResponse = mcp_github_create_pull_request(
   repo: repo,
   title: "[Tests] Add unit tests for Indexer classes",
   head: "tests/indexer-classes",
-  base: "develop",
+  base: "release_2.4.7",
   body: "## Summary
 Adds comprehensive unit tests for Indexer classes (Priority 1 from integration-test-status.md)
 
@@ -509,9 +509,9 @@ merge_method: "rebase"  # Linear history without merge commit
 
 ### 7. Cleanup Local Branch
 ```bash
-# Update local develop branch
-git checkout develop
-git pull origin develop
+# Update local release_2.4.7 branch
+git checkout release_2.4.7
+git pull origin release_2.4.7
 
 # Delete local feature branch
 git branch -d tests/indexer-classes
@@ -521,12 +521,14 @@ Note: Remote branch is automatically deleted after merge if configured in GitHub
 
 ### 8. Repeat for Next Module
 ```bash
-# Start next logical block
-git checkout develop
-git pull origin develop
+# ALWAYS start next feature branch from a fresh release_2.4.7 checkout
+git checkout release_2.4.7
+git pull origin release_2.4.7
 git checkout -b tests/cron-classes
 # ... repeat steps 2-7
 ```
+
+**Important:** Never create a new feature branch from another feature branch. Always return to `release_2.4.7` first.
 
 ## Test Execution Commands
 

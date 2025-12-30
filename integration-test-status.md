@@ -5,7 +5,7 @@
 ## ✅ Current Status: All Tests Passing
 
 ### Unit Tests
-- **Status:** ✅ 74 tests, 247 assertions - all passing
+- **Status:** ✅ 121 tests, 352 assertions - all passing
 - **Execution Time:** ~5 seconds
 - **Command:** `make test-unit` or `make test-quick`
 
@@ -18,17 +18,22 @@
 
 ### Unit Tests (Coveo/CoveoConnector/Test/Unit/)
 
-#### Helper/DataTest.php (6 tests)
+#### Helper/DataTest.php (9 tests)
 - ✅ Configuration value retrieval
 - ✅ isActive() returns true/false based on config
 - ✅ Platform URL, debug mode, test product limit
+- ✅ API key, organization ID, source ID
 
-#### Model/CoveoStreamApiTest.php (12 tests)
+#### Model/CoveoStreamApiTest.php (26 tests)
 - ✅ getOpenStream() - success, HTTP errors, debug logging, exceptions
 - ✅ getAddUpdateStream() - success, HTTP errors, debug mode file saving, exceptions
 - ✅ getCloseStream() - success (200/202), errors, exceptions
+- ✅ getChunkForStream() - success, rate limit handling, exceptions
+- ✅ getOpenFileContainer() - success, email notifications, exceptions
+- ✅ getFileUpdateContainer() - success, error handling, exceptions
+- ✅ getCloseFileContainer() - success, email notifications, exceptions
 
-#### Model/ProductSyncTest.php (38 tests)
+#### Model/ProductSyncTest.php (39 tests)
 - ✅ getProductsById() - success, exception handling
 - ✅ getProductSkusByIds() - empty input, retrieves SKUs, exception without email
 - ✅ getSyncToCoveoSource() - calls API, handles normal payload, exception, removes cat_container
@@ -43,6 +48,20 @@
 - ✅ getSharedCatalogSkus() - B2B returns SKUs, Community Edition returns empty, exception handling
 - ✅ getStoreLevelProductSku() - retrieves store SKUs, exception handling
 - ✅ getCustomTableSku() - retrieves distinct SKUs, exception handling
+
+#### Model/SyncProgressTest.php (47 tests)
+- ✅ Lock management (acquire/release for full and delta syncs)
+- ✅ Lock status checks (isSyncLocked, isFullSyncLocked, isAnySyncLocked)
+- ✅ Progress operations (get, update, clear)
+- ✅ Sync lifecycle (startSync with full/delta/changelog types)
+- ✅ Sync running detection (with lock, progress, stale handling)
+- ✅ Stale sync detection and error setting
+- ✅ Running sync type detection (full/delta/changelog)
+- ✅ Full sync running checks (with type differentiation)
+- ✅ Batch updates (completed, failed, partial failures, retries)
+- ✅ Sync completion (success, failure, skipped batches)
+- ✅ Error handling (setError, setThrottle)
+- ✅ Stop management (stopSync, shouldStop, isStopRequested, requestStop, clearStopRequest)
 
 ### Integration Tests (Coveo/CoveoConnector/Test/Integration/)
 
@@ -93,9 +112,10 @@ make deploy && make test-all           # ~45 sec
 ## Files Modified/Created
 
 ### Test Files
-- `Coveo/CoveoConnector/Test/Unit/Helper/DataTest.php`
-- `Coveo/CoveoConnector/Test/Unit/Model/CoveoStreamApiTest.php`
-- `Coveo/CoveoConnector/Test/Unit/Model/ProductSyncTest.php`
+- `Coveo/CoveoConnector/Test/Unit/Helper/DataTest.php` (9 tests)
+- `Coveo/CoveoConnector/Test/Unit/Model/CoveoStreamApiTest.php` (26 tests)
+- `Coveo/CoveoConnector/Test/Unit/Model/ProductSyncTest.php` (39 tests)
+- `Coveo/CoveoConnector/Test/Unit/Model/SyncProgressTest.php` (47 tests) ⭐ NEW
 - `Coveo/CoveoConnector/Test/Integration/Model/SyncTableTest.php`
 - `Coveo/CoveoConnector/Test/Integration/Cron/ProcessChangelogTest.php`
 - `Coveo/CoveoConnector/Test/Integration/Observer/ProductSaveObserverTest.php` (updated but not running)
@@ -155,13 +175,20 @@ However, these tests are not currently included in the integration test suite be
 
 **✅ ProductSync Utility Methods - COMPLETED**
 - Core table operations, query builders, SKU retrievals, and error handling are well-tested
-- 38 tests covering 14 methods with comprehensive coverage
+- 39 tests covering 14 methods with comprehensive coverage
 - No additional unit tests recommended before refactoring
 
+**✅ SyncProgress Class - COMPLETED**
+- 47 tests covering all 21 public methods
+- Lock management (full/delta sync acquisition and release)
+- Progress tracking and cache operations
+- Sync lifecycle and stale detection
+- Stop request flag management
+- Branch: tests/sync-progress (PR created)
+
 **🎯 Priority 1: Add Unit Tests for Other Model Classes**
-- **Indexer Classes** - Test index management and update logic
+- **Indexer Classes** - Test index management and update logic (IN PROGRESS)
 - **Cron Classes** (ProcessChangelog, etc.) - Test job scheduling and execution logic
-- **SyncProgress Class** - Test progress tracking and state management
 - **Helper Classes** - Any remaining untested helper methods
 
 **🎯 Priority 2: Add Integration Tests for Key Workflows**
