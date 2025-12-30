@@ -89,14 +89,19 @@ class SyncWorkflowTest extends TestCase
                 // Product doesn't exist - already cleaned up or test failed before creation
             } catch (\Exception $e) {
                 // Log unexpected exceptions but don't fail test cleanup
-                error_log('Unexpected exception during test product cleanup: ' . $e->getMessage());
+                error_log(sprintf(
+                    'Unexpected exception during test product cleanup (ID: %d): %s',
+                    $this->testProductId,
+                    $e->getMessage()
+                ));
             }
         }
 
         // Clean up changelog entries for test products
         $changelogTable = $this->resourceConnection->getTableName('coveo_products_cl');
         if ($this->connection->isTableExists($changelogTable)) {
-            // Resolve test product entity IDs by SKU pattern, then delete matching changelog rows
+            // Two-step cleanup: fetch entity_ids from catalog_product_entity by SKU pattern,
+            // then delete matching rows from coveo_products_cl using those entity_ids
             $productEntityTable = $this->resourceConnection->getTableName('catalog_product_entity');
             $select = $this->connection->select()
                 ->from($productEntityTable, ['entity_id'])
@@ -196,17 +201,19 @@ class SyncWorkflowTest extends TestCase
         $savedProduct = $this->productRepository->save($product);
         $this->testProductId = $savedProduct->getId();
 
-        // Get changelog version before processing
+        // Get changelog version before processing (scoped to test product for isolation)
         $selectVersionBefore = $this->connection->select()
-            ->from($changelogTable, ['MAX(version_id) as max_version']);
+            ->from($changelogTable, ['MAX(version_id) as max_version'])
+            ->where('entity_id = ?', $this->testProductId);
         $versionBefore = (int)$this->connection->fetchOne($selectVersionBefore);
 
         // Insert changelog entry manually (simulates MView detecting change)
         $this->connection->insert($changelogTable, ['entity_id' => $this->testProductId]);
 
-        // Get changelog version after insertion
+        // Get changelog version after insertion (scoped to test product)
         $selectVersionAfter = $this->connection->select()
-            ->from($changelogTable, ['MAX(version_id) as max_version']);
+            ->from($changelogTable, ['MAX(version_id) as max_version'])
+            ->where('entity_id = ?', $this->testProductId);
         $versionAfter = (int)$this->connection->fetchOne($selectVersionAfter);
 
         $this->assertGreaterThan(
@@ -293,9 +300,10 @@ class SyncWorkflowTest extends TestCase
         $this->assertNotEmpty($changelogEntry, 'MView should create changelog entry for new product');
         $this->assertEquals($this->testProductId, $changelogEntry['entity_id']);
 
-        // Step 4: Verify changelog version increased
+        // Step 4: Verify changelog version increased (scoped to test product for isolation)
         $selectMaxVersion = $this->connection->select()
-            ->from($changelogTable, ['MAX(version_id) as max_version']);
+            ->from($changelogTable, ['MAX(version_id) as max_version'])
+            ->where('entity_id = ?', $this->testProductId);
         $currentMaxVersion = (int)$this->connection->fetchOne($selectMaxVersion);
 
         if ($stateBefore) {
