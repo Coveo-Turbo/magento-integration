@@ -22,10 +22,10 @@ use Magento\Catalog\Model\Category;
  */
 class CategoryFilterHelper
 {
-    const XML_PATH_CATEGORY_FILTER_ENABLED = 'coveoconnector/data_index_tab/category_filter_enabled';
-    const XML_PATH_CATEGORY_FILTER_ATTRIBUTE = 'coveoconnector/data_index_tab/category_filter_attribute';
-    const XML_PATH_CATEGORY_FILTER_ACTION = 'coveoconnector/data_index_tab/category_filter_action';
-    const XML_PATH_CATEGORY_FILTER_CONDITION = 'coveoconnector/data_index_tab/category_filter_condition';
+    const XML_PATH_CATEGORY_FILTER_ENABLED = 'coveoconnector/category_filter_tab/category_filter_enabled';
+    const XML_PATH_CATEGORY_FILTER_ATTRIBUTE = 'coveoconnector/category_filter_tab/category_filter_attribute';
+    const XML_PATH_CATEGORY_FILTER_ACTION = 'coveoconnector/category_filter_tab/category_filter_action';
+    const XML_PATH_CATEGORY_FILTER_CONDITION = 'coveoconnector/category_filter_tab/category_filter_condition';
 
     /**
      * @var ScopeConfigInterface

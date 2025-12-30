@@ -32,9 +32,9 @@ class ProductCollectionHelper
     /**
      * Configuration paths
      */
-    const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/data_index_tab/sync_enabled_only';
-    const XML_PATH_DEBUG_MODE = 'coveoconnector/debug/enabled';
-    const XML_PATH_TEST_PRODUCT_LIMIT = 'coveoconnector/debug/test_product_limit';
+    const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/general/sync_enabled_only';
+    const XML_PATH_DEBUG_MODE = 'coveoconnector/debug_tab/debug_mode';
+    const XML_PATH_TEST_PRODUCT_LIMIT = 'coveoconnector/debug_tab/test_product_limit';
 
     /**
      * @var ProductCollectionFactory
