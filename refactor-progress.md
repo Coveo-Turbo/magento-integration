@@ -15,18 +15,19 @@ This document tracks the refactoring effort to reduce the size and complexity of
 
 ## Progress Summary
 
-| Metric | Before (Phase 1) | After Phase 4b | After Constants | Change |
-|--------|------------------|----------------|-----------------|--------|
-| Data.php Lines | 1831 | 1307 | 1182 | -649 (-35%) |
-| Helper Classes | 0 | 10 | 10 | +10 |
-| Constants Interface | 0 | 0 | 1 (173 lines) | +1 |
-| Helpers Injected in Data.php | 10 | 5 | 5 | -5 |
-| Unit Tests | 160 | 157 | 157 | -3 (removed obsolete) |
-| Test Assertions | 446 | 446 | 446 | 0 |
+| Metric | Before (Phase 1) | After Phase 4b | After Phase 5 | After Phase 6 | Change |
+|--------|------------------|----------------|---------------|---------------|--------|
+| Data.php Lines | 1831 | 1307 | 1182 | 1182 | -649 (-35%) |
+| Helper Classes | 0 | 10 | 10 | 10 | +10 |
+| Constants Interface | 0 | 0 | 1 (173 lines) | 1 (173 lines) | +1 |
+| Helpers Injected in Data.php | 10 | 5 | 5 | 5 | -5 |
+| Unit Tests | 160 | 157 | 157 | 157 | -3 (removed obsolete) |
+| Test Assertions | 446 | 446 | 446 | 446 | 0 |
 
-**Current State (Commit 7a4b1ce):** Data.php: 1182 lines
+**Current State (Commit 498ae7b):** Data.php: 1182 lines
 - Phase 4b: Removed 8 unused helpers, added back 3 needed helpers → 1307 lines  
-- Constants extraction: Moved 120 constants to Api/Constants.php → 1182 lines (-125)
+- Phase 5: Constants extraction - moved 120 constants to Api/Constants.php → 1182 lines (-125)
+- Phase 6: Config method migration - callers now use ConfigHelper directly (no line reduction in Data.php yet)
 - **Total reduction:** 649 lines (35% smaller than original 1831 lines)
 
 ---
@@ -400,6 +401,77 @@ Data.php contained 120 constant declarations taking up 125 lines. These constant
 - Created Api/Constants.php: 173 lines
 - All 157 unit tests pass
 - Zero breaking changes
+
+---
+
+## Phase 6: Migrate Config Method Callers to ConfigHelper
+
+**Commit:** `498ae7b` - Phase 6: Migrate config method callers to ConfigHelper
+
+### Motivation
+
+Data.php still contains 17 config getter methods that duplicate functionality already available in ConfigHelper. These were never migrated when ConfigHelper was created. All production callers now use ConfigHelper directly, enabling removal of the duplicate config methods from Data.php in a future phase.
+
+### Implementation
+
+1. **Enhanced ConfigHelper** with missing methods:
+   - `getPrimaryStoreId()` - Returns configured primary store for product sync
+   - `getUseProductVariants()` - Controls whether variants are grouped under parent products
+   - Added `StoreManagerInterface` dependency to support getPrimaryStoreId
+
+2. **Migrated 11 files** to inject ConfigHelper alongside or instead of Data helper:
+
+| File | Config Methods Used | Migration Type |
+|------|---------------------|----------------|
+| Console/Command/FullSyncCommand | isActive, getDataIndex | Replace Data with ConfigHelper |
+| Console/Command/DeltaSyncCommand | isActive, getDataIndex | Replace Data with ConfigHelper |
+| Cron/ProcessChangelog | isActive | Add ConfigHelper, keep Data for getSendEmail |
+| Model/Indexer/Product | getDeltaSyncStoreLevelBatch, getPrimaryStoreId | Add ConfigHelper, keep Data |
+| Model/ProductSync | 9 methods (isActive, getApiKey, getSourceId, etc.) | Add ConfigHelper, keep Data for getParentProducts/getSendEmail |
+| Observer/Backend/CatalogProductDeleteAfterObserver | isActive, getApiKey, getSourceId | Add ConfigHelper, keep Data for getSendEmail |
+| Observer/Backend/CatalogProductSaveAfterObserver | 5 methods | Add ConfigHelper, keep Data for getSendEmail |
+| Observer/Backend/CatalogProductAttributeUpdateObserver | 5 methods | Add ConfigHelper, keep Data for getSendEmail |
+| Observer/Backend/ConfigChange | isActive, getApiKey, getSourceId | Add ConfigHelper, keep Data for getSendEmail |
+| Block/Adminhtml/Product/Edit/FullSyncButton | isActive | Add ConfigHelper, keep Data |
+| Block/Adminhtml/SharedCatalog/Edit/FullSyncButton | isActive | Add ConfigHelper, keep Data |
+
+### Config Methods Now Accessed via ConfigHelper
+
+- `isActive()` - 11 callsites
+- `getApiKey()` - 8 callsites
+- `getSourceId()` - 8 callsites
+- `getOrganizationId()` - 6 callsites
+- `getCategoryApiUrl()` - 6 callsites
+- `getDataIndex()` - 4 callsites
+- `getPrimaryStoreId()` - 4 callsites
+- `getFullSyncStoreLevelBatch()` - 3 callsites
+- `getFullSyncSharedCatalogLevelBatch()` - 2 callsites
+- `getDeltaSyncStoreLevelBatch()` - 2 callsites
+- `getUseProductVariants()` - 1 callsite
+- **Total:** 38 callsites migrated
+
+### Test Updates
+
+Updated 3 test files to mock ConfigHelper:
+- `Test/Unit/Model/ProductSyncTest.php`
+- `Test/Unit/Model/Indexer/ProductTest.php`
+- `Test/Unit/Cron/ProcessChangelogTest.php`
+
+### Benefits
+
+- **Separation of Concerns:** Config access now through dedicated ConfigHelper
+- **Consistency:** All production code uses ConfigHelper for config access
+- **Preparation:** Enables removal of duplicate config methods from Data.php
+- **Backward Compatibility:** Data helper still available for non-config methods (getSendEmail, getParentProducts)
+
+### Results
+
+- 11 files migrated to ConfigHelper
+- 38 config method callsites updated
+- Enhanced ConfigHelper: 327 → 365 lines (+38 lines)
+- All 157 unit tests pass
+- Zero breaking changes
+- Data.php unchanged (config methods still present for backward compatibility)
 
 ---
 
