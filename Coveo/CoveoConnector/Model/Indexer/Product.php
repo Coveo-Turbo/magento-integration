@@ -354,7 +354,7 @@ class Product implements ActionInterface, MviewActionInterface
                 foreach ($productCollection as $product) {
                     $batchProductIds[] = $product->getEntityId();
                 }
-                $this->dictionaryHelper->preloadDictionaryValues($batchProductIds);
+                $this->dictionaryHelper->preloadDictionaryValues($batchProductIds, $primaryStoreId);
                 
                 // PERFORMANCE: Pre-load all categories for this batch in bulk
                 // This eliminates N+1 queries by loading all categories once instead of per-product
