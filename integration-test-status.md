@@ -5,7 +5,7 @@
 ## ✅ Current Status: All Tests Passing
 
 ### Unit Tests
-- **Status:** ✅ 121 tests, 352 assertions - all passing
+- **Status:** ✅ 133 tests, 370 assertions - all passing
 - **Execution Time:** ~5 seconds
 - **Command:** `make test-unit` or `make test-quick`
 
@@ -63,6 +63,15 @@
 - ✅ Error handling (setError, setThrottle)
 - ✅ Stop management (stopSync, shouldStop, isStopRequested, requestStop, clearStopRequest)
 
+#### Model/Indexer/ProductTest.php (14 tests)
+- ✅ execute() - empty/null IDs, duplicate filtering, batch processing
+- ✅ execute() - stop request handling, no primary store logging
+- ✅ executeFull() - logs CLI command message
+- ✅ executeList() - delegates to execute()
+- ✅ executeRow() - delegates to execute() with single ID
+- ✅ Disabled product deletion queueing
+- ✅ Exception handling (store not found, product loading errors)
+
 ### Integration Tests (Coveo/CoveoConnector/Test/Integration/)
 
 #### Model/SyncTableTest.php (6 tests)
@@ -115,7 +124,8 @@ make deploy && make test-all           # ~45 sec
 - `Coveo/CoveoConnector/Test/Unit/Helper/DataTest.php` (9 tests)
 - `Coveo/CoveoConnector/Test/Unit/Model/CoveoStreamApiTest.php` (26 tests)
 - `Coveo/CoveoConnector/Test/Unit/Model/ProductSyncTest.php` (39 tests)
-- `Coveo/CoveoConnector/Test/Unit/Model/SyncProgressTest.php` (47 tests) ⭐ NEW
+- `Coveo/CoveoConnector/Test/Unit/Model/SyncProgressTest.php` (47 tests)
+- `Coveo/CoveoConnector/Test/Unit/Model/Indexer/ProductTest.php` (14 tests) ⭐ NEW
 - `Coveo/CoveoConnector/Test/Integration/Model/SyncTableTest.php`
 - `Coveo/CoveoConnector/Test/Integration/Cron/ProcessChangelogTest.php`
 - `Coveo/CoveoConnector/Test/Integration/Observer/ProductSaveObserverTest.php` (updated but not running)
@@ -187,7 +197,9 @@ However, these tests are not currently included in the integration test suite be
 - Branch: tests/sync-progress (PR created)
 
 **🎯 Priority 1: Add Unit Tests for Other Model Classes**
-- **Indexer Classes** - Test index management and update logic (IN PROGRESS)
+- **Indexer Classes** - Test index management and update logic ✅ COMPLETED
+  - Model/Indexer/ProductTest.php (14 tests) covering execute(), executeFull(), executeList(), executeRow()
+  - Branch: tests/indexer-product (PR created)
 - **Cron Classes** (ProcessChangelog, etc.) - Test job scheduling and execution logic
 - **Helper Classes** - Any remaining untested helper methods
 
