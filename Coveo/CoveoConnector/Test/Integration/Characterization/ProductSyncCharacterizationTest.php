@@ -107,8 +107,13 @@ class ProductSyncCharacterizationTest extends TestCase
             } catch (NoSuchEntityException $e) {
                 // Product already deleted - this is fine
             } catch (\Exception $e) {
-                // Silently ignore other errors - test products may have dependencies
-                // that prevent deletion in Commerce staging environments
+                // Log with root cause for debugging
+                $message = $e->getMessage();
+                $previous = $e->getPrevious();
+                if ($previous) {
+                    $message .= ' (Cause: ' . $previous->getMessage() . ')';
+                }
+                error_log(__CLASS__ . ' product cleanup failed for ID ' . $productId . ': ' . $message);
             }
         }
 
