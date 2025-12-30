@@ -15,17 +15,19 @@ This document tracks the refactoring effort to reduce the size and complexity of
 
 ## Progress Summary
 
-| Metric | Before | After | Change |
-|--------|--------|-------|--------|
-| Data.php Lines | 1831 | 1307 | -524 (-29%) |
-| Helper Classes | 0 | 10 | +10 |
-| Helpers Injected in Data.php | 10 | 5 | -5 |
-| Unit Tests | 160 | 157 | -3 (removed obsolete) |
-| Test Assertions | 446 | 446 | 0 |
+| Metric | Before (Phase 1) | After Phase 4b | After Constants | Change |
+|--------|------------------|----------------|-----------------|--------|
+| Data.php Lines | 1831 | 1307 | 1182 | -649 (-35%) |
+| Helper Classes | 0 | 10 | 10 | +10 |
+| Constants Interface | 0 | 0 | 1 (173 lines) | +1 |
+| Helpers Injected in Data.php | 10 | 5 | 5 | -5 |
+| Unit Tests | 160 | 157 | 157 | -3 (removed obsolete) |
+| Test Assertions | 446 | 446 | 446 | 0 |
 
-**Note:** Data.php increased from 1163 to 1307 lines after adding back 3 helpers
-(StockHelper, AttributeCacheHelper, DictionaryHelper) needed by getParentProducts()
-internal method calls. Still a net reduction of 524 lines (29%).
+**Current State (Commit 7a4b1ce):** Data.php: 1182 lines
+- Phase 4b: Removed 8 unused helpers, added back 3 needed helpers → 1307 lines  
+- Constants extraction: Moved 120 constants to Api/Constants.php → 1182 lines (-125)
+- **Total reduction:** 649 lines (35% smaller than original 1831 lines)
 
 ---
 
@@ -353,6 +355,51 @@ For each unused helper:
 - Constructor assignment
 
 **Lines removed:** 74 (from 1237 to 1163)
+
+---
+
+## Phase 5: Extract Constants to Interface
+
+**Commit:** `7a4b1ce` - Extract 120 constants to Api/Constants interface
+
+### Motivation
+
+Data.php contained 120 constant declarations taking up 125 lines. These constants are used throughout the codebase but don't need to be declared in Data.php.
+
+### Implementation
+
+1. **Created `Api/Constants.php` interface** with all 120 constants organized by category:
+   - Configuration paths (XML_PATH_*)
+   - Database field names (ENTITY_ID, PRODUCT_ID, etc.)
+   - Coveo field names (EC_*, DOCUMENTID, PERMANENTID, etc.)
+   - Object types (PRODUCT, VARIANT)
+   - Magento attributes (NAME, SKU, DESCRIPTION, etc.)
+   - Sync status values (PENDING, COMPLETED)
+   - Operations (ADDORUPDATE, DELETE)
+   - Table names (COVEO_RECORD_TABLE, etc.)
+   - Category fields (CAT_CATEGORY_LEVEL_*)
+   - Technical limits (MAX_JSON_PAYLOAD_SIZE_IN_MB, MAX_CATEGORY_DEPTH)
+
+2. **Updated Data.php** to implement Constants interface:
+   ```php
+   class Data extends AbstractHelper implements Constants
+   ```
+
+3. **Removed all constant declarations** from Data.php (lines 54-178)
+
+### Benefits
+
+- **Reusability:** Other classes can now implement Constants interface
+- **Organization:** Constants grouped logically with documentation
+- **Maintainability:** Single source of truth for constants
+- **Backward Compatibility:** `Data::CONSTANT_NAME` still works via interface implementation
+
+### Results
+
+- Data.php: 1307 → 1182 lines (-125 lines, 9.6% reduction)
+- Created Api/Constants.php: 173 lines
+- All 157 unit tests pass
+- Zero breaking changes
 
 ---
 
