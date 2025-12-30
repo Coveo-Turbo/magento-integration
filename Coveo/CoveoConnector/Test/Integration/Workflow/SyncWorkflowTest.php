@@ -85,9 +85,11 @@ class SyncWorkflowTest extends TestCase
         if ($this->testProductId) {
             try {
                 $this->productRepository->deleteById($this->testProductId);
+            } catch (\Magento\Framework\Exception\NoSuchEntityException $e) {
+                // Product doesn't exist - already cleaned up or test failed before creation
             } catch (\Exception $e) {
-                // Suppress all exceptions - product may not exist if test failed early
-                // or if product was already deleted. This is acceptable for test cleanup.
+                // Log unexpected exceptions but don't fail test cleanup
+                error_log('Unexpected exception during test product cleanup: ' . $e->getMessage());
             }
         }
 
@@ -495,14 +497,11 @@ class SyncWorkflowTest extends TestCase
         
         if ($syncRecord && !empty($syncRecord['json_string'])) {
             $jsonData = json_decode($syncRecord['json_string'], true);
-            $productName = $jsonData['ec_name'] ?? '';
             
-            // Verify the updated product name is in the JSON
-            $this->assertNotEmpty($productName, 'Product JSON should contain ec_name field');
-            
-            // Note: Due to how Magento may cache or process data, the name might be either version
-            // The important thing is that a sync record was created for the update
-            $this->assertIsString($productName, 'Product name should be a string');
+            // Verify the sync record contains valid JSON data
+            $this->assertIsArray($jsonData, 'Product JSON should decode to an array');
+            $this->assertArrayHasKey('ec_name', $jsonData, 'Product JSON should contain ec_name field');
+            $this->assertArrayHasKey('ec_skus', $jsonData, 'Product JSON should contain ec_skus field');
         }
     }
 }
