@@ -17,7 +17,8 @@ namespace Coveo\CoveoConnector\Observer\Backend;
 
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Store\Model\StoreManagerInterface;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Model\ProductSync;
@@ -26,9 +27,9 @@ use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 class CatalogProductAttributeUpdateObserver implements ObserverInterface
 {
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
 
     /**
      * @var ConfigHelper
@@ -56,7 +57,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
     protected $productCollectionHelper;
 
     /**
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
      * @param ConfigHelper $configHelper
      * @param StoreManagerInterface $storeManager
      * @param ProductSync $productSync
@@ -64,7 +65,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
      * @param ProductCollectionHelper $productCollectionHelper
      */
     public function __construct(
-        Data $dataHelper,
+        EmailHelper $emailHelper,
         ConfigHelper $configHelper,
         StoreManagerInterface $storeManager,
         ProductSync $productSync,
@@ -72,7 +73,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
         ProductCollectionHelper $productCollectionHelper
     )
     {
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
         $this->configHelper = $configHelper;
         $this->storeManager = $storeManager;
         $this->productSync = $productSync;
@@ -111,7 +112,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
             // Use single table for all products (dictionary fields handle per-store values)
             $apiKey = $this->configHelper->getApiKey();
             $sourceId = $this->configHelper->getSourceId();
-            $tableName = Data::COVEO_RECORD_TABLE;
+            $tableName = Constants::COVEO_RECORD_TABLE;
             $dataIndex = $this->configHelper->getDataIndex();
             
             if (!$dataIndex || empty($apiKey) || empty($sourceId)) {
@@ -159,7 +160,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
             
         } catch (\Exception $e) {
             $this->coveoLogger->error("Error in bulk attribute update observer: " . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 }

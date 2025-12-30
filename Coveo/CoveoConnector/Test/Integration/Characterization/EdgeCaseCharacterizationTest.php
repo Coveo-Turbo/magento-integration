@@ -10,7 +10,6 @@ namespace Coveo\CoveoConnector\Test\Integration\Characterization;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\ProductSync;
-use Coveo\CoveoConnector\Helper\Data as DataHelper;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryFilterHelper;
@@ -22,11 +21,6 @@ class EdgeCaseCharacterizationTest extends TestCase
      * @var ProductSync
      */
     private $productSync;
-
-    /**
-     * @var DataHelper
-     */
-    private $dataHelper;
 
     /**
      * @var ConfigHelper
@@ -57,7 +51,6 @@ class EdgeCaseCharacterizationTest extends TestCase
     {
         $objectManager = Bootstrap::getObjectManager();
         $this->productSync = $objectManager->get(ProductSync::class);
-        $this->dataHelper = $objectManager->get(DataHelper::class);
         $this->configHelper = $objectManager->get(ConfigHelper::class);
         $this->dictionaryHelper = $objectManager->get(DictionaryHelper::class);
         $this->categoryFilterHelper = $objectManager->get(CategoryFilterHelper::class);

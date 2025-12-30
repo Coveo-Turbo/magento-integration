@@ -13,7 +13,8 @@
 namespace Coveo\CoveoConnector\Model;
 
 use Magento\Framework\HTTP\Client\Curl;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -27,9 +28,9 @@ use Magento\Framework\Filesystem;
 class CoveoStreamApi
 {
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
 
     /**
      * @var ConfigHelper
@@ -62,7 +63,7 @@ class CoveoStreamApi
     private static $requestCounter = 0;
 
     /**
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
      * @param ConfigHelper $configHelper
      * @param Curl $curl
      * @param CoveoLogger $coveoLogger
@@ -70,7 +71,7 @@ class CoveoStreamApi
      * @param ProductCollectionHelper $productCollectionHelper
      */
     public function __construct(
-        Data $dataHelper,
+        EmailHelper $emailHelper,
         ConfigHelper $configHelper,
         Curl $curl,
         CoveoLogger $coveoLogger,
@@ -78,7 +79,7 @@ class CoveoStreamApi
         ProductCollectionHelper $productCollectionHelper
     )
     {
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
         $this->configHelper = $configHelper;
         $this->curl = $curl;
         $this->coveoLogger = $coveoLogger;
@@ -205,7 +206,7 @@ class CoveoStreamApi
             return false;
         } catch (\Exception $e) {
             $this->coveoLogger->error('Open Stream - Exception: ' . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return false;
     }
@@ -279,7 +280,7 @@ class CoveoStreamApi
             } catch (\Exception $saveException) {
                 // Ignore save errors
             }
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return false;
     }
@@ -338,7 +339,7 @@ class CoveoStreamApi
             
         } catch (\Exception $e) {
             $this->coveoLogger->error('Close Stream - Exception: ' . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         
         return false;
@@ -407,7 +408,7 @@ class CoveoStreamApi
             return false;
         } catch (\Exception $e) {
             $this->coveoLogger->error('Chunk Stream - Exception: ' . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return false;
     }
@@ -446,12 +447,12 @@ class CoveoStreamApi
                 $this->coveoLogger->info("getOpenFileContainer - URL: $url, HTTP Status: $httpStatus, Response: " . substr($responseBody, 0, 500));
             }
             if ($EnableEmailDeltaSync == 1) {
-                $this->dataHelper->getSendEmail('Open File Container : ' . $responseBody,Data::SUCCESS, null);
+                $this->emailHelper->sendEmail('Open File Container : ' . $responseBody, Constants::SUCCESS, null);
             }
             return $responseBody;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -514,7 +515,7 @@ class CoveoStreamApi
             } catch (\Exception $saveException) {
                 // Ignore save errors
             }
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return false;
     }
@@ -555,12 +556,12 @@ class CoveoStreamApi
                 $this->coveoLogger->info('Close File Container : ' . $responseBody);
             }
             if ($EnableEmailDeltaSync == 1) {
-                $this->dataHelper->getSendEmail('Delta sync done successfully.',Data::SUCCESS, null);
+                $this->emailHelper->sendEmail('Delta sync done successfully.', Constants::SUCCESS, null);
             }
             return $responseBody;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 }

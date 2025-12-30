@@ -14,7 +14,8 @@ namespace Coveo\CoveoConnector\Observer\Backend;
 
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Quote\Model\ResourceModel\Quote;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 class CatalogProductSaveBeforeObserver implements ObserverInterface
@@ -25,9 +26,9 @@ class CatalogProductSaveBeforeObserver implements ObserverInterface
     protected $quote;
 
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
 
     /**
      * @var CoveoLogger
@@ -36,17 +37,17 @@ class CatalogProductSaveBeforeObserver implements ObserverInterface
 
     /**
      * @param Quote $quote
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
      * @param CoveoLogger $coveoLogger
      */
     public function __construct(
         Quote $quote,
-        Data $dataHelper,
+        EmailHelper $emailHelper,
         CoveoLogger $coveoLogger
     )
     {
         $this->quote = $quote;
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
         $this->coveoLogger = $coveoLogger;
     }
 
@@ -90,7 +91,7 @@ class CatalogProductSaveBeforeObserver implements ObserverInterface
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         $this->_recollectQuotes($productId, $productStatus);
     }

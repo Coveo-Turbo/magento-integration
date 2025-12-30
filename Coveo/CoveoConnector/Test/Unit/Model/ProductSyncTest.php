@@ -8,7 +8,9 @@ namespace Coveo\CoveoConnector\Test\Unit\Model;
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductDataBuilder;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentProductHelper;
@@ -33,9 +35,14 @@ class ProductSyncTest extends TestCase
     private $productSync;
 
     /**
-     * @var Data|\PHPUnit\Framework\MockObject\MockObject
+     * @var EmailHelper|\PHPUnit\Framework\MockObject\MockObject
      */
-    private $dataHelperMock;
+    private $emailHelperMock;
+
+    /**
+     * @var ProductDataBuilder|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $productDataBuilderMock;
 
     /**
      * @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject
@@ -74,7 +81,8 @@ class ProductSyncTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->dataHelperMock = $this->createMock(Data::class);
+        $this->emailHelperMock = $this->createMock(EmailHelper::class);
+        $this->productDataBuilderMock = $this->createMock(ProductDataBuilder::class);
         $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
         $this->productRepositoryMock = $this->createMock(ProductRepository::class);
@@ -88,7 +96,8 @@ class ProductSyncTest extends TestCase
         $this->productSync = $objectManager->getObject(
             ProductSync::class,
             [
-                'dataHelper' => $this->dataHelperMock,
+                'emailHelper' => $this->emailHelperMock,
+                'productDataBuilder' => $this->productDataBuilderMock,
                 'configHelper' => $this->configHelperMock,
                 'coveoLogger' => $this->loggerMock,
                 'productRepository' => $this->productRepositoryMock,
@@ -146,10 +155,10 @@ class ProductSyncTest extends TestCase
             ->method('error')
             ->with($exceptionMessage);
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with($exceptionMessage, Data::ERROR, null);
+            ->method('sendEmail')
+            ->with($exceptionMessage, Constants::ERROR, null);
 
         $result = $this->productSync->getProductsById($productId);
 
@@ -253,9 +262,9 @@ class ProductSyncTest extends TestCase
             ->with($this->stringContains($exceptionMessage));
 
         // Should NOT send email (unlike getProductsById)
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->never())
-            ->method('getSendEmail');
+            ->method('sendEmail');
 
         $result = $this->productSync->getProductSkusByIds($productIds);
 
@@ -335,10 +344,10 @@ class ProductSyncTest extends TestCase
             ->method('error')
             ->with($exceptionMessage);
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with($exceptionMessage, Data::ERROR, null);
+            ->method('sendEmail')
+            ->with($exceptionMessage, Constants::ERROR, null);
 
         $result = $this->productSync->getSyncToCoveoSource($productData, $apiUrl, $apiKey);
 
@@ -397,7 +406,8 @@ class ProductSyncTest extends TestCase
                 $this->createMock(ProductLinkManagementInterface::class),
                 $this->createMock(StoreRepositoryInterface::class),
                 $this->productRepositoryMock,
-                $this->dataHelperMock,
+                $this->emailHelperMock,
+                $this->productDataBuilderMock,
                 $this->configHelperMock,
                 $this->streamApiMock,
                 $this->createMock(DateTime::class),
@@ -451,7 +461,7 @@ class ProductSyncTest extends TestCase
 
         $productSyncMock->expects($this->once())
             ->method('getTableRecords')
-            ->with('test_table', Data::PENDING, 'U')
+            ->with('test_table', Constants::PENDING, 'U')
             ->willReturn([]);
 
         // Stream API should not be called
@@ -474,8 +484,8 @@ class ProductSyncTest extends TestCase
 
         $testData = [
             [
-                Data::RECORD_ID => 1,
-                Data::JSON_STRING => json_encode(['ec_sku' => 'SKU1'])
+                Constants::RECORD_ID => 1,
+                Constants::JSON_STRING => json_encode(['ec_sku' => 'SKU1'])
             ]
         ];
 
@@ -532,7 +542,7 @@ class ProductSyncTest extends TestCase
 
         $productSyncMock->expects($this->once())
             ->method('getTableRecords')
-            ->with('test_table', Data::PENDING, 'D')
+            ->with('test_table', Constants::PENDING, 'D')
             ->willReturn([]);
 
         // Stream API should not be called
@@ -553,16 +563,16 @@ class ProductSyncTest extends TestCase
 
         $testData = [
             [
-                Data::RECORD_ID => 1,
-                Data::PRODUCT_SKU => 'SKU1',
+                Constants::RECORD_ID => 1,
+                Constants::PRODUCT_SKU => 'SKU1',
                     // disableProductToCoveo uses JSON_STRING to extract documentId if present
-                Data::JSON_STRING => json_encode(['documentId' => 'doc1'])
+                Constants::JSON_STRING => json_encode(['documentId' => 'doc1'])
             ]
         ];
 
         $productSyncMock->expects($this->once())
             ->method('getTableRecords')
-            ->with('test_table', Data::PENDING, 'D')
+            ->with('test_table', Constants::PENDING, 'D')
             ->willReturn($testData);
 
         // Expect File Container Sequence
@@ -679,10 +689,10 @@ class ProductSyncTest extends TestCase
             ->method('error')
             ->with('Database error');
         
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with('Database error', Data::ERROR, null);
+            ->method('sendEmail')
+            ->with('Database error', Constants::ERROR, null);
         
         $result = $this->productSync->getTableRecords('test_table');
         
@@ -912,10 +922,10 @@ class ProductSyncTest extends TestCase
             ->method('error')
             ->with($this->stringContains('Error purging sync table'));
         
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with($this->stringContains('Table not found'), Data::ERROR, null);
+            ->method('sendEmail')
+            ->with($this->stringContains('Table not found'), Constants::ERROR, null);
         
         $result = $this->productSync->purgeSyncTableBeforeFullSync('test_sync_table');
         
@@ -1035,10 +1045,10 @@ class ProductSyncTest extends TestCase
             ->method('error')
             ->with('Table error');
         
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with('Table error', Data::ERROR, null);
+            ->method('sendEmail')
+            ->with('Table error', Constants::ERROR, null);
         
         $result = $this->productSync->deleteSyncedRecords('test_sync_table', 123);
         
@@ -1155,10 +1165,10 @@ class ProductSyncTest extends TestCase
             ->method('error')
             ->with('Query error');
         
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with('Query error', Data::ERROR, null);
+            ->method('sendEmail')
+            ->with('Query error', Constants::ERROR, null);
         
         $result = $this->productSync->checkDataExist('test_table', 'SKU', null, null, null);
         
@@ -1222,10 +1232,10 @@ class ProductSyncTest extends TestCase
             ->method('error')
             ->with('Database error');
         
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with('Database error', Data::ERROR, null);
+            ->method('sendEmail')
+            ->with('Database error', Constants::ERROR, null);
         
         // Exception is caught in checkDataExist which is called by setDisableProduct
         // checkDataExist returns null on exception, but setDisableProduct continues
@@ -1331,10 +1341,10 @@ class ProductSyncTest extends TestCase
             ->method('error')
             ->with('Table check error');
         
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with('Table check error', Data::ERROR, null);
+            ->method('sendEmail')
+            ->with('Table check error', Constants::ERROR, null);
         
         $result = $this->productSync->getSharedCatalogSkus(5);
         
@@ -1401,10 +1411,10 @@ class ProductSyncTest extends TestCase
             ->method('error')
             ->with('Query error');
         
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with('Query error', Data::ERROR, null);
+            ->method('sendEmail')
+            ->with('Query error', Constants::ERROR, null);
         
         $result = $this->productSync->getStoreLevelProductSku(1);
         
@@ -1465,10 +1475,10 @@ class ProductSyncTest extends TestCase
             ->method('error')
             ->with('Table error');
         
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with('Table error', Data::ERROR, null);
+            ->method('sendEmail')
+            ->with('Table error', Constants::ERROR, null);
         
         $result = $this->productSync->getCustomTableSku('custom_sync_table');
         

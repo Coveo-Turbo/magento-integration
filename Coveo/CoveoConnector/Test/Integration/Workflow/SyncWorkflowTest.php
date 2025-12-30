@@ -10,7 +10,6 @@ use PHPUnit\Framework\TestCase;
 use Magento\Framework\App\ResourceConnection;
 use Coveo\CoveoConnector\Model\Indexer\Product as ProductIndexer;
 use Coveo\CoveoConnector\Cron\ProcessChangelog;
-use Coveo\CoveoConnector\Helper\Data as DataHelper;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\ProductFactory;
@@ -37,11 +36,6 @@ class SyncWorkflowTest extends TestCase
      * @var ProcessChangelog
      */
     private $processChangelog;
-
-    /**
-     * @var DataHelper
-     */
-    private $dataHelper;
 
     /**
      * @var ConfigHelper
@@ -75,7 +69,6 @@ class SyncWorkflowTest extends TestCase
         $this->connection = $this->resourceConnection->getConnection();
         $this->productIndexer = $objectManager->get(ProductIndexer::class);
         $this->processChangelog = $objectManager->get(ProcessChangelog::class);
-        $this->dataHelper = $objectManager->get(DataHelper::class);
         $this->configHelper = $objectManager->get(ConfigHelper::class);
         $this->productRepository = $objectManager->get(ProductRepositoryInterface::class);
         $this->productFactory = $objectManager->get(ProductFactory::class);

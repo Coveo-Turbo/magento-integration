@@ -7,7 +7,8 @@ namespace Coveo\CoveoConnector\Test\Unit\Model;
 
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -23,9 +24,9 @@ class CoveoStreamApiTest extends TestCase
     private $streamApi;
 
     /**
-     * @var Data|\PHPUnit\Framework\MockObject\MockObject
+     * @var EmailHelper|\PHPUnit\Framework\MockObject\MockObject
      */
-    private $dataHelperMock;
+    private $emailHelperMock;
 
     /**
      * @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject
@@ -54,7 +55,7 @@ class CoveoStreamApiTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->dataHelperMock = $this->createMock(Data::class);
+        $this->emailHelperMock = $this->createMock(EmailHelper::class);
         $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->productCollectionHelperMock = $this->createMock(ProductCollectionHelper::class);
         $this->curlMock = $this->createMock(Curl::class);
@@ -65,7 +66,7 @@ class CoveoStreamApiTest extends TestCase
         $this->streamApi = $objectManager->getObject(
             CoveoStreamApi::class,
             [
-                'dataHelper' => $this->dataHelperMock,
+                'emailHelper' => $this->emailHelperMock,
                 'configHelper' => $this->configHelperMock,
                 'curl' => $this->curlMock,
                 'coveoLogger' => $this->loggerMock,
@@ -90,9 +91,9 @@ class CoveoStreamApiTest extends TestCase
             ->method('getDebugMode')
             ->willReturn(0);
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->never())
-            ->method('getSendEmail');
+            ->method('sendEmail');
 
         $this->curlMock
             ->expects($this->once())
@@ -144,9 +145,9 @@ class CoveoStreamApiTest extends TestCase
             ->method('getDebugMode')
             ->willReturn(0);
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->never())
-            ->method('getSendEmail');
+            ->method('sendEmail');
 
         $this->curlMock
             ->method('getStatus')
@@ -230,10 +231,10 @@ class CoveoStreamApiTest extends TestCase
             ->method('error')
             ->with($this->stringContains($exceptionMessage));
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with($exceptionMessage, Data::ERROR, null);
+            ->method('sendEmail')
+            ->with($exceptionMessage, Constants::ERROR, null);
 
         $result = $this->streamApi->getOpenStream($apiUrl, $apiKey, $organizationId, $sourceId);
 
@@ -459,10 +460,10 @@ class CoveoStreamApiTest extends TestCase
             ->method('error')
             ->with($this->stringContains($exceptionMessage));
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with($exceptionMessage, Data::ERROR, null);
+            ->method('sendEmail')
+            ->with($exceptionMessage, Constants::ERROR, null);
 
         $result = $this->streamApi->getAddUpdateStream($apiUrl, $apiKey, $jsonData);
 
@@ -618,10 +619,10 @@ class CoveoStreamApiTest extends TestCase
             ->method('error')
             ->with($this->stringContains($exceptionMessage));
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with($exceptionMessage, Data::ERROR, null);
+            ->method('sendEmail')
+            ->with($exceptionMessage, Constants::ERROR, null);
 
         $result = $this->streamApi->getCloseStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
 
@@ -824,10 +825,10 @@ class CoveoStreamApiTest extends TestCase
             ->method('error')
             ->with($this->stringContains($exceptionMessage));
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with($exceptionMessage, Data::ERROR, null);
+            ->method('sendEmail')
+            ->with($exceptionMessage, Constants::ERROR, null);
 
         $result = $this->streamApi->getChunkForStream($apiUrl, $apiKey, $organizationId, $sourceId, $streamId);
 
@@ -916,10 +917,10 @@ class CoveoStreamApiTest extends TestCase
             ->willReturn(200);
 
         // Should send success email when EnableEmailDelta is 1
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with('Open File Container : ' . $expectedResponse, Data::SUCCESS, null);
+            ->method('sendEmail')
+            ->with('Open File Container : ' . $expectedResponse, Constants::SUCCESS, null);
 
         $result = $this->streamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
 
@@ -953,10 +954,10 @@ class CoveoStreamApiTest extends TestCase
             ->method('error')
             ->with($exceptionMessage);
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with($exceptionMessage, Data::ERROR, null);
+            ->method('sendEmail')
+            ->with($exceptionMessage, Constants::ERROR, null);
 
         $result = $this->streamApi->getOpenFileContainer($apiUrl, $apiKey, $organizationId);
 
@@ -1107,10 +1108,10 @@ class CoveoStreamApiTest extends TestCase
             ->expects($this->atLeastOnce())
             ->method('error');
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with($exceptionMessage, Data::ERROR, null);
+            ->method('sendEmail')
+            ->with($exceptionMessage, Constants::ERROR, null);
 
         $result = $this->streamApi->getFileUpdateContainer($apiUrl, $jsonData);
 
@@ -1195,10 +1196,10 @@ class CoveoStreamApiTest extends TestCase
             ->willReturn($expectedResponse);
 
         // Should send success email when EnableEmailDelta is 1
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with('Delta sync done successfully.', Data::SUCCESS, null);
+            ->method('sendEmail')
+            ->with('Delta sync done successfully.', Constants::SUCCESS, null);
 
         $result = $this->streamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $fileId, $sourceId);
 
@@ -1234,10 +1235,10 @@ class CoveoStreamApiTest extends TestCase
             ->method('error')
             ->with($exceptionMessage);
 
-        $this->dataHelperMock
+        $this->emailHelperMock
             ->expects($this->once())
-            ->method('getSendEmail')
-            ->with($exceptionMessage, Data::ERROR, null);
+            ->method('sendEmail')
+            ->with($exceptionMessage, Constants::ERROR, null);
 
         $result = $this->streamApi->getCloseFileContainer($apiUrl, $apiKey, $organizationId, $fileId, $sourceId);
 

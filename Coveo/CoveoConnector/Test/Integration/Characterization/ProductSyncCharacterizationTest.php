@@ -17,7 +17,6 @@ use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Magento\Framework\App\ResourceConnection;
 use Coveo\CoveoConnector\Model\ProductSync;
-use Coveo\CoveoConnector\Helper\Data as DataHelper;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\ProductFactory;
 use Magento\Store\Model\StoreManagerInterface;
@@ -29,11 +28,6 @@ class ProductSyncCharacterizationTest extends TestCase
      * @var ProductSync
      */
     private $productSync;
-
-    /**
-     * @var DataHelper
-     */
-    private $dataHelper;
 
     /**
      * @var ResourceConnection
@@ -74,7 +68,6 @@ class ProductSyncCharacterizationTest extends TestCase
     {
         $objectManager = Bootstrap::getObjectManager();
         $this->productSync = $objectManager->get(ProductSync::class);
-        $this->dataHelper = $objectManager->get(DataHelper::class);
         $this->resourceConnection = $objectManager->get(ResourceConnection::class);
         $this->connection = $this->resourceConnection->getConnection();
         $this->productRepository = $objectManager->get(ProductRepositoryInterface::class);

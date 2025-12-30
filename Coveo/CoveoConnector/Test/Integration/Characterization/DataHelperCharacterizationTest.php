@@ -10,12 +10,13 @@
  * - DictionaryHelper: Dictionary field/store methods
  * - CategoryFilterHelper: Category filtering logic
  * - StoreHelper: Store-related configuration
+ * - ProductDataBuilder: Product transformation to Coveo documents
+ * - EmailHelper: Email notifications
  */
 namespace Coveo\CoveoConnector\Test\Integration\Characterization;
 
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
-use Coveo\CoveoConnector\Helper\Data as DataHelper;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryFilterHelper;
@@ -29,9 +30,6 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 
 class DataHelperCharacterizationTest extends TestCase
 {
-    /** @var DataHelper */
-    private $dataHelper;
-
     /** @var ConfigHelper */
     private $configHelper;
 
@@ -68,7 +66,6 @@ class DataHelperCharacterizationTest extends TestCase
     protected function setUp(): void
     {
         $objectManager = Bootstrap::getObjectManager();
-        $this->dataHelper = $objectManager->get(DataHelper::class);
         $this->configHelper = $objectManager->get(ConfigHelper::class);
         $this->dictionaryHelper = $objectManager->get(DictionaryHelper::class);
         $this->categoryFilterHelper = $objectManager->get(CategoryFilterHelper::class);

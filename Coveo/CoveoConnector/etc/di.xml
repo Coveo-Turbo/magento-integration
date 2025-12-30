@@ -46,15 +46,4 @@
             </argument>
         </arguments>
     </type>
-    
-    <!-- Inject helpers into Data.php for delegation pattern -->
-    <type name="Coveo\CoveoConnector\Helper\Data">
-        <arguments>
-            <argument name="categoryCacheHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper</argument>
-            <argument name="productUrlHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Product\ProductUrlHelper</argument>
-            <argument name="stockHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Stock\StockHelper</argument>
-            <argument name="attributeCacheHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper</argument>
-            <argument name="dictionaryHelper" xsi:type="object">Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper</argument>
-        </arguments>
-    </type>
 </config>

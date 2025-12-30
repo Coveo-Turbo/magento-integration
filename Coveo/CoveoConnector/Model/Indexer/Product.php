@@ -25,7 +25,6 @@ use Magento\Store\Model\StoreManagerInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Framework\Api\SearchCriteriaBuilderFactory;
-use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
@@ -34,6 +33,7 @@ use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
+use Coveo\CoveoConnector\Api\Constants;
 
 /**
  * Class Product
@@ -66,11 +66,6 @@ class Product implements ActionInterface, MviewActionInterface
      * @var ResourceConnection
      */
     private $resourceConnection;
-    
-    /**
-     * @var Data
-     */
-    private $dataHelper;
     
     /**
      * @var ConfigHelper
@@ -127,7 +122,6 @@ class Product implements ActionInterface, MviewActionInterface
      * @param ProductRepositoryInterface $productRepository
      * @param StoreManagerInterface $storeManager
      * @param ResourceConnection $resourceConnection
-     * @param Data $dataHelper
      * @param ConfigHelper $configHelper
      * @param CoveoLogger $coveoLogger
      * @param DateTime $dateTime
@@ -144,7 +138,6 @@ class Product implements ActionInterface, MviewActionInterface
         ProductRepositoryInterface $productRepository,
         StoreManagerInterface $storeManager,
         ResourceConnection $resourceConnection,
-        Data $dataHelper,
         ConfigHelper $configHelper,
         CoveoLogger $coveoLogger,
         DateTime $dateTime,
@@ -161,7 +154,6 @@ class Product implements ActionInterface, MviewActionInterface
         $this->storeManager = $storeManager;
         $this->resourceConnection = $resourceConnection;
         $this->dateTime = $dateTime;
-        $this->dataHelper = $dataHelper;
         $this->configHelper = $configHelper;
         $this->coveoLogger = $coveoLogger;
         $this->productSync = $productSync;
@@ -271,7 +263,7 @@ class Product implements ActionInterface, MviewActionInterface
     protected function queueProductsForSync(array $productIds): int
     {
         $connection = $this->resourceConnection->getConnection();
-        $tableName = Data::COVEO_RECORD_TABLE;
+        $tableName = Constants::COVEO_RECORD_TABLE;
         $count = 0;
         $debugMode = $this->productCollectionHelper->getDebugMode();
         
@@ -442,7 +434,7 @@ class Product implements ActionInterface, MviewActionInterface
                 $connection->select()
                     ->from($tableName, ['record_id'])
                     ->where('product_sku = ?', $sku)
-                    ->where('sync_status = ?', Data::PENDING)
+                    ->where('sync_status = ?', Constants::PENDING)
                     ->where('action = ?', 'D')
             );
             
@@ -451,13 +443,13 @@ class Product implements ActionInterface, MviewActionInterface
                 try {
                     // Build minimal JSON with documentId for deletion
                     $deleteData = [
-                        Data::DOCUMENTID => 'product://' . $productId
+                        Constants::DOCUMENTID => 'product://' . $productId
                     ];
                     
                     $rowsInserted = (int)$connection->insert($tableName, [
                         'product_sku' => $sku,
                         'parent_id' => null,
-                        'sync_status' => Data::PENDING,
+                        'sync_status' => Constants::PENDING,
                         'json_string' => json_encode($deleteData),
                         'action' => 'D',
                         'timestamp' => $this->dateTime->gmtDate()

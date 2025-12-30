@@ -28,7 +28,6 @@ use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Model\Indexer\Product as ProductIndexer;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
-use Coveo\CoveoConnector\Helper\Data;
 use Magento\Framework\App\Area;
 use Magento\Framework\App\State;
 
@@ -58,11 +57,6 @@ class ProcessChangelogCommand extends Command
     protected $coveoLogger;
 
     /**
-     * @var Data
-     */
-    protected $dataHelper;
-
-    /**
      * @var State
      */
     protected $state;
@@ -86,7 +80,6 @@ class ProcessChangelogCommand extends Command
      * @param IndexerRegistry $indexerRegistry
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
-     * @param Data $dataHelper
      * @param State $state
      * @param ViewCollectionFactory $viewCollectionFactory
      * @param ProductIndexer $productIndexer
@@ -97,7 +90,6 @@ class ProcessChangelogCommand extends Command
         IndexerRegistry $indexerRegistry,
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
-        Data $dataHelper,
         State $state,
         ViewCollectionFactory $viewCollectionFactory,
         ProductIndexer $productIndexer,
@@ -107,7 +99,6 @@ class ProcessChangelogCommand extends Command
         $this->indexerRegistry = $indexerRegistry;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
-        $this->dataHelper = $dataHelper;
         $this->state = $state;
         $this->viewCollectionFactory = $viewCollectionFactory;
         $this->productIndexer = $productIndexer;

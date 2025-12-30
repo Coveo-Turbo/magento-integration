@@ -11,7 +11,8 @@
 namespace Coveo\CoveoConnector\Test\Unit\Cron;
 
 use Coveo\CoveoConnector\Cron\ProcessChangelog;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\ProductSync;
@@ -37,9 +38,9 @@ class ProcessChangelogTest extends TestCase
     protected $indexerRegistryMock;
 
     /**
-     * @var Data|\PHPUnit\Framework\MockObject\MockObject
+     * @var EmailHelper|\PHPUnit\Framework\MockObject\MockObject
      */
-    protected $dataHelperMock;
+    protected $emailHelperMock;
 
     /**
      * @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject
@@ -64,7 +65,7 @@ class ProcessChangelogTest extends TestCase
     protected function setUp(): void
     {
         $this->indexerRegistryMock = $this->createMock(IndexerRegistry::class);
-        $this->dataHelperMock = $this->createMock(Data::class);
+        $this->emailHelperMock = $this->createMock(EmailHelper::class);
         $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->productSyncMock = $this->createMock(ProductSync::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
@@ -75,7 +76,7 @@ class ProcessChangelogTest extends TestCase
             ProcessChangelog::class,
             [
                 'indexerRegistry' => $this->indexerRegistryMock,
-                'dataHelper' => $this->dataHelperMock,
+                'emailHelper' => $this->emailHelperMock,
                 'configHelper' => $this->configHelperMock,
                 'productSync' => $this->productSyncMock,
                 'coveoLogger' => $this->loggerMock,
@@ -362,11 +363,11 @@ class ProcessChangelogTest extends TestCase
             ->method('error')
             ->with($this->stringContains('Cron ProcessChangelog error: Indexer not found'));
 
-        $this->dataHelperMock->expects($this->once())
-            ->method('getSendEmail')
+        $this->emailHelperMock->expects($this->once())
+            ->method('sendEmail')
             ->with(
                 $this->stringContains('Indexer not found'),
-                Data::ERROR,
+                Constants::ERROR,
                 null
             );
 
@@ -400,11 +401,11 @@ class ProcessChangelogTest extends TestCase
                 $errorCalls[] = $message;
             });
 
-        $this->dataHelperMock->expects($this->once())
-            ->method('getSendEmail')
+        $this->emailHelperMock->expects($this->once())
+            ->method('sendEmail')
             ->with(
                 $this->stringContains('Primary exception'),
-                Data::ERROR,
+                Constants::ERROR,
                 null
             );
 
@@ -443,8 +444,8 @@ class ProcessChangelogTest extends TestCase
             ->method('error')
             ->with($this->stringContains('Indexer execution failed'));
 
-        $this->dataHelperMock->expects($this->once())
-            ->method('getSendEmail');
+        $this->emailHelperMock->expects($this->once())
+            ->method('sendEmail');
 
         $result = $this->cron->execute();
 
@@ -476,11 +477,11 @@ class ProcessChangelogTest extends TestCase
             ->method('error')
             ->with($this->stringContains('Database error'));
 
-        $this->dataHelperMock->expects($this->once())
-            ->method('getSendEmail')
+        $this->emailHelperMock->expects($this->once())
+            ->method('sendEmail')
             ->with(
                 $this->stringContains('Database error'),
-                Data::ERROR,
+                Constants::ERROR,
                 null
             );
 

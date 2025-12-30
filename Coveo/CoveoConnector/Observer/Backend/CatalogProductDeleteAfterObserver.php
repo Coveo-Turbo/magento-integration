@@ -15,7 +15,8 @@ namespace Coveo\CoveoConnector\Observer\Backend;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -28,9 +29,9 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
     protected $storeRepository;
 
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
 
     /**
      * @var ConfigHelper
@@ -49,21 +50,21 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
 
     /**
      * @param StoreRepositoryInterface $storeRepository
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
      * @param ConfigHelper $configHelper
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      */
     public function __construct(
         StoreRepositoryInterface $storeRepository,
-        Data $dataHelper,
+        EmailHelper $emailHelper,
         ConfigHelper $configHelper,
         ProductSync $productSync,
         CoveoLogger $coveoLogger
     )
     {
         $this->storeRepository = $storeRepository;
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
         $this->configHelper = $configHelper;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
@@ -86,7 +87,7 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
                     // Use single table for deletion (dictionary fields handle all stores)
                     $apiKey = $this->configHelper->getApiKey();
                     $sourceId = $this->configHelper->getSourceId();
-                    $tableName = Data::COVEO_RECORD_TABLE;
+                    $tableName = Constants::COVEO_RECORD_TABLE;
                     if (!empty($apiKey) && !empty($sourceId)) {
                         $this->productSync->setDisableProduct($tableName, $sku);
                     }
@@ -95,9 +96,9 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
                     $sharedCatalogData = $this->productSync->getAllSharedCatalog();
                     if (!empty($sharedCatalogData)) {
                         foreach ($sharedCatalogData as $sharedCatalog) {
-                            $scApiKey = $sharedCatalog[Data::COVEO_API_KEY];
-                            $scSourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                            $scTableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalog[Data::ENTITY_ID];
+                            $scApiKey = $sharedCatalog[Constants::COVEO_API_KEY];
+                            $scSourceId = $sharedCatalog[Constants::COVEO_SOURCE_ID];
+                            $scTableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalog[Constants::ENTITY_ID];
                             if (!empty($scApiKey) && !empty($scSourceId)) {
                                 $this->productSync->setDisableProduct($scTableName, $sku);
                             }
@@ -106,7 +107,7 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
                 }
             } catch (\Exception $e) {
                 $this->coveoLogger->error($e->getMessage());
-                $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+                $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             }
         }
         return $this;

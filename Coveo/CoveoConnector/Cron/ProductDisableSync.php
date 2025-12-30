@@ -12,7 +12,6 @@
 
 namespace Coveo\CoveoConnector\Cron;
 
-use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -23,11 +22,6 @@ use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
  */
 class ProductDisableSync
 {
-    /**
-     * @var Data
-     */
-    protected $dataHelper;
-
     /**
      * @var ProductSync
      */
@@ -44,19 +38,16 @@ class ProductDisableSync
     protected $syncProgress;
 
     /**
-     * @param Data $dataHelper
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
      */
     public function __construct(
-        Data $dataHelper,
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
     )
     {
-        $this->dataHelper = $dataHelper;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;

@@ -10,7 +10,6 @@
 
 namespace Coveo\CoveoConnector\Test\Unit\Model\Indexer;
 
-use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
@@ -64,11 +63,6 @@ class ProductTest extends TestCase
     protected $resourceConnectionMock;
 
     /**
-     * @var Data|\PHPUnit\Framework\MockObject\MockObject
-     */
-    protected $dataHelperMock;
-
-    /**
      * @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject
      */
     protected $configHelperMock;
@@ -109,7 +103,6 @@ class ProductTest extends TestCase
         $this->productRepositoryMock = $this->createMock(ProductRepositoryInterface::class);
         $this->storeManagerMock = $this->createMock(StoreManagerInterface::class);
         $this->resourceConnectionMock = $this->createMock(ResourceConnection::class);
-        $this->dataHelperMock = $this->createMock(Data::class);
         $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
         $this->dateTimeMock = $this->createMock(DateTime::class);
@@ -126,7 +119,6 @@ class ProductTest extends TestCase
                 'productRepository' => $this->productRepositoryMock,
                 'storeManager' => $this->storeManagerMock,
                 'resourceConnection' => $this->resourceConnectionMock,
-                'dataHelper' => $this->dataHelperMock,
                 'configHelper' => $this->configHelperMock,
                 'coveoLogger' => $this->loggerMock,
                 'dateTime' => $this->dateTimeMock,
