@@ -9,6 +9,11 @@ use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Helper\Data;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductUrlHelper;
+use Coveo\CoveoConnector\Helper\Stock\StockHelper;
+use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Encryption\EncryptorInterface;
@@ -16,85 +21,72 @@ use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
 
 class DataTest extends TestCase
 {
-    /**
-     * @var Data
-     */
+    /** @var Data */
     private $helper;
 
-    /**
-     * @var ScopeConfigInterface|\PHPUnit\Framework\MockObject\MockObject
-     */
+    /** @var ScopeConfigInterface|\PHPUnit\Framework\MockObject\MockObject */
     private $scopeConfigMock;
 
-    /**
-     * @var EncryptorInterface|\PHPUnit\Framework\MockObject\MockObject
-     */
+    /** @var EncryptorInterface|\PHPUnit\Framework\MockObject\MockObject */
     private $encryptorMock;
 
-    /**
-     * @var \Magento\Store\Model\StoreManagerInterface|\PHPUnit\Framework\MockObject\MockObject
-     */
+    /** @var \Magento\Store\Model\StoreManagerInterface|\PHPUnit\Framework\MockObject\MockObject */
     private $storeManagerMock;
 
-    /**
-     * @var \Magento\Framework\Mail\Template\TransportBuilder|\PHPUnit\Framework\MockObject\MockObject
-     */
-    private $transportBuilderMock;
-
-    /**
-     * @var \Magento\Framework\Translate\Inline\StateInterface|\PHPUnit\Framework\MockObject\MockObject
-     */
-    private $inlineTranslationMock;
-
-    /**
-     * @var CoveoLogger|\PHPUnit\Framework\MockObject\MockObject
-     */
+    /** @var CoveoLogger|\PHPUnit\Framework\MockObject\MockObject */
     private $loggerMock;
 
-    /**
-     * @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject
-     */
+    /** @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject */
     private $configHelperMock;
 
-    /**
-     * @var EmailHelper|\PHPUnit\Framework\MockObject\MockObject
-     */
+    /** @var EmailHelper|\PHPUnit\Framework\MockObject\MockObject */
     private $emailHelperMock;
+
+    /** @var CategoryCacheHelper|\PHPUnit\Framework\MockObject\MockObject */
+    private $categoryCacheHelperMock;
+
+    /** @var ProductUrlHelper|\PHPUnit\Framework\MockObject\MockObject */
+    private $productUrlHelperMock;
+
+    /** @var StockHelper|\PHPUnit\Framework\MockObject\MockObject */
+    private $stockHelperMock;
+
+    /** @var AttributeCacheHelper|\PHPUnit\Framework\MockObject\MockObject */
+    private $attributeCacheHelperMock;
+
+    /** @var DictionaryHelper|\PHPUnit\Framework\MockObject\MockObject */
+    private $dictionaryHelperMock;
 
     protected function setUp(): void
     {
         $this->scopeConfigMock = $this->createMock(ScopeConfigInterface::class);
         $this->encryptorMock = $this->createMock(EncryptorInterface::class);
         $this->storeManagerMock = $this->createMock(\Magento\Store\Model\StoreManagerInterface::class);
-        $this->transportBuilderMock = $this->createMock(\Magento\Framework\Mail\Template\TransportBuilder::class);
-        $this->inlineTranslationMock = $this->createMock(\Magento\Framework\Translate\Inline\StateInterface::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
         $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->emailHelperMock = $this->createMock(EmailHelper::class);
+        $this->categoryCacheHelperMock = $this->createMock(CategoryCacheHelper::class);
+        $this->productUrlHelperMock = $this->createMock(ProductUrlHelper::class);
+        $this->stockHelperMock = $this->createMock(StockHelper::class);
+        $this->attributeCacheHelperMock = $this->createMock(AttributeCacheHelper::class);
+        $this->dictionaryHelperMock = $this->createMock(DictionaryHelper::class);
 
         $objectManager = new ObjectManager($this);
 
-        // Create helper with minimal required dependencies
-        // Helpers are explicitly set to null to test fallback behavior
         $this->helper = $objectManager->getObject(
             Data::class,
             [
                 'scopeConfig' => $this->scopeConfigMock,
                 'encryptor' => $this->encryptorMock,
                 'storeManager' => $this->storeManagerMock,
-                'transportBuilder' => $this->transportBuilderMock,
-                'inlineTranslation' => $this->inlineTranslationMock,
                 'coveoLogger' => $this->loggerMock,
                 'configHelper' => $this->configHelperMock,
                 'emailHelper' => $this->emailHelperMock,
-                'categoryFilterHelper' => null,
-                'categoryCacheHelper' => null,
-                'dictionaryHelper' => null,
-                'stockHelper' => null,
-                'attributeCacheHelper' => null,
-                'parentProductHelper' => null,
-                'productUrlHelper' => null,
-                'productCollectionHelper' => null
+                'categoryCacheHelper' => $this->categoryCacheHelperMock,
+                'productUrlHelper' => $this->productUrlHelperMock,
+                'stockHelper' => $this->stockHelperMock,
+                'attributeCacheHelper' => $this->attributeCacheHelperMock,
+                'dictionaryHelper' => $this->dictionaryHelperMock
             ]
         );
     }

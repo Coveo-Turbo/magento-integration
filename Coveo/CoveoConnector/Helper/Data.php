@@ -238,27 +238,27 @@ class Data extends AbstractHelper implements Constants
     // ============================================================================
 
     /**
-     * @var CategoryCacheHelper|null
+     * @var CategoryCacheHelper
      */
     protected $categoryCacheHelper;
 
     /**
-     * @var ProductUrlHelper|null
+     * @var ProductUrlHelper
      */
     protected $productUrlHelper;
 
     /**
-     * @var StockHelper|null
+     * @var StockHelper
      */
     protected $stockHelper;
 
     /**
-     * @var AttributeCacheHelper|null
+     * @var AttributeCacheHelper
      */
     protected $attributeCacheHelper;
 
     /**
-     * @var DictionaryHelper|null
+     * @var DictionaryHelper
      */
     protected $dictionaryHelper;
 
@@ -315,12 +315,12 @@ class Data extends AbstractHelper implements Constants
         CoveoLogger $coveoLogger,
         ProductRepositoryInterface $productRepository,
         ConfigHelper $configHelper,
-        EmailHelper $emailHelper = null,
-        CategoryCacheHelper $categoryCacheHelper = null,
-        ProductUrlHelper $productUrlHelper = null,
-        StockHelper $stockHelper = null,
-        AttributeCacheHelper $attributeCacheHelper = null,
-        DictionaryHelper $dictionaryHelper = null
+        EmailHelper $emailHelper,
+        CategoryCacheHelper $categoryCacheHelper,
+        ProductUrlHelper $productUrlHelper,
+        StockHelper $stockHelper,
+        AttributeCacheHelper $attributeCacheHelper,
+        DictionaryHelper $dictionaryHelper
     )
     {
         parent::__construct($context);
@@ -366,19 +366,7 @@ class Data extends AbstractHelper implements Constants
      */
     public function buildProductSeoUrl($product)
     {
-        if ($this->productUrlHelper) {
-            return $this->productUrlHelper->buildProductSeoUrl($product);
-        }
-        // Fallback
-        $urlKey = $product->getData(self::URL_KEY);
-        if (!$urlKey) {
-            return $this->getProductUrl($product);
-        }
-        $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
-        $store = $this->storeManager->getStore($storeId);
-        $baseUrl = rtrim($store->getBaseUrl(\Magento\Framework\UrlInterface::URL_TYPE_WEB), '/');
-        $urlSuffix = $this->scopeConfig->getValue('catalog/seo/product_url_suffix', ScopeInterface::SCOPE_STORE, $storeId);
-        return $baseUrl . '/' . $urlKey . ($urlSuffix ?: '');
+        return $this->productUrlHelper->buildProductSeoUrl($product);
     }
 
     /**
@@ -390,18 +378,7 @@ class Data extends AbstractHelper implements Constants
      */
     public function getCategoryName($product)
     {
-        if ($this->categoryCacheHelper) {
-            return $this->categoryCacheHelper->getCategoryName($product, [$this, 'getSendEmail']);
-        }
-        // Minimal fallback - return empty structure
-        return [
-            self::CAT_CATEGORY_LEVEL_1_NAME => [],
-            self::CAT_CATEGORY_LEVEL_2_NAME => [],
-            self::CAT_CATEGORY_LEVEL_3_NAME => [],
-            self::CAT_CATEGORY_LEVEL_1_URL => [],
-            self::CAT_CATEGORY_LEVEL_2_URL => [],
-            self::CAT_CATEGORY_LEVEL_3_URL => []
-        ];
+        return $this->categoryCacheHelper->getCategoryName($product, [$this, 'getSendEmail']);
     }
 
     /**
@@ -415,18 +392,7 @@ class Data extends AbstractHelper implements Constants
      */
     protected function getCategoryNameFromCache($categoryIds, $storeId)
     {
-        if ($this->categoryCacheHelper) {
-            return $this->categoryCacheHelper->getCategoryNameFromCache($categoryIds, $storeId);
-        }
-        // Minimal fallback - return empty structure
-        return [
-            self::CAT_CATEGORY_LEVEL_1_NAME => [],
-            self::CAT_CATEGORY_LEVEL_2_NAME => [],
-            self::CAT_CATEGORY_LEVEL_3_NAME => [],
-            self::CAT_CATEGORY_LEVEL_1_URL => [],
-            self::CAT_CATEGORY_LEVEL_2_URL => [],
-            self::CAT_CATEGORY_LEVEL_3_URL => []
-        ];
+        return $this->categoryCacheHelper->getCategoryNameFromCache($categoryIds, $storeId);
     }
 
     /**
@@ -439,15 +405,7 @@ class Data extends AbstractHelper implements Constants
      */
     public function getProductImageUrl($product, $imageType)
     {
-        if ($this->productUrlHelper) {
-            return $this->productUrlHelper->getProductImageUrl($product, $imageType, [$this, 'getSendEmail']);
-        }
-        // Fallback
-        $storeId = $product->getStoreId() ?: $this->storeManager->getStore()->getId();
-        $initialEnvironment = $this->appEmulation->startEnvironmentEmulation($storeId, \Magento\Framework\App\Area::AREA_FRONTEND, true);
-        $url = $this->imageHelper->init($product, $imageType)->getUrl();
-        $this->appEmulation->stopEnvironmentEmulation($initialEnvironment);
-        return $url;
+        return $this->productUrlHelper->getProductImageUrl($product, $imageType, [$this, 'getSendEmail']);
     }
 
     /**
@@ -459,10 +417,7 @@ class Data extends AbstractHelper implements Constants
      */
     public function getProductUrl($product)
     {
-        if ($this->productUrlHelper) {
-            return $this->productUrlHelper->getProductUrl($product, [$this, 'getSendEmail']);
-        }
-        return $this->frontUrlModel->getUrl('catalog/product/view', ['_nosid' => true, 'id' => $product->getId()]);
+        return $this->productUrlHelper->getProductUrl($product, [$this, 'getSendEmail']);
     }
 
     /**
@@ -792,12 +747,7 @@ class Data extends AbstractHelper implements Constants
      */
     public function getSendEmail($message, $status, $store)
     {
-        if ($this->emailHelper) {
-            $this->emailHelper->sendEmail($message, $status, $store);
-        } else {
-            // Fallback for backward compatibility if EmailHelper not injected
-            $this->coveoLogger->warning('EmailHelper not available, email not sent');
-        }
+        $this->emailHelper->sendEmail($message, $status, $store);
     }
 
     // ============================================================================
@@ -813,16 +763,7 @@ class Data extends AbstractHelper implements Constants
      */
     protected function getStockStatusCached($productId)
     {
-        if ($this->stockHelper) {
-            return $this->stockHelper->getStockStatusCached($productId);
-        }
-        // Fallback: use stockRegistry directly if helper not injected
-        try {
-            $stockItem = $this->stockRegistry->getStockItem($productId);
-            return $stockItem->getIsInStock() ? 1 : 0;
-        } catch (\Exception $e) {
-            return 0;
-        }
+        return $this->stockHelper->getStockStatusCached($productId);
     }
 
     /**
@@ -836,15 +777,7 @@ class Data extends AbstractHelper implements Constants
      */
     protected function getAttributeTextCached($product, $attributeCode, $value)
     {
-        if ($this->attributeCacheHelper) {
-            return $this->attributeCacheHelper->getAttributeTextCached($product, $attributeCode, $value);
-        }
-        // Fallback: use product's getAttributeText method
-        try {
-            return $product->getAttributeText($attributeCode);
-        } catch (\Exception $e) {
-            return null;
-        }
+        return $this->attributeCacheHelper->getAttributeTextCached($product, $attributeCode, $value);
     }
 
     /**
@@ -858,11 +791,7 @@ class Data extends AbstractHelper implements Constants
      */
     protected function formatAttributeValueCached($product, $attributeCode, $value)
     {
-        if ($this->attributeCacheHelper) {
-            return $this->attributeCacheHelper->formatAttributeValueCached($product, $attributeCode, $value);
-        }
-        // Fallback: use local formatAttributeSourceValue method
-        return $this->formatAttributeSourceValue($product, $attributeCode, $value);
+        return $this->attributeCacheHelper->formatAttributeValueCached($product, $attributeCode, $value);
     }
 
     /**
@@ -874,11 +803,7 @@ class Data extends AbstractHelper implements Constants
      */
     protected function isDictionaryField($attributeCode)
     {
-        if ($this->dictionaryHelper) {
-            return $this->dictionaryHelper->isDictionaryField($attributeCode);
-        }
-        // Fallback: return false (not a dictionary field)
-        return false;
+        return $this->dictionaryHelper->isDictionaryField($attributeCode);
     }
 
     /**
@@ -891,13 +816,8 @@ class Data extends AbstractHelper implements Constants
      */
     protected function getDictionaryFieldValueCached($productId, $attributeCode)
     {
-        if ($this->dictionaryHelper) {
-            // Note: DictionaryHelper requires primaryStoreId, use current store as fallback
-            $storeId = $this->storeManager->getStore()->getId();
-            return $this->dictionaryHelper->getDictionaryFieldValueCached($productId, $attributeCode, $storeId);
-        }
-        // Fallback: return null (no dictionary value)
-        return null;
+        $storeId = $this->storeManager->getStore()->getId();
+        return $this->dictionaryHelper->getDictionaryFieldValueCached($productId, $attributeCode, $storeId);
     }
 
     /**
@@ -909,11 +829,7 @@ class Data extends AbstractHelper implements Constants
      */
     protected function getUrlDictionaryFieldValue($productId)
     {
-        if ($this->dictionaryHelper) {
-            $storeId = $this->storeManager->getStore()->getId();
-            return $this->dictionaryHelper->getUrlDictionaryFieldValue($productId, $storeId);
-        }
-        // Fallback: return null (no dictionary URL value)
-        return null;
+        $storeId = $this->storeManager->getStore()->getId();
+        return $this->dictionaryHelper->getUrlDictionaryFieldValue($productId, $storeId);
     }
 }
