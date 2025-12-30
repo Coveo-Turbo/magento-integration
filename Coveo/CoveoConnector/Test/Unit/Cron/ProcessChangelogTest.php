@@ -281,12 +281,20 @@ class ProcessChangelogTest extends TestCase
 
         $result = $this->cron->execute();
 
-        // Assert log messages contain expected content
+        // Assert log messages contain expected content and structure
         $this->assertCount(2, $loggedMessages);
-        $this->assertStringContainsString(count($productIds) . ' product IDs', $loggedMessages[0]);
-        $this->assertStringContainsString('version 100 to 105', $loggedMessages[0]);
-        $this->assertStringContainsString('Queued', $loggedMessages[1]);
-        $this->assertStringContainsString('version 105', $loggedMessages[1]);
+
+        // First log should mention the product count and version range in order
+        $this->assertMatchesRegularExpression(
+            '/\b' . count($productIds) . '\s+product IDs\b.*\bversion 100 to 105\b/',
+            $loggedMessages[0]
+        );
+
+        // Second log should mention that items are queued and the final version in order
+        $this->assertMatchesRegularExpression(
+            '/\bQueued\b.*\bversion 105\b/',
+            $loggedMessages[1]
+        );
         
         $this->assertTrue($result);
     }
@@ -491,9 +499,9 @@ class ProcessChangelogTest extends TestCase
         $this->assertTrue($result);
     }
 
-    // Test execute() - releases lock in finally block
+    // Test execute() - releases lock on success
 
-    public function testExecuteAlwaysReleasesLockInFinallyBlock()
+    public function testExecuteReleasesLockOnSuccess()
     {
         $productIds = [1, 2, 3];
         
@@ -506,7 +514,7 @@ class ProcessChangelogTest extends TestCase
         $this->syncProgressMock->expects($this->once())
             ->method('clearStopRequest');
 
-        // Expect lock release even on success
+        // Verify lock is released on success
         $this->syncProgressMock->expects($this->once())
             ->method('releaseDeltaSyncLock');
 
