@@ -38,16 +38,8 @@ use Magento\Framework\Translate\Inline\StateInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
-use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
-use Coveo\CoveoConnector\Helper\Config\StoreHelper;
-use Coveo\CoveoConnector\Helper\Category\CategoryFilterHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
-use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
-use Coveo\CoveoConnector\Helper\Stock\StockHelper;
-use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
-use Coveo\CoveoConnector\Helper\Product\ParentProductHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductUrlHelper;
-use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 
 /**
  * class Data
@@ -352,60 +344,18 @@ class Data extends AbstractHelper
     protected $dictionaryCacheLoaded = false;
 
     // ============================================================================
-    // EXTRACTED HELPER DEPENDENCIES
-    // These helpers contain extracted functionality from this class.
-    // Methods in this class delegate to these helpers for actual implementation.
+    // HELPER DEPENDENCIES (used for delegation)
     // ============================================================================
 
     /**
-     * @var ConfigHelper
-     */
-    protected $configHelper;
-
-    /**
-     * @var StoreHelper
-     */
-    protected $storeHelper;
-
-    /**
-     * @var CategoryFilterHelper
-     */
-    protected $categoryFilterHelper;
-
-    /**
-     * @var CategoryCacheHelper
+     * @var CategoryCacheHelper|null
      */
     protected $categoryCacheHelper;
 
     /**
-     * @var DictionaryHelper
-     */
-    protected $dictionaryHelper;
-
-    /**
-     * @var StockHelper
-     */
-    protected $stockHelper;
-
-    /**
-     * @var AttributeCacheHelper
-     */
-    protected $attributeCacheHelper;
-
-    /**
-     * @var ParentProductHelper
-     */
-    protected $parentProductHelper;
-
-    /**
-     * @var ProductUrlHelper
+     * @var ProductUrlHelper|null
      */
     protected $productUrlHelper;
-
-    /**
-     * @var ProductCollectionHelper
-     */
-    protected $productCollectionHelper;
 
     /**
      * @param Context $context
@@ -430,16 +380,8 @@ class Data extends AbstractHelper
      * @param StateInterface $inlineTranslation
      * @param CoveoLogger $coveoLogger
      * @param ProductRepositoryInterface $productRepository
-     * @param ConfigHelper|null $configHelper
-     * @param StoreHelper|null $storeHelper
-     * @param CategoryFilterHelper|null $categoryFilterHelper
      * @param CategoryCacheHelper|null $categoryCacheHelper
-     * @param DictionaryHelper|null $dictionaryHelper
-     * @param StockHelper|null $stockHelper
-     * @param AttributeCacheHelper|null $attributeCacheHelper
-     * @param ParentProductHelper|null $parentProductHelper
      * @param ProductUrlHelper|null $productUrlHelper
-     * @param ProductCollectionHelper|null $productCollectionHelper
      */
     public function __construct(
         Context $context,
@@ -464,16 +406,8 @@ class Data extends AbstractHelper
         StateInterface $inlineTranslation,
         CoveoLogger $coveoLogger,
         ProductRepositoryInterface $productRepository,
-        ConfigHelper $configHelper = null,
-        StoreHelper $storeHelper = null,
-        CategoryFilterHelper $categoryFilterHelper = null,
         CategoryCacheHelper $categoryCacheHelper = null,
-        DictionaryHelper $dictionaryHelper = null,
-        StockHelper $stockHelper = null,
-        AttributeCacheHelper $attributeCacheHelper = null,
-        ParentProductHelper $parentProductHelper = null,
-        ProductUrlHelper $productUrlHelper = null,
-        ProductCollectionHelper $productCollectionHelper = null
+        ProductUrlHelper $productUrlHelper = null
     )
     {
         parent::__construct($context);
@@ -499,17 +433,9 @@ class Data extends AbstractHelper
         $this->coveoLogger = $coveoLogger;
         $this->productRepository = $productRepository;
         
-        // Assign extracted helpers (optional dependencies for backward compatibility)
-        $this->configHelper = $configHelper;
-        $this->storeHelper = $storeHelper;
-        $this->categoryFilterHelper = $categoryFilterHelper;
+        // Assign helpers for delegation
         $this->categoryCacheHelper = $categoryCacheHelper;
-        $this->dictionaryHelper = $dictionaryHelper;
-        $this->stockHelper = $stockHelper;
-        $this->attributeCacheHelper = $attributeCacheHelper;
-        $this->parentProductHelper = $parentProductHelper;
         $this->productUrlHelper = $productUrlHelper;
-        $this->productCollectionHelper = $productCollectionHelper;
     }
 
     /**
