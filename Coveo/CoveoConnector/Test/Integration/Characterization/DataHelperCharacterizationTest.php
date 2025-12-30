@@ -182,7 +182,7 @@ class DataHelperCharacterizationTest extends TestCase
     }
 
     /**
-     * Characterization: getCategoryFilterAction returns string
+     * Characterization: getCategoryFilterAction returns string or null
      */
     public function testGetCategoryFilterActionReturnsString()
     {

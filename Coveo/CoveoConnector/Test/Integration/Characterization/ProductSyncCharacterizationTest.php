@@ -62,9 +62,9 @@ class ProductSyncCharacterizationTest extends TestCase
     private $storeManager;
 
     /**
-     * @var int Test product entity ID for cleanup
+     * @var array Test product entity IDs for cleanup
      */
-    private $testProductId;
+    private $testProductIds = [];
 
     /**
      * @var string Sync table name
@@ -96,10 +96,10 @@ class ProductSyncCharacterizationTest extends TestCase
             error_log('Characterization test cleanup failed: ' . $e->getMessage());
         }
 
-        // Clean up test product if one was created
-        if ($this->testProductId) {
+        // Clean up all test products created during tests
+        foreach ($this->testProductIds as $productId) {
             try {
-                $product = $this->productRepository->getById($this->testProductId);
+                $product = $this->productRepository->getById($productId);
                 $this->productRepository->delete($product);
             } catch (NoSuchEntityException $e) {
                 // Product already deleted
@@ -113,7 +113,7 @@ class ProductSyncCharacterizationTest extends TestCase
      * Characterization: checkDataExist verifies if sync record exists
      * Documents current behavior of existence checking logic
      */
-    public function testCheckDataExistReturnsBooleanForNonexistentRecord()
+    public function testCheckDataExistReturnsFalseForNonexistentRecord()
     {
         $nonexistentSku = 'nonexistent-sku-' . uniqid();
         
@@ -131,7 +131,8 @@ class ProductSyncCharacterizationTest extends TestCase
     }
 
     /**
-     * Characterization: checkDataExist returns true when record exists
+     * Characterization: checkDataExist returns record data array when record exists
+     * Documents current behavior: method returns an array of sync record data, not a boolean.
      */
     public function testCheckDataExistReturnsTrueForExistingRecord()
     {
@@ -145,7 +146,7 @@ class ProductSyncCharacterizationTest extends TestCase
         $product->setStatus(1); // Enabled
         $product->setTypeId('simple');
         $product = $this->productRepository->save($product);
-        $this->testProductId = $product->getId();
+        $this->testProductIds[] = $product->getId();
 
         // Insert sync record
         $this->connection->insert(
@@ -216,10 +217,10 @@ class ProductSyncCharacterizationTest extends TestCase
         $product->setStatus(1);
         $product->setTypeId('simple');
         $product = $this->productRepository->save($product);
-        $this->testProductId = $product->getId();
+        $this->testProductIds[] = $product->getId();
 
         // Call getProductsById
-        $result = $this->productSync->getProductsById($this->testProductId);
+        $result = $this->productSync->getProductsById($this->testProductIds[count($this->testProductIds) - 1]);
 
         // Characterize: returns product object or false
         $this->assertTrue(
@@ -229,7 +230,7 @@ class ProductSyncCharacterizationTest extends TestCase
 
         if (is_object($result)) {
             $this->assertEquals(
-                $this->testProductId,
+                $this->testProductIds[count($this->testProductIds) - 1],
                 $result->getId(),
                 'Returned product should match requested ID'
             );
@@ -251,10 +252,10 @@ class ProductSyncCharacterizationTest extends TestCase
         $product->setStatus(1);
         $product->setTypeId('simple');
         $product = $this->productRepository->save($product);
-        $this->testProductId = $product->getId();
+        $this->testProductIds[] = $product->getId();
 
         // Call getProductSkusByIds
-        $result = $this->productSync->getProductSkusByIds([$this->testProductId]);
+        $result = $this->productSync->getProductSkusByIds([$this->testProductIds[count($this->testProductIds) - 1]]);
 
         // Characterize: returns array with entity_id => sku mapping
         $this->assertIsArray(
@@ -262,13 +263,13 @@ class ProductSyncCharacterizationTest extends TestCase
             'getProductSkusByIds should return an array'
         );
         $this->assertArrayHasKey(
-            $this->testProductId,
+            $this->testProductIds[count($this->testProductIds) - 1],
             $result,
             'Result should contain mapping for test product ID'
         );
         $this->assertEquals(
             $product->getSku(),
-            $result[$this->testProductId],
+            $result[$this->testProductIds[count($this->testProductIds) - 1]],
             'SKU should match product SKU'
         );
     }
@@ -288,10 +289,10 @@ class ProductSyncCharacterizationTest extends TestCase
         $product->setStatus(1);
         $product->setTypeId('simple');
         $product = $this->productRepository->save($product);
-        $this->testProductId = $product->getId();
+        $this->testProductIds[] = $product->getId();
 
         // Call getProductPricesByIds
-        $result = $this->productSync->getProductPricesByIds([$this->testProductId]);
+        $result = $this->productSync->getProductPricesByIds([$this->testProductIds[count($this->testProductIds) - 1]]);
 
         // Characterize: returns array with entity_id => price mapping
         $this->assertIsArray(
@@ -301,7 +302,7 @@ class ProductSyncCharacterizationTest extends TestCase
 
         if (!empty($result)) {
             $this->assertArrayHasKey(
-                $this->testProductId,
+                $this->testProductIds[count($this->testProductIds) - 1],
                 $result,
                 'Result should contain mapping for test product ID'
             );
@@ -323,7 +324,7 @@ class ProductSyncCharacterizationTest extends TestCase
         $product->setStatus(1);
         $product->setTypeId('simple');
         $product = $this->productRepository->save($product);
-        $this->testProductId = $product->getId();
+        $this->testProductIds[] = $product->getId();
 
         // Insert synced record
         $this->connection->insert(
@@ -374,7 +375,7 @@ class ProductSyncCharacterizationTest extends TestCase
         $product->setStatus(1);
         $product->setTypeId('simple');
         $product = $this->productRepository->save($product);
-        $this->testProductId = $product->getId();
+        $this->testProductIds[] = $product->getId();
 
         // Insert sync record with ec_status field (required for setDisableProduct to work)
         $jsonData = [
@@ -400,7 +401,7 @@ class ProductSyncCharacterizationTest extends TestCase
 
         // Characterize: method returns true and may update action field
         $this->assertTrue(
-            $result === true,
+            $result,
             'setDisableProduct should return true'
         );
 
