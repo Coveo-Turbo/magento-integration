@@ -231,7 +231,8 @@ make deploy && make test-all           # ~45 sec
 - **MView to Sync Flow** ✅ - Complete MView state → changelog → sync table → batch processing
 - **Batch Processing** ✅ - Query pending records, update statuses (synced/failed)
 - **Product Update Flow** ✅ - Product updates trigger changelog and sync records
-- Branch: tests/workflow-integration (5 tests, 22 assertions)
+- Branch: tests/workflow-integration (merged)
+- Added: Workflow/SyncWorkflowTest.php (5 tests, 23 assertions)
 
 **🎯 Priority 3: Wait for Refactoring, Then Test New Methods**
 Complex ProductSync orchestration methods are **intentionally not unit tested**:
