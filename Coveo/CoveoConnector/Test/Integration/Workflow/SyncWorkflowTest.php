@@ -86,15 +86,24 @@ class SyncWorkflowTest extends TestCase
             try {
                 $this->productRepository->deleteById($this->testProductId);
             } catch (\Exception $e) {
-                // Product might not exist, that's okay
+                // Suppress all exceptions - product may not exist if test failed early
+                // or if product was already deleted. This is acceptable for test cleanup.
             }
         }
 
         // Clean up changelog entries for test products
         $changelogTable = $this->resourceConnection->getTableName('coveo_products_cl');
         if ($this->connection->isTableExists($changelogTable)) {
-            // Can't directly delete by SKU, but can delete recent entries
-            // This is acceptable cleanup for integration tests
+            // Resolve test product entity IDs by SKU pattern, then delete matching changelog rows
+            $productEntityTable = $this->resourceConnection->getTableName('catalog_product_entity');
+            $select = $this->connection->select()
+                ->from($productEntityTable, ['entity_id'])
+                ->where('sku LIKE ?', 'TEST-WORKFLOW-%');
+
+            $entityIds = $this->connection->fetchCol($select);
+            if (!empty($entityIds)) {
+                $this->connection->delete($changelogTable, ['entity_id IN (?)' => $entityIds]);
+            }
         }
     }
 
@@ -122,10 +131,10 @@ class SyncWorkflowTest extends TestCase
         $product->setSku($testSku)
             ->setName('Test Workflow Product')
             ->setTypeId('simple')
-            ->setAttributeSetId(4)
+            ->setAttributeSetId(4) // 4 = Default attribute set ID in Magento
             ->setPrice(99.99)
-            ->setVisibility(4)
-            ->setStatus(1);
+            ->setVisibility(4) // 4 = VISIBILITY_BOTH (catalog + search)
+            ->setStatus(1); // 1 = STATUS_ENABLED
         
         $savedProduct = $this->productRepository->save($product);
         $this->testProductId = $savedProduct->getId();
@@ -177,10 +186,10 @@ class SyncWorkflowTest extends TestCase
         $product->setSku($testSku)
             ->setName('Test Delta Sync Product')
             ->setTypeId('simple')
-            ->setAttributeSetId(4)
+            ->setAttributeSetId(4) // 4 = Default attribute set ID
             ->setPrice(49.99)
-            ->setVisibility(4)
-            ->setStatus(1);
+            ->setVisibility(4) // 4 = VISIBILITY_BOTH
+            ->setStatus(1); // 1 = STATUS_ENABLED
         
         $savedProduct = $this->productRepository->save($product);
         $this->testProductId = $savedProduct->getId();
@@ -262,10 +271,10 @@ class SyncWorkflowTest extends TestCase
         $product->setSku($testSku)
             ->setName('Test MView Workflow Product')
             ->setTypeId('simple')
-            ->setAttributeSetId(4)
+            ->setAttributeSetId(4) // 4 = Default attribute set ID
             ->setPrice(79.99)
-            ->setVisibility(4)
-            ->setStatus(1);
+            ->setVisibility(4) // 4 = VISIBILITY_BOTH
+            ->setStatus(1); // 1 = STATUS_ENABLED
         
         $savedProduct = $this->productRepository->save($product);
         $this->testProductId = $savedProduct->getId();
@@ -418,6 +427,10 @@ class SyncWorkflowTest extends TestCase
     /**
      * Test 5: Product Update Workflow
      * Tests updating existing product triggers delta sync
+     * 
+     * Note: Due to Magento caching, the updated product name may not immediately
+     * appear in the sync record JSON. This test verifies that the update flow
+     * creates a sync record, which is the critical behavior.
      */
     public function testProductUpdateTriggersDeltaSync()
     {
@@ -435,10 +448,10 @@ class SyncWorkflowTest extends TestCase
         $product->setSku($testSku)
             ->setName('Initial Product Name')
             ->setTypeId('simple')
-            ->setAttributeSetId(4)
+            ->setAttributeSetId(4) // 4 = Default attribute set ID
             ->setPrice(99.99)
-            ->setVisibility(4)
-            ->setStatus(1);
+            ->setVisibility(4) // 4 = VISIBILITY_BOTH
+            ->setStatus(1); // 1 = STATUS_ENABLED
         
         $savedProduct = $this->productRepository->save($product);
         $this->testProductId = $savedProduct->getId();
