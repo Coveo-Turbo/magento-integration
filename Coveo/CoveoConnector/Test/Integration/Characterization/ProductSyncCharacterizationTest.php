@@ -17,6 +17,9 @@ use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Magento\Framework\App\ResourceConnection;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
+use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\ProductFactory;
 use Magento\Store\Model\StoreManagerInterface;
@@ -29,6 +32,21 @@ class ProductSyncCharacterizationTest extends TestCase
      * @var ProductSync
      */
     private $productSync;
+
+    /**
+     * @var SyncTableHelper
+     */
+    private $syncTableHelper;
+
+    /**
+     * @var ProductLookupHelper
+     */
+    private $productLookupHelper;
+
+    /**
+     * @var ParentChildProcessor
+     */
+    private $parentChildProcessor;
 
     /**
      * @var ResourceConnection
@@ -74,6 +92,9 @@ class ProductSyncCharacterizationTest extends TestCase
     {
         $objectManager = Bootstrap::getObjectManager();
         $this->productSync = $objectManager->get(ProductSync::class);
+        $this->syncTableHelper = $objectManager->get(SyncTableHelper::class);
+        $this->productLookupHelper = $objectManager->get(ProductLookupHelper::class);
+        $this->parentChildProcessor = $objectManager->get(ParentChildProcessor::class);
         $this->resourceConnection = $objectManager->get(ResourceConnection::class);
         $this->connection = $this->resourceConnection->getConnection();
         $this->productRepository = $objectManager->get(ProductRepositoryInterface::class);
@@ -149,7 +170,7 @@ class ProductSyncCharacterizationTest extends TestCase
     {
         $nonexistentSku = 'nonexistent-sku-' . uniqid();
         
-        $result = $this->productSync->checkDataExist(
+        $result = $this->syncTableHelper->checkDataExist(
             $this->syncTableName,
             $nonexistentSku,
             null // No parent ID
@@ -172,7 +193,7 @@ class ProductSyncCharacterizationTest extends TestCase
         $product = $this->createTestProduct('test-char-exist-', 99.99, 'Test Characterization Product');
 
         // Verify false is returned for non-existent records
-        $beforeInsert = $this->productSync->checkDataExist(
+        $beforeInsert = $this->syncTableHelper->checkDataExist(
             $this->syncTableName,
             $product->getSku(),
             null
@@ -193,7 +214,7 @@ class ProductSyncCharacterizationTest extends TestCase
         );
 
         // Call checkDataExist
-        $result = $this->productSync->checkDataExist(
+        $result = $this->syncTableHelper->checkDataExist(
             $this->syncTableName,
             $product->getSku(),
             null
@@ -213,7 +234,7 @@ class ProductSyncCharacterizationTest extends TestCase
      */
     public function testGetTableRecordsReturnsArrayOfPendingRecords()
     {
-        $result = $this->productSync->getTableRecords(
+        $result = $this->syncTableHelper->getTableRecords(
             $this->syncTableName,
             'Pending', // Status filter
             null,      // Action filter
@@ -246,7 +267,7 @@ class ProductSyncCharacterizationTest extends TestCase
         $productId = $product->getId();
 
         // Call getProductsById
-        $result = $this->productSync->getProductsById($productId);
+        $result = $this->productLookupHelper->getProductsById($productId);
 
         // Characterize: returns product object or false
         $this->assertTrue(
@@ -273,7 +294,7 @@ class ProductSyncCharacterizationTest extends TestCase
         $productId = $product->getId();
 
         // Call getProductSkusByIds
-        $result = $this->productSync->getProductSkusByIds([$productId]);
+        $result = $this->productLookupHelper->getProductSkusByIds([$productId]);
 
         // Characterize: returns array with entity_id => sku mapping
         $this->assertIsArray(
@@ -302,7 +323,7 @@ class ProductSyncCharacterizationTest extends TestCase
         $productId = $product->getId();
 
         // Call getProductPricesByIds
-        $result = $this->productSync->getProductPricesByIds([$productId]);
+        $result = $this->productLookupHelper->getProductPricesByIds([$productId]);
 
         // Characterize: returns array with entity_id => price mapping
         $this->assertIsArray(
@@ -354,7 +375,7 @@ class ProductSyncCharacterizationTest extends TestCase
         );
 
         // Call deleteSyncedRecords
-        $this->productSync->deleteSyncedRecords($this->syncTableName, $recordId);
+        $this->syncTableHelper->deleteSyncedRecords($this->syncTableName, $recordId);
 
         // Characterize: record should be deleted
         $recordExists = $this->connection->fetchOne(
@@ -394,7 +415,7 @@ class ProductSyncCharacterizationTest extends TestCase
         );
 
         // Call setDisableProduct
-        $result = $this->productSync->setDisableProduct(
+        $result = $this->syncTableHelper->setDisableProduct(
             $this->syncTableName,
             $product->getSku(),
             null // No parent ID
@@ -436,7 +457,7 @@ class ProductSyncCharacterizationTest extends TestCase
             'test-child-sku' => ['ec_name' => 'Child Product']
         ];
 
-        $result = $this->productSync->getMergeParentChildData(
+        $result = $this->parentChildProcessor->getMergeParentChildData(
             $parentArray,
             $childArray,
             $this->syncTableName,
@@ -459,7 +480,7 @@ class ProductSyncCharacterizationTest extends TestCase
     {
         $defaultStoreId = $this->storeManager->getDefaultStoreView()->getId();
 
-        $result = $this->productSync->getStoreLevelProductSku($defaultStoreId);
+        $result = $this->productLookupHelper->getStoreLevelProductSku($defaultStoreId);
 
         $this->assertIsArray(
             $result,
@@ -486,7 +507,7 @@ class ProductSyncCharacterizationTest extends TestCase
      */
     public function testGetCustomTableSkuReturnsArrayOfSkus()
     {
-        $result = $this->productSync->getCustomTableSku($this->syncTableName);
+        $result = $this->syncTableHelper->getCustomTableSku($this->syncTableName);
 
         $this->assertIsArray(
             $result,

@@ -10,6 +10,9 @@ namespace Coveo\CoveoConnector\Test\Integration\Characterization;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Helper\SyncTableHelper;
+use Coveo\CoveoConnector\Helper\ProductLookupHelper;
+use Coveo\CoveoConnector\Helper\ParentChildProcessor;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Dictionary\DictionaryStoreHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryFilterHelper;
@@ -21,6 +24,21 @@ class EdgeCaseCharacterizationTest extends TestCase
      * @var ProductSync
      */
     private $productSync;
+
+    /**
+     * @var SyncTableHelper
+     */
+    private $syncTableHelper;
+
+    /**
+     * @var ProductLookupHelper
+     */
+    private $productLookupHelper;
+
+    /**
+     * @var ParentChildProcessor
+     */
+    private $parentChildProcessor;
 
     /**
      * @var ConfigHelper
@@ -51,6 +69,9 @@ class EdgeCaseCharacterizationTest extends TestCase
     {
         $objectManager = Bootstrap::getObjectManager();
         $this->productSync = $objectManager->get(ProductSync::class);
+        $this->syncTableHelper = $objectManager->get(SyncTableHelper::class);
+        $this->productLookupHelper = $objectManager->get(ProductLookupHelper::class);
+        $this->parentChildProcessor = $objectManager->get(ParentChildProcessor::class);
         $this->configHelper = $objectManager->get(ConfigHelper::class);
         $this->dictionaryStoreHelper = $objectManager->get(DictionaryStoreHelper::class);
         $this->categoryFilterHelper = $objectManager->get(CategoryFilterHelper::class);
@@ -63,7 +84,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testGetProductSkusByIdsHandlesEmptyArray()
     {
-        $result = $this->productSync->getProductSkusByIds([]);
+        $result = $this->productLookupHelper->getProductSkusByIds([]);
 
         $this->assertIsArray(
             $result,
@@ -80,7 +101,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testGetProductPricesByIdsHandlesEmptyArray()
     {
-        $result = $this->productSync->getProductPricesByIds([]);
+        $result = $this->productLookupHelper->getProductPricesByIds([]);
 
         $this->assertIsArray(
             $result,
@@ -99,7 +120,7 @@ class EdgeCaseCharacterizationTest extends TestCase
     {
         $invalidId = 999999999; // Non-existent product ID
 
-        $result = $this->productSync->getProductsById($invalidId);
+        $result = $this->productLookupHelper->getProductsById($invalidId);
 
         // Characterize: method returns false or null for invalid ID
         $this->assertTrue(
@@ -113,7 +134,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testCheckDataExistHandlesNullSku()
     {
-        $result = $this->productSync->checkDataExist(
+        $result = $this->syncTableHelper->checkDataExist(
             'coveo_record_sync',
             null, // Null SKU
             null
@@ -131,7 +152,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testCheckDataExistHandlesEmptyStringSku()
     {
-        $result = $this->productSync->checkDataExist(
+        $result = $this->syncTableHelper->checkDataExist(
             'coveo_record_sync',
             '', // Empty string SKU
             null
@@ -149,7 +170,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testGetTableRecordsHandlesZeroLimit()
     {
-        $result = $this->productSync->getTableRecords(
+        $result = $this->syncTableHelper->getTableRecords(
             'coveo_record_sync',
             null,
             null,
@@ -167,7 +188,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testGetTableRecordsHandlesNullStatusFilter()
     {
-        $result = $this->productSync->getTableRecords(
+        $result = $this->syncTableHelper->getTableRecords(
             'coveo_record_sync',
             null, // Null status filter
             null,
@@ -185,7 +206,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testGetMergeParentChildDataHandlesEmptyArrays()
     {
-        $result = $this->productSync->getMergeParentChildData(
+        $result = $this->parentChildProcessor->getMergeParentChildData(
             [], // Empty parent array
             [], // Empty child array
             'coveo_record_sync',
@@ -205,7 +226,7 @@ class EdgeCaseCharacterizationTest extends TestCase
     public function testGetCustomTableSkuHandlesValidTableName()
     {
         // Use valid table name to test successful case
-        $result = $this->productSync->getCustomTableSku('coveo_record_sync');
+        $result = $this->syncTableHelper->getCustomTableSku('coveo_record_sync');
 
         $this->assertIsArray(
             $result,
