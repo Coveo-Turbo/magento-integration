@@ -56,6 +56,10 @@ class RetryHelper
     /**
      * Execute a callable with exponential backoff retry logic.
      *
+     * This is a generic utility method for wrapping any API call with retry logic.
+     * Currently available for future use cases such as delta sync API calls or
+     * other Coveo API operations that may benefit from automatic retry handling.
+     *
      * @param callable $operation The operation to execute. Should return the result or throw exception.
      * @param string $operationName Human-readable name for logging.
      * @param int $maxRetries Maximum number of retry attempts.

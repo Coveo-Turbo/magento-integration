@@ -919,6 +919,10 @@ class ProductSync extends AbstractModel
                             if (!empty($apiKey) && !empty($sourceId)) {
                                 $this->stageSharedCatalogFullSyncData($sharedCatalogId, 'cronRun');
                                 $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
+                                // Ensure batch size has a default value
+                                if (empty($limitBatch)) {
+                                    $limitBatch = 500;
+                                }
                                 $sharedCatalogSku = $this->sharedCatalogProcessor->getSharedCatalogSkus($sharedCatalogId);
                                 $sharedCatalogCustomTableSkus = $this->syncTableHelper->getCustomTableSku($tableName);
                                 $totalSharedCatalogSku = 0;

@@ -200,7 +200,7 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 | `calculateTotalBatches()` | Calculate total batches from record count | ~10 |
 | `processBatchFromTable()` | Process a batch of records from sync table | ~80 |
 
-**Total:** ~320 lines
+**Total:** ~410 lines
 
 ### Phase 7c: Simplify ProductSync Methods
 

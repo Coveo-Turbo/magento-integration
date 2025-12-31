@@ -134,6 +134,7 @@ class StreamProcessor
                 $tableName,
                 $batchSize,
                 $i,
+                $totalBatches,
                 $openStreamArray,
                 $apiUrl,
                 $apiKey,
@@ -174,6 +175,7 @@ class StreamProcessor
      * @param string $tableName The sync table name.
      * @param int $batchSize The batch size limit.
      * @param int $batchNumber Current batch number (1-based).
+     * @param int $totalBatches Total number of batches.
      * @param \stdClass $openStreamArray The decoded open stream response.
      * @param string $apiUrl The Coveo API URL.
      * @param string $apiKey The Coveo API key.
@@ -185,6 +187,7 @@ class StreamProcessor
         string $tableName,
         int $batchSize,
         int $batchNumber,
+        int $totalBatches,
         \stdClass $openStreamArray,
         string $apiUrl,
         string $apiKey,
@@ -210,14 +213,17 @@ class StreamProcessor
             $updateRecordIds[] = $record[Constants::RECORD_ID];
         }
         
-        $uploadUri = $this->getUploadUri(
+        // Use retry logic for upload URI retrieval for resilience
+        $uploadUriResult = $this->getUploadUriWithRetry(
             $batchNumber,
+            $totalBatches,
             $openStreamArray,
             $apiUrl,
             $apiKey,
             $organizationId,
             $sourceId
         );
+        $uploadUri = $uploadUriResult['uploadUri'];
         
         if ($uploadUri !== null) {
             $this->coveoSyncUploader->uploadToStream($productDataArray, $uploadUri, $apiKey);
