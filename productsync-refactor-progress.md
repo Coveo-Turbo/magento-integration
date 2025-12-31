@@ -123,13 +123,75 @@ Refactoring `Model/ProductSync.php` by extracting database operations into dedic
 
 ---
 
+## Phase 4: Extract SharedCatalogProcessor ✅ MERGED
+
+**PR:** https://github.com/coveo/magentointegration/pull/42  
+**Branch:** `refactor/productsync-phase4-sharedcatalog`  
+**File:** `Helper/Product/SharedCatalogProcessor.php`
+
+### Methods Extracted (4 total)
+
+| Method | Purpose | Lines |
+|--------|---------|-------|
+| `getSharedCatalog()` | Get single shared catalog by ID | ~25 |
+| `getAllSharedCatalog()` | Get all shared catalogs | ~40 |
+| `getSharedCatalogSkus()` | Get SKUs from shared catalog table (B2B) | ~50 |
+| `isSharedCatalogAvailable()` | Check if shared catalog table exists (CE fallback) | ~20 |
+
+**Total:** ~189 lines
+
+### Changes to ProductSync.php
+
+- Added SharedCatalogProcessor as DI dependency
+- 3 methods now delegate to SharedCatalogProcessor with @deprecated notices
+- Replaced 3 direct `isTableExists(Constants::SHARED_CATALOG_TABLE)` calls with `$this->sharedCatalogProcessor->isSharedCatalogAvailable()`
+
+### Copilot Review
+
+No meaningful comments - approved and merged.
+
+---
+
+## Phase 5: Extract CoveoSyncUploader ✅ MERGED
+
+**PR:** https://github.com/coveo/magentointegration/pull/43  
+**Branch:** `refactor/productsync-phase5-coveouploader`  
+**File:** `Helper/Sync/CoveoSyncUploader.php`
+
+### Methods Extracted (3 total)
+
+| Method | Purpose | Lines |
+|--------|---------|-------|
+| `uploadToStream()` | Upload product data to Coveo Stream API | ~60 |
+| `deltaSyncToFileContainer()` | Delta sync using File Container API | ~180 |
+| `deleteProductsViaFileContainer()` | Delete products using File Container API | ~120 |
+
+**Total:** ~367 lines
+
+### Changes to ProductSync.php
+
+- Added CoveoSyncUploader as DI dependency
+- 3 methods now delegate to CoveoSyncUploader with @deprecated notices:
+  - `getSyncToCoveoSource()` → `uploadToStream()`
+  - `getDeltaSyncToCoveoSource()` → `deltaSyncToFileContainer()`
+  - `disableProductToCoveo()` → `deleteProductsViaFileContainer()`
+- Changed `disableProductToCoveo()` return type from `void` to `bool`
+
+### Copilot Review
+
+Round 1: 2 comments addressed (type hint, return type)
+Round 2: 5 comments addressed (test comment, docblock, progress doc updates)
+
+---
+
 ## Next Steps
 
 - [x] Phase 1: Extract SyncTableHelper ✅
 - [x] Phase 2: Extract ProductLookupHelper ✅
 - [x] Phase 3: Extract ParentChildProcessor ✅
-- [ ] Phase 4: Consider extracting remaining large methods
-- [ ] Phase 5: Review for further optimization opportunities
+- [x] Phase 4: Extract SharedCatalogProcessor ✅
+- [x] Phase 5: Extract CoveoSyncUploader ✅
+- [ ] Phase 6: Review for further optimization opportunities
 
 ---
 
@@ -137,9 +199,11 @@ Refactoring `Model/ProductSync.php` by extracting database operations into dedic
 
 | File | Before | After |
 |------|--------|-------|
-| ProductSync.php | 2,507 lines | ~1,820 lines |
+| ProductSync.php | 2,507 lines | 1,546 lines |
 | SyncTableHelper.php | N/A | ~395 lines |
 | ProductLookupHelper.php | N/A | ~210 lines |
 | ParentChildProcessor.php | N/A | ~730 lines |
+| SharedCatalogProcessor.php | N/A | ~189 lines |
+| CoveoSyncUploader.php | N/A | ~367 lines |
 
-**Net reduction in ProductSync.php:** ~687 lines (~27% reduction)
+**Net reduction in ProductSync.php:** ~961 lines (~38% reduction)
