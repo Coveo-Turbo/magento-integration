@@ -388,7 +388,7 @@ class SyncTableHelper
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
+            return [];
         }
-        return [];
     }
 }

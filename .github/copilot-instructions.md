@@ -250,7 +250,7 @@ When submitting refactoring PRs for review:
    - User may want to discuss, disagree with, or prioritize certain feedback
 
 6. **After implementing fixes:**
-   - Run `make sync && make test-quick` to verify changes
+   - Run `make sync && make test-all` to verify changes
    - Commit and push fixes to PR branch
    - **Update refactor progress file** with:
      - New commit details

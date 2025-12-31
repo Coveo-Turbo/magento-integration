@@ -115,6 +115,7 @@ class ProductLookupHelper
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error("Error fetching SKUs by IDs: " . $e->getMessage());
+            return $skuMap;
         }
         
         return $skuMap;
@@ -183,6 +184,7 @@ class ProductLookupHelper
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error("Error fetching prices by IDs: " . $e->getMessage());
+            return [];
         }
         
         return $priceMap;
