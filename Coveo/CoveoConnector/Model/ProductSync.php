@@ -1004,11 +1004,11 @@ class ProductSync extends AbstractModel
      * @param string $organizationId
      * @param string $sourceId
      * @param string $tableName
-     * @return void
+     * @return bool
      */
     public function disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName)
     {
-        $this->coveoSyncUploader->deleteProductsViaFileContainer(
+        return $this->coveoSyncUploader->deleteProductsViaFileContainer(
             $apiUrl,
             $apiKey,
             $organizationId,

@@ -127,7 +127,7 @@ class CoveoSyncUploader
         string $organizationId,
         string $sourceId,
         ?string $tableName = null,
-        $syncProgress = null
+        ?\Coveo\CoveoConnector\Model\SyncProgress $syncProgress = null
     ): bool {
         try {
             // Check if stop was requested before starting
