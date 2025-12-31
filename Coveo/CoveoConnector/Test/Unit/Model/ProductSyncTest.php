@@ -23,6 +23,7 @@ use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
 use Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor;
+use Coveo\CoveoConnector\Helper\Sync\CoveoSyncUploader;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
@@ -104,6 +105,11 @@ class ProductSyncTest extends TestCase
      */
     private $sharedCatalogProcessorMock;
 
+    /**
+     * @var CoveoSyncUploader|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $coveoSyncUploaderMock;
+
     protected function setUp(): void
     {
         $this->emailHelperMock = $this->createMock(EmailHelper::class);
@@ -119,6 +125,7 @@ class ProductSyncTest extends TestCase
         $this->productLookupHelperMock = $this->createMock(ProductLookupHelper::class);
         $this->parentChildProcessorMock = $this->createMock(ParentChildProcessor::class);
         $this->sharedCatalogProcessorMock = $this->createMock(SharedCatalogProcessor::class);
+        $this->coveoSyncUploaderMock = $this->createMock(CoveoSyncUploader::class);
 
         $objectManager = new ObjectManager($this);
 
@@ -146,7 +153,8 @@ class ProductSyncTest extends TestCase
                 'syncTableHelper' => $this->syncTableHelperMock,
                 'productLookupHelper' => $this->productLookupHelperMock,
                 'parentChildProcessor' => $this->parentChildProcessorMock,
-                'sharedCatalogProcessor' => $this->sharedCatalogProcessorMock
+                'sharedCatalogProcessor' => $this->sharedCatalogProcessorMock,
+                'coveoSyncUploader' => $this->coveoSyncUploaderMock
             ]
         );
     }
@@ -250,11 +258,11 @@ class ProductSyncTest extends TestCase
     }
 
     // ==========================================
-    // getSyncToCoveoSource Tests
+    // getSyncToCoveoSource Tests (Delegation)
     // ==========================================
 
     /**
-     * Test getSyncToCoveoSource calls stream API for valid payload
+     * Test getSyncToCoveoSource delegates to CoveoSyncUploader
      */
     public function testGetSyncToCoveoSourceCallsStreamApi()
     {
@@ -265,17 +273,11 @@ class ProductSyncTest extends TestCase
             ['ec_sku' => 'SKU002', 'ec_name' => 'Product 2']
         ];
 
-        $this->streamApiMock
+        $this->coveoSyncUploaderMock
             ->expects($this->once())
-            ->method('getAddUpdateStream')
-            ->with(
-                $apiUrl,
-                $apiKey,
-                $this->callback(function ($json) {
-                    $decoded = json_decode($json, true);
-                    return isset($decoded['AddOrUpdate']) && count($decoded['AddOrUpdate']) === 2;
-                })
-            );
+            ->method('uploadToStream')
+            ->with($productData, $apiUrl, $apiKey)
+            ->willReturn(true);
 
         $result = $this->productSync->getSyncToCoveoSource($productData, $apiUrl, $apiKey);
 
@@ -283,19 +285,19 @@ class ProductSyncTest extends TestCase
     }
 
     /**
-     * Test getSyncToCoveoSource calls stream API for normal-sized payload
+     * Test getSyncToCoveoSource delegates to CoveoSyncUploader for normal payload
      */
     public function testGetSyncToCoveoSourceCallsStreamApiForNormalPayload()
     {
         $apiUrl = 'https://upload.url/stream';
         $apiKey = 'test-api-key';
-        // Note: Cannot test oversized payload scenario in unit tests as MAX_JSON_PAYLOAD_SIZE_IN_MB
-        // is a constant. Oversized payload handling would require integration testing.
         $productData = [['ec_sku' => 'SKU001']];
 
-        $this->streamApiMock
+        $this->coveoSyncUploaderMock
             ->expects($this->once())
-            ->method('getAddUpdateStream');
+            ->method('uploadToStream')
+            ->with($productData, $apiUrl, $apiKey)
+            ->willReturn(true);
 
         $result = $this->productSync->getSyncToCoveoSource($productData, $apiUrl, $apiKey);
 
@@ -303,40 +305,27 @@ class ProductSyncTest extends TestCase
     }
 
     /**
-     * Test getSyncToCoveoSource handles exception and sends email
+     * Test getSyncToCoveoSource returns false when helper returns false
      */
     public function testGetSyncToCoveoSourceHandlesException()
     {
         $apiUrl = 'https://upload.url/stream';
         $apiKey = 'test-api-key';
         $productData = [['ec_sku' => 'SKU001']];
-        $exceptionMessage = 'Stream API failed';
 
-        $this->streamApiMock
-            ->method('getAddUpdateStream')
-            ->willThrowException(new \Exception($exceptionMessage));
-
-        $this->loggerMock
+        $this->coveoSyncUploaderMock
             ->expects($this->once())
-            ->method('error')
-            ->with($exceptionMessage);
-
-        $this->emailHelperMock
-            ->expects($this->once())
-            ->method('sendEmail')
-            ->with($exceptionMessage, Constants::ERROR, null);
+            ->method('uploadToStream')
+            ->with($productData, $apiUrl, $apiKey)
+            ->willReturn(false);
 
         $result = $this->productSync->getSyncToCoveoSource($productData, $apiUrl, $apiKey);
 
-        $this->assertTrue($result);
+        $this->assertFalse($result);
     }
 
-    // ==========================================
-    // getSyncToCoveoSource removes cat_ container
-    // ==========================================
-
     /**
-     * Test getSyncToCoveoSource removes cat_ container from products
+     * Test getSyncToCoveoSource delegates to CoveoSyncUploader (cat_ removal is now in helper)
      */
     public function testGetSyncToCoveoSourceRemovesCatContainer()
     {
@@ -346,22 +335,15 @@ class ProductSyncTest extends TestCase
             [
                 'ec_sku' => 'SKU001',
                 'ec_name' => 'Product 1',
-                'cat_' => ['some_category_data' => 'value']  // Should be removed
+                'cat_' => ['some_category_data' => 'value']  // Removal now handled in helper
             ]
         ];
 
-        $this->streamApiMock
+        $this->coveoSyncUploaderMock
             ->expects($this->once())
-            ->method('getAddUpdateStream')
-            ->with(
-                $apiUrl,
-                $apiKey,
-                $this->callback(function ($json) {
-                    $decoded = json_decode($json, true);
-                    // Verify cat_ was removed from the product
-                    return !isset($decoded['AddOrUpdate'][0]['cat_']);
-                })
-            );
+            ->method('uploadToStream')
+            ->with($productData, $apiUrl, $apiKey)
+            ->willReturn(true);
 
         $result = $this->productSync->getSyncToCoveoSource($productData, $apiUrl, $apiKey);
 
@@ -401,7 +383,8 @@ class ProductSyncTest extends TestCase
                 $this->syncTableHelperMock,
                 $this->productLookupHelperMock,
                 $this->parentChildProcessorMock,
-                $this->sharedCatalogProcessorMock
+                $this->sharedCatalogProcessorMock,
+                $this->coveoSyncUploaderMock
             ])
             ->onlyMethods($methods)
             ->getMock();
@@ -410,44 +393,35 @@ class ProductSyncTest extends TestCase
     // ==========================================
     // getDeltaSyncToCoveoSource Tests
     // ==========================================
+    // getDeltaSyncToCoveoSource Tests (Delegation)
+    // ==========================================
 
     /**
-     * Test getDeltaSyncToCoveoSource returns early when stop is requested
+     * Test getDeltaSyncToCoveoSource delegates to CoveoSyncUploader and returns false on stop
      */
     public function testGetDeltaSyncReturnsEarlyWhenStopRequested()
     {
-        $this->syncProgressMock
+        $this->coveoSyncUploaderMock
             ->expects($this->once())
-            ->method('shouldStop')
-            ->willReturn(true);
+            ->method('deltaSyncToFileContainer')
+            ->with('url', 'key', 'org', 'src', 'table', $this->syncProgressMock)
+            ->willReturn(false);
 
-        $productSyncMock = $this->createPartialMockProductSync();
-
-        // Ensure getTableRecords is NOT called
-        $productSyncMock->expects($this->never())->method('getTableRecords');
-
-        $result = $productSyncMock->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'table');
+        $result = $this->productSync->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'table');
 
         $this->assertFalse($result);
     }
 
     /**
-     * Test getDeltaSyncToCoveoSource does nothing when no pending records
+     * Test getDeltaSyncToCoveoSource delegates to CoveoSyncUploader
      */
     public function testGetDeltaSyncWithNoPendingRecords()
     {
-        $this->syncProgressMock->method('shouldStop')->willReturn(false);
-        $this->configHelperMock->method('getDebugMode')->willReturn(0);
-
-        // Mock the helper to return empty array
-        $this->syncTableHelperMock
+        $this->coveoSyncUploaderMock
             ->expects($this->once())
-            ->method('getTableRecords')
-            ->with('test_table', Constants::PENDING, 'U')
-            ->willReturn([]);
-
-        // Stream API should not be called
-        $this->streamApiMock->expects($this->never())->method('getOpenFileContainer');
+            ->method('deltaSyncToFileContainer')
+            ->with('url', 'key', 'org', 'src', 'test_table', $this->syncProgressMock)
+            ->willReturn(true);
 
         $result = $this->productSync->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'test_table');
 
@@ -455,54 +429,15 @@ class ProductSyncTest extends TestCase
     }
 
     /**
-     * Test getDeltaSyncToCoveoSource calls file container API sequence
+     * Test getDeltaSyncToCoveoSource delegates to CoveoSyncUploader
      */
     public function testGetDeltaSyncCallsFileContainerApiOnSuccess()
     {
-        $this->syncProgressMock->method('shouldStop')->willReturn(false);
-        $this->configHelperMock->method('getDebugMode')->willReturn(0);
-
-        $testData = [
-            [
-                Constants::RECORD_ID => 1,
-                Constants::JSON_STRING => json_encode(['ec_sku' => 'SKU1'])
-            ]
-        ];
-
-        // Mock the helper to return test data
-        $this->syncTableHelperMock
+        $this->coveoSyncUploaderMock
             ->expects($this->once())
-            ->method('getTableRecords')
-            ->willReturn($testData);
-
-        // Mock deleteSyncedRecords to do nothing
-        $this->syncTableHelperMock
-            ->method('deleteSyncedRecords')
+            ->method('deltaSyncToFileContainer')
+            ->with('url', 'key', 'org', 'src', 'test_table', $this->syncProgressMock)
             ->willReturn(true);
-
-        // Expect File Container Sequence
-        // 1. Open Container
-        $this->streamApiMock
-            ->expects($this->once())
-            ->method('getOpenFileContainer')
-            ->willReturn('{"uploadUri":"http://upload","fileId":"file1"}');
-
-        // 2. Upload Data
-        $this->streamApiMock
-            ->expects($this->once())
-            ->method('getFileUpdateContainer')
-            ->with('http://upload', $this->callback(function ($json) {
-                $data = json_decode($json, true);
-                return isset($data['AddOrUpdate']) && count($data['AddOrUpdate']) === 1;
-            }))
-            ->willReturn(true);
-
-        // 3. Close Container
-        $this->streamApiMock
-            ->expects($this->once())
-            ->method('getCloseFileContainer')
-            ->with('url', 'key', 'org', 'file1', 'src')
-            ->willReturn('{"orderingId":"123"}');
 
         $result = $this->productSync->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'test_table');
 
@@ -510,84 +445,34 @@ class ProductSyncTest extends TestCase
     }
 
     // ==========================================
-    // disableProductToCoveo Tests
+    // disableProductToCoveo Tests (Delegation)
     // ==========================================
 
     /**
-     * Test disableProductToCoveo does nothing when no pending records
+     * Test disableProductToCoveo delegates to CoveoSyncUploader
      */
     public function testDisableProductWithNoPendingRecords()
     {
-        $this->configHelperMock->method('getDebugMode')->willReturn(0);
-
-        // Mock the helper to return empty array
-        $this->syncTableHelperMock
+        $this->coveoSyncUploaderMock
             ->expects($this->once())
-            ->method('getTableRecords')
-            ->with('test_table', Constants::PENDING, 'D')
-            ->willReturn([]);
+            ->method('deleteProductsViaFileContainer')
+            ->with('url', 'key', 'org', 'src', 'test_table')
+            ->willReturn(true);
 
-        // Stream API should not be called
-        $this->streamApiMock->expects($this->never())->method('getOpenFileContainer');
-
-        // disableProductToCoveo returns void, so we just check no errors/expectations
+        // disableProductToCoveo returns void, so we just check expectations are met
         $this->productSync->disableProductToCoveo('url', 'key', 'org', 'src', 'test_table');
     }
 
     /**
-     * Test disableProductToCoveo calls file container API sequence
+     * Test disableProductToCoveo delegates to CoveoSyncUploader
      */
     public function testDisableProductCallsFileContainerApiOnSuccess()
     {
-        $this->configHelperMock->method('getDebugMode')->willReturn(0);
-
-        $testData = [
-            [
-                Constants::RECORD_ID => 1,
-                Constants::PRODUCT_SKU => 'SKU1',
-                    // disableProductToCoveo uses JSON_STRING to extract documentId if present
-                Constants::JSON_STRING => json_encode(['documentId' => 'doc1'])
-            ]
-        ];
-
-        // Mock the helper to return test data
-        $this->syncTableHelperMock
+        $this->coveoSyncUploaderMock
             ->expects($this->once())
-            ->method('getTableRecords')
-            ->with('test_table', Constants::PENDING, 'D')
-            ->willReturn($testData);
-
-        // Mock deleteSyncedRecords to do nothing
-        $this->syncTableHelperMock
-            ->method('deleteSyncedRecords')
+            ->method('deleteProductsViaFileContainer')
+            ->with('url', 'key', 'org', 'src', 'test_table')
             ->willReturn(true);
-
-        // Expect File Container Sequence
-        // 1. Open Container
-        $this->streamApiMock
-            ->expects($this->once())
-            ->method('getOpenFileContainer')
-            ->willReturn('{"uploadUri":"http://upload","fileId":"file1"}');
-
-        // 2. Upload Data (check delete payload)
-        $this->streamApiMock
-            ->expects($this->once())
-            ->method('getFileUpdateContainer')
-            ->with('http://upload', $this->callback(function ($json) {
-                $data = json_decode($json, true);
-                if (!isset($data['delete']) || count($data['delete']) !== 1) {
-                    return false;
-                }
-                return $data['delete'][0]['documentId'] === 'doc1';
-            }))
-            ->willReturn(true);
-
-        // 3. Close Container
-        $this->streamApiMock
-            ->expects($this->once())
-            ->method('getCloseFileContainer')
-            ->with('url', 'key', 'org', 'file1', 'src')
-            ->willReturn('{"orderingId":"123"}');
 
         $this->productSync->disableProductToCoveo('url', 'key', 'org', 'src', 'test_table');
     }
