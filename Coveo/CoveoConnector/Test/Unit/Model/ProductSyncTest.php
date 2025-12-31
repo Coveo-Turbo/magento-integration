@@ -967,11 +967,12 @@ class ProductSyncTest extends TestCase
             ->expects($this->once())
             ->method('getStoreLevelProductSku')
             ->with(1)
-            ->willReturn(null);
+            ->willReturn([]);
         
         $result = $this->productSync->getStoreLevelProductSku(1);
         
-        $this->assertNull($result);
+        $this->assertIsArray($result);
+        $this->assertEmpty($result);
     }
 
     public function testGetCustomTableSkuReturnsDistinctSkus()
@@ -981,7 +982,7 @@ class ProductSyncTest extends TestCase
             ['product_sku' => 'CUSTOM-SKU-002']
         ];
         
-        $this->productLookupHelperMock
+        $this->syncTableHelperMock
             ->expects($this->once())
             ->method('getCustomTableSku')
             ->with('custom_sync_table')
@@ -994,14 +995,15 @@ class ProductSyncTest extends TestCase
 
     public function testGetCustomTableSkuHandlesException()
     {
-        $this->productLookupHelperMock
+        $this->syncTableHelperMock
             ->expects($this->once())
             ->method('getCustomTableSku')
             ->with('custom_sync_table')
-            ->willReturn(null);
+            ->willReturn([]);
         
         $result = $this->productSync->getCustomTableSku('custom_sync_table');
         
-        $this->assertNull($result);
+        $this->assertIsArray($result);
+        $this->assertEmpty($result);
     }
 }

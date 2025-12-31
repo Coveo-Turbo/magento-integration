@@ -7,7 +7,7 @@
  *
  * @category: Magento
  * @package: Coveo/CoveoConnector
- * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * @copyright: Copyright © 2022-2025 Magento, Inc. All rights reserved.
  * @author: Perficient and Coveo
  */
 
@@ -203,26 +203,6 @@ class ProductLookupHelper
                 ->join(['CPW' => Constants::CATALOG_PRODUCT_WEBSITE], 'CPW.' . Constants::PRODUCT_ID . ' = CPE.' . Constants::ENTITY_ID, ['CPW.' . Constants::PRODUCT_ID])
                 ->join(['SW' => Constants::STORE_WEBSITE], 'SW.' . Constants::WEBSITE_ID . ' = CPW.' . Constants::WEBSITE_ID, ['SW.' . Constants::WEBSITE_ID])
                 ->where('SW.' . Constants::WEBSITE_ID . ' = ?', $storeId);
-            return $connection->fetchAll($select);
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
-        return [];
-    }
-
-    /**
-     * Get custom table SKUs
-     *
-     * @param string $tableName
-     * @return array
-     */
-    public function getCustomTableSku($tableName)
-    {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $select = $connection->select()
-                ->from($tableName, ['DISTINCT(' . Constants::PRODUCT_SKU . ')']);
             return $connection->fetchAll($select);
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

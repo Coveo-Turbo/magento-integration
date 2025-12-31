@@ -2077,13 +2077,13 @@ class ProductSync extends AbstractModel
     /**
      * Get Custom Table Skus
      *
-     * @deprecated Use ProductLookupHelper::getCustomTableSku() instead
+     * @deprecated Use SyncTableHelper::getCustomTableSku() instead
      * @param string $tableName
      * @return array
      */
     public function getCustomTableSku($tableName)
     {
-        return $this->productLookupHelper->getCustomTableSku($tableName);
+        return $this->syncTableHelper->getCustomTableSku($tableName);
     }
 
     /**
@@ -2116,7 +2116,7 @@ class ProductSync extends AbstractModel
                                 $this->getSharedCatalogFullSync($sharedCatalogId, 'cronRun');
                                 $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
                                 $sharedCatalogSku = $this->getSharedCatalogSkus($sharedCatalogId);
-                                $sharedCatalogCustomTableSkus = $this->productLookupHelper->getCustomTableSku($tableName);
+                                $sharedCatalogCustomTableSkus = $this->syncTableHelper->getCustomTableSku($tableName);
                                 $totalSharedCatalogSku = 0;
                                 if (!empty($sharedCatalogSku)) {
                                     $totalSharedCatalogSku = count($sharedCatalogSku);

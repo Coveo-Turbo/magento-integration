@@ -7,7 +7,7 @@
  *
  * @category: Magento
  * @package: Coveo/CoveoConnector
- * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * @copyright: Copyright © 2022-2025 Magento, Inc. All rights reserved.
  * @author: Perficient and Coveo
  */
 
@@ -188,21 +188,20 @@ class SyncTableHelper
             return $recordArray;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);            return [];        }
     }
 
     /**
-     * Check for data if exist or not
+     * Check if data exists
      *
      * @param string $tableName
      * @param string $sku
      * @param int $parentId
-     * @param string|null $AllRow
+     * @param string|null $allRow
      * @param int|null $recordId
      * @return array|null
      */
-    public function checkDataExist($tableName, $sku, $parentId, $AllRow = null, $recordId = null)
+    public function checkDataExist($tableName, $sku, $parentId, $allRow = null, $recordId = null)
     {
         try {
             $connection = $this->resourceConnection->getConnection();
@@ -217,7 +216,7 @@ class SyncTableHelper
             if ($recordId) {
                 $select->where(Constants::RECORD_ID . ' = ?', $recordId);
             }
-            if ($AllRow) {
+            if ($allRow) {
                 $recordArray = $connection->fetchAll($select);
             } else {
                 $recordArray = $connection->fetchRow($select);
@@ -226,6 +225,7 @@ class SyncTableHelper
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
+            return null;
         }
     }
 
@@ -365,6 +365,30 @@ class SyncTableHelper
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
+            return false;
         }
+    }
+
+    /**
+     * Get custom table SKUs
+     *
+     * Retrieves distinct product SKUs from a custom sync table.
+     * Used primarily for shared catalog sync table operations.
+     *
+     * @param string $tableName
+     * @return array
+     */
+    public function getCustomTableSku($tableName)
+    {
+        try {
+            $connection = $this->resourceConnection->getConnection();
+            $select = $connection->select()
+                ->from($tableName, ['DISTINCT(' . Constants::PRODUCT_SKU . ')']);
+            return $connection->fetchAll($select);
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
+        }
+        return [];
     }
 }
