@@ -12,7 +12,7 @@ namespace Coveo\CoveoConnector\Test\Unit\Model\Indexer;
 
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
-use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -126,7 +126,7 @@ class ProductTest extends TestCase
                 'searchCriteriaBuilderFactory' => $this->searchCriteriaBuilderFactoryMock,
                 'syncProgress' => $this->syncProgressMock,
                 'productCollectionHelper' => $this->productCollectionHelperMock,
-                'dictionaryHelper' => $this->createMock(DictionaryHelper::class),
+                'dictionaryFieldHelper' => $this->createMock(DictionaryFieldHelper::class),
                 'categoryCacheHelper' => $this->createMock(CategoryCacheHelper::class),
                 'stockHelper' => $this->createMock(StockHelper::class)
             ]

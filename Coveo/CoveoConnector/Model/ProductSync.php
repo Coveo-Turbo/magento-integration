@@ -24,7 +24,8 @@ use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentProductHelper;
-use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryStoreHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
@@ -103,9 +104,14 @@ class ProductSync extends AbstractModel
     protected $parentProductHelper;
 
     /**
-     * @var DictionaryHelper
+     * @var DictionaryStoreHelper
      */
-    protected $dictionaryHelper;
+    protected $dictionaryStoreHelper;
+
+    /**
+     * @var DictionaryFieldHelper
+     */
+    protected $dictionaryFieldHelper;
 
     /**
      * @var CategoryCacheHelper
@@ -136,7 +142,8 @@ class ProductSync extends AbstractModel
      * @param SyncProgress $syncProgress
      * @param ProductCollectionHelper $productCollectionHelper
      * @param ParentProductHelper $parentProductHelper
-     * @param DictionaryHelper $dictionaryHelper
+     * @param DictionaryStoreHelper $dictionaryStoreHelper
+     * @param DictionaryFieldHelper $dictionaryFieldHelper
      * @param CategoryCacheHelper $categoryCacheHelper
      * @param StockHelper $stockHelper
      * @param AttributeCacheHelper $attributeCacheHelper
@@ -155,7 +162,8 @@ class ProductSync extends AbstractModel
         SyncProgress $syncProgress,
         ProductCollectionHelper $productCollectionHelper,
         ParentProductHelper $parentProductHelper,
-        DictionaryHelper $dictionaryHelper,
+        DictionaryStoreHelper $dictionaryStoreHelper,
+        DictionaryFieldHelper $dictionaryFieldHelper,
         CategoryCacheHelper $categoryCacheHelper,
         StockHelper $stockHelper,
         AttributeCacheHelper $attributeCacheHelper
@@ -174,7 +182,8 @@ class ProductSync extends AbstractModel
         $this->resourceConnection = $resourceConnection;
         $this->productCollectionHelper = $productCollectionHelper;
         $this->parentProductHelper = $parentProductHelper;
-        $this->dictionaryHelper = $dictionaryHelper;
+        $this->dictionaryStoreHelper = $dictionaryStoreHelper;
+        $this->dictionaryFieldHelper = $dictionaryFieldHelper;
         $this->categoryCacheHelper = $categoryCacheHelper;
         $this->stockHelper = $stockHelper;
         $this->attributeCacheHelper = $attributeCacheHelper;
@@ -319,7 +328,7 @@ class ProductSync extends AbstractModel
                                             foreach ($batchCollection as $product) {
                                                 $batchProductIds[] = $product->getEntityId();
                                             }
-                                            $this->dictionaryHelper->preloadDictionaryValues($batchProductIds, $store->getId());
+                                            $this->dictionaryFieldHelper->preloadDictionaryValues($batchProductIds, $store->getId());
                                             $batchTimings['preload_dictionary'] = round((microtime(true) - $batchStart) * 1000);
                                             $sectionStart = microtime(true);
                                             
@@ -482,7 +491,7 @@ class ProductSync extends AbstractModel
                                         unset($batchCollection, $productCollectionArray, $productDataArray);
                                         
                                         // Clear dictionary, category, and stock caches to free memory
-                                        $this->dictionaryHelper->clearDictionaryCache();
+                                        $this->dictionaryFieldHelper->clearDictionaryCache();
                                         $this->categoryCacheHelper->clearCategoryCache();
                                         $this->stockHelper->clearStockCache();
                                         
@@ -729,7 +738,7 @@ class ProductSync extends AbstractModel
         // Track bundle children IDs that need price lookup (for fallback case)
         $bundleChildIdsForPriceLookup = array();
         // Check if price is a dictionary field (determines how we process variant prices)
-        $isPriceDictionary = $this->dictionaryHelper->isDictionaryField(Constants::PRICE);
+        $isPriceDictionary = $this->dictionaryStoreHelper->isDictionaryField(Constants::PRICE);
         
         // Granular timing for getParentChildData
         $timing = [
@@ -914,7 +923,7 @@ class ProductSync extends AbstractModel
         // Add variant price min/max to parent products
         if ($isPriceDictionary && !empty($parentChildIds)) {
             // Dictionary mode: compute min/max per store, returns dictionary objects with store codes as keys
-            $variantPriceDictionaries = $this->dictionaryHelper->getVariantPriceDictionaries($parentChildIds, $storeId);
+            $variantPriceDictionaries = $this->dictionaryFieldHelper->getVariantPriceDictionaries($parentChildIds, $storeId);
             foreach ($variantPriceDictionaries as $parentId => $priceData) {
                 if (isset($parentProductArray[$parentId])) {
                     // Set ec_price to lowest variant price as dictionary: {"": 19.99, "default": 19.99, "french": 21.99}

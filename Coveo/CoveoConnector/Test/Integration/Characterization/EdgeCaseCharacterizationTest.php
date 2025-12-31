@@ -11,7 +11,7 @@ use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
-use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryStoreHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryFilterHelper;
 use Magento\Framework\App\ResourceConnection;
 
@@ -28,9 +28,9 @@ class EdgeCaseCharacterizationTest extends TestCase
     private $configHelper;
 
     /**
-     * @var DictionaryHelper
+     * @var DictionaryStoreHelper
      */
-    private $dictionaryHelper;
+    private $dictionaryStoreHelper;
 
     /**
      * @var CategoryFilterHelper
@@ -52,7 +52,7 @@ class EdgeCaseCharacterizationTest extends TestCase
         $objectManager = Bootstrap::getObjectManager();
         $this->productSync = $objectManager->get(ProductSync::class);
         $this->configHelper = $objectManager->get(ConfigHelper::class);
-        $this->dictionaryHelper = $objectManager->get(DictionaryHelper::class);
+        $this->dictionaryStoreHelper = $objectManager->get(DictionaryStoreHelper::class);
         $this->categoryFilterHelper = $objectManager->get(CategoryFilterHelper::class);
         $this->resourceConnection = $objectManager->get(ResourceConnection::class);
         $this->connection = $this->resourceConnection->getConnection();
@@ -246,7 +246,7 @@ class EdgeCaseCharacterizationTest extends TestCase
      */
     public function testGetDictionaryFieldsHandlesMissingConfiguration()
     {
-        $result = $this->dictionaryHelper->getDictionaryFields();
+        $result = $this->dictionaryStoreHelper->getDictionaryFields();
 
         $this->assertIsArray(
             $result,

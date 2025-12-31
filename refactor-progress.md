@@ -18,12 +18,12 @@ This document tracks the refactoring effort to reduce the size and complexity of
 | Metric | Before (Phase 1) | After Phase 5 | After Phase 6 | After Phase 7 | Change |
 |--------|------------------|---------------|---------------|---------------|--------|
 | Data.php Lines | 1831 | 1182 | 1182 | **0 (DELETED)** | **-1831 (-100%)** |
-| Helper Classes | 0 | 10 | 10 | **11** | +11 |
+| Helper Classes | 0 | 10 | 10 | **12** | +12 |
 | Constants Interface | 0 | 1 (173 lines) | 1 (173 lines) | 1 (173 lines) | +1 |
-| Unit Tests | 160 | 157 | 157 | **138** | -22 |
+| Unit Tests | 160 | 157 | 157 | **204** | +44 |
 | Integration Tests | 58 | 58 | 58 | **58** | 0 |
 
-**Current State (Commit 45fa92d):** **Data.php: DELETED**
+**Current State:** **Data.php: DELETED, DictionaryHelper split into DictionaryStoreHelper + DictionaryFieldHelper**
 - Phase 5: Constants extraction → 1182 lines
 - Phase 6: Config method migration → 1182 lines (callers updated)
 - Phase 7: Complete removal → **0 lines (Data.php deleted)**
@@ -69,7 +69,8 @@ Created initial helper classes with extracted functionality:
 | ConfigHelper | `Helper/Config/ConfigHelper.php` | Configuration value access (API keys, URLs, etc.) |
 | StoreHelper | `Helper/Config/StoreHelper.php` | Store-related operations |
 | CategoryFilterHelper | `Helper/Category/CategoryFilterHelper.php` | Category filtering logic |
-| DictionaryHelper | `Helper/Dictionary/DictionaryHelper.php` | Dictionary field handling and caching |
+| DictionaryStoreHelper | `Helper/Dictionary/DictionaryStoreHelper.php` | Dictionary store/field configuration |
+| DictionaryFieldHelper | `Helper/Dictionary/DictionaryFieldHelper.php` | Dictionary field value caching and retrieval |
 
 ---
 

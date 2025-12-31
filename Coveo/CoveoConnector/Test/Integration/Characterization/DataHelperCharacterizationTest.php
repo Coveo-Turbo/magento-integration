@@ -7,7 +7,8 @@
  * 
  * NOTE: Methods originally in Data helper have been refactored to specialized helpers:
  * - ConfigHelper: Core configuration methods
- * - DictionaryHelper: Dictionary field/store methods
+ * - DictionaryStoreHelper: Dictionary store/field configuration
+ * - DictionaryFieldHelper: Dictionary field value methods
  * - CategoryFilterHelper: Category filtering logic
  * - StoreHelper: Store-related configuration
  * - ProductDataBuilder: Product transformation to Coveo documents
@@ -18,7 +19,7 @@ namespace Coveo\CoveoConnector\Test\Integration\Characterization;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
-use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryStoreHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryFilterHelper;
 use Coveo\CoveoConnector\Helper\Config\StoreHelper;
 use Magento\Catalog\Api\ProductRepositoryInterface;
@@ -33,8 +34,8 @@ class DataHelperCharacterizationTest extends TestCase
     /** @var ConfigHelper */
     private $configHelper;
 
-    /** @var DictionaryHelper */
-    private $dictionaryHelper;
+    /** @var DictionaryStoreHelper */
+    private $dictionaryStoreHelper;
 
     /** @var CategoryFilterHelper */
     private $categoryFilterHelper;
@@ -67,7 +68,7 @@ class DataHelperCharacterizationTest extends TestCase
     {
         $objectManager = Bootstrap::getObjectManager();
         $this->configHelper = $objectManager->get(ConfigHelper::class);
-        $this->dictionaryHelper = $objectManager->get(DictionaryHelper::class);
+        $this->dictionaryStoreHelper = $objectManager->get(DictionaryStoreHelper::class);
         $this->categoryFilterHelper = $objectManager->get(CategoryFilterHelper::class);
         $this->storeHelper = $objectManager->get(StoreHelper::class);
         $this->productRepository = $objectManager->get(ProductRepositoryInterface::class);
@@ -92,11 +93,11 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: getDictionaryFields returns array of field definitions
-     * Method in: DictionaryHelper
+     * Method in: DictionaryStoreHelper
      */
     public function testGetDictionaryFieldsReturnsArrayStructure()
     {
-        $fields = $this->dictionaryHelper->getDictionaryFields();
+        $fields = $this->dictionaryStoreHelper->getDictionaryFields();
 
         $this->assertIsArray($fields, 'getDictionaryFields should return an array');
         
@@ -107,11 +108,11 @@ class DataHelperCharacterizationTest extends TestCase
 
     /**
      * Characterization: getDictionaryStores returns store configuration
-     * Method in: DictionaryHelper
+     * Method in: DictionaryStoreHelper
      */
     public function testGetDictionaryStoresReturnsStoreArray()
     {
-        $stores = $this->dictionaryHelper->getDictionaryStores();
+        $stores = $this->dictionaryStoreHelper->getDictionaryStores();
 
         $this->assertIsArray($stores, 'getDictionaryStores should return an array');
         

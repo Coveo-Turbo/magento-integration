@@ -18,7 +18,8 @@ use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
-use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryStoreHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
 use Coveo\CoveoConnector\Api\Constants;
 
 /**
@@ -54,8 +55,11 @@ class ProductDataBuilder implements Constants
     /** @var AttributeCacheHelper */
     private $attributeCacheHelper;
 
-    /** @var DictionaryHelper */
-    private $dictionaryHelper;
+    /** @var DictionaryStoreHelper */
+    private $dictionaryStoreHelper;
+
+    /** @var DictionaryFieldHelper */
+    private $dictionaryFieldHelper;
 
     public function __construct(
         StoreManagerInterface $storeManager,
@@ -67,7 +71,8 @@ class ProductDataBuilder implements Constants
         ProductUrlHelper $productUrlHelper,
         StockHelper $stockHelper,
         AttributeCacheHelper $attributeCacheHelper,
-        DictionaryHelper $dictionaryHelper
+        DictionaryStoreHelper $dictionaryStoreHelper,
+        DictionaryFieldHelper $dictionaryFieldHelper
     ) {
         $this->storeManager = $storeManager;
         $this->priceHelper = $priceHelper;
@@ -78,7 +83,8 @@ class ProductDataBuilder implements Constants
         $this->productUrlHelper = $productUrlHelper;
         $this->stockHelper = $stockHelper;
         $this->attributeCacheHelper = $attributeCacheHelper;
-        $this->dictionaryHelper = $dictionaryHelper;
+        $this->dictionaryStoreHelper = $dictionaryStoreHelper;
+        $this->dictionaryFieldHelper = $dictionaryFieldHelper;
     }
 
     /**
@@ -212,8 +218,8 @@ class ProductDataBuilder implements Constants
     {
         $storeId = $this->storeManager->getStore()->getId();
         
-        if ($this->dictionaryHelper->isDictionaryField(self::PRICE)) {
-            $dictionaryValue = $this->dictionaryHelper->getDictionaryFieldValueCached($product->getEntityId(), self::PRICE, $storeId);
+        if ($this->dictionaryStoreHelper->isDictionaryField(self::PRICE)) {
+            $dictionaryValue = $this->dictionaryFieldHelper->getDictionaryFieldValueCached($product->getEntityId(), self::PRICE, $storeId);
             if ($dictionaryValue !== null) {
                 $productDataArray[self::EC_PRICE] = $dictionaryValue;
                 return;
@@ -320,8 +326,8 @@ class ProductDataBuilder implements Constants
     {
         $catKey = self::CAT . self::URL_KEY;
         
-        if ($this->dictionaryHelper->isDictionaryField(self::URL_KEY)) {
-            $dictionaryValue = $this->dictionaryHelper->getUrlDictionaryFieldValue($product->getEntityId(), $storeId);
+        if ($this->dictionaryStoreHelper->isDictionaryField(self::URL_KEY)) {
+            $dictionaryValue = $this->dictionaryFieldHelper->getUrlDictionaryFieldValue($product->getEntityId(), $storeId);
             if ($dictionaryValue !== null) {
                 $productDataArray[$catKey] = $dictionaryValue;
                 return;
@@ -338,8 +344,8 @@ class ProductDataBuilder implements Constants
     {
         $catKey = self::CAT . $productAttribute;
         
-        if ($this->dictionaryHelper->isDictionaryField($productAttribute)) {
-            $dictionaryValue = $this->dictionaryHelper->getDictionaryFieldValueCached($product->getEntityId(), $productAttribute, $storeId);
+        if ($this->dictionaryStoreHelper->isDictionaryField($productAttribute)) {
+            $dictionaryValue = $this->dictionaryFieldHelper->getDictionaryFieldValueCached($product->getEntityId(), $productAttribute, $storeId);
             if ($dictionaryValue !== null) {
                 $productDataArray[$catKey] = $dictionaryValue;
                 return;

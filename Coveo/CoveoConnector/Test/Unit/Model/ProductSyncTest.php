@@ -14,7 +14,8 @@ use Coveo\CoveoConnector\Helper\Product\ProductDataBuilder;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentProductHelper;
-use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryStoreHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
@@ -109,7 +110,8 @@ class ProductSyncTest extends TestCase
                 'syncProgress' => $this->syncProgressMock,
                 'productCollectionHelper' => $this->productCollectionHelperMock,
                 'parentProductHelper' => $this->createMock(ParentProductHelper::class),
-                'dictionaryHelper' => $this->createMock(DictionaryHelper::class),
+                'dictionaryStoreHelper' => $this->createMock(DictionaryStoreHelper::class),
+                'dictionaryFieldHelper' => $this->createMock(DictionaryFieldHelper::class),
                 'categoryCacheHelper' => $this->createMock(CategoryCacheHelper::class),
                 'stockHelper' => $this->createMock(StockHelper::class),
                 'attributeCacheHelper' => $this->createMock(AttributeCacheHelper::class)
@@ -416,7 +418,8 @@ class ProductSyncTest extends TestCase
                 $this->syncProgressMock,
                 $this->productCollectionHelperMock,
                 $this->createMock(ParentProductHelper::class),
-                $this->createMock(DictionaryHelper::class),
+                $this->createMock(DictionaryStoreHelper::class),
+                $this->createMock(DictionaryFieldHelper::class),
                 $this->createMock(CategoryCacheHelper::class),
                 $this->createMock(StockHelper::class),
                 $this->createMock(AttributeCacheHelper::class)

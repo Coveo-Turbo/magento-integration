@@ -27,7 +27,7 @@ use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Framework\Api\SearchCriteriaBuilderFactory;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
-use Coveo\CoveoConnector\Helper\Dictionary\DictionaryHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -103,9 +103,9 @@ class Product implements ActionInterface, MviewActionInterface
     private $productCollectionHelper;
 
     /**
-     * @var DictionaryHelper
+     * @var DictionaryFieldHelper
      */
-    private $dictionaryHelper;
+    private $dictionaryFieldHelper;
 
     /**
      * @var CategoryCacheHelper
@@ -129,7 +129,7 @@ class Product implements ActionInterface, MviewActionInterface
      * @param SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
      * @param SyncProgress $syncProgress
      * @param ProductCollectionHelper $productCollectionHelper
-     * @param DictionaryHelper $dictionaryHelper
+     * @param DictionaryFieldHelper $dictionaryFieldHelper
      * @param CategoryCacheHelper $categoryCacheHelper
      * @param StockHelper $stockHelper
      */
@@ -145,7 +145,7 @@ class Product implements ActionInterface, MviewActionInterface
         SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
         SyncProgress $syncProgress,
         ProductCollectionHelper $productCollectionHelper,
-        DictionaryHelper $dictionaryHelper,
+        DictionaryFieldHelper $dictionaryFieldHelper,
         CategoryCacheHelper $categoryCacheHelper,
         StockHelper $stockHelper
     ) {
@@ -160,7 +160,7 @@ class Product implements ActionInterface, MviewActionInterface
         $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
         $this->syncProgress = $syncProgress;
         $this->productCollectionHelper = $productCollectionHelper;
-        $this->dictionaryHelper = $dictionaryHelper;
+        $this->dictionaryFieldHelper = $dictionaryFieldHelper;
         $this->categoryCacheHelper = $categoryCacheHelper;
         $this->stockHelper = $stockHelper;
     }
@@ -355,7 +355,7 @@ class Product implements ActionInterface, MviewActionInterface
                 foreach ($productCollection as $product) {
                     $batchProductIds[] = $product->getEntityId();
                 }
-                $this->dictionaryHelper->preloadDictionaryValues($batchProductIds, $primaryStoreId);
+                $this->dictionaryFieldHelper->preloadDictionaryValues($batchProductIds, $primaryStoreId);
                 
                 // PERFORMANCE: Pre-load all categories for this batch in bulk
                 // This eliminates N+1 queries by loading all categories once instead of per-product
