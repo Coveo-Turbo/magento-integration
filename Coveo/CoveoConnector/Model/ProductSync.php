@@ -1466,7 +1466,7 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Check for data if exist or not
+     * Check if data exists
      *
      * @deprecated Use SyncTableHelper::checkDataExist() instead
      * @param string $tableName

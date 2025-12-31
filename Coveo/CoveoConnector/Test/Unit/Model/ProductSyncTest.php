@@ -830,11 +830,11 @@ class ProductSyncTest extends TestCase
             ->expects($this->once())
             ->method('setDisableProduct')
             ->with('test_table', 'SKU', null)
-            ->willReturn(true);
+            ->willReturn(false);
         
         $result = $this->productSync->setDisableProduct('test_table', 'SKU', null);
         
-        $this->assertTrue($result);
+        $this->assertFalse($result);
     }
 
     public function testGetSharedCatalogSkusReturnsSkusForB2B()
