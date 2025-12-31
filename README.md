@@ -128,14 +128,17 @@ use Coveo\CoveoConnector\Model\ProductSync;
 // Inject ProductSync via dependency injection
 $productSync = $objectManager->create(ProductSync::class);
 
-// Full sync
-$productSync->getFullSync();
+// Full sync (all stores)
+$productSync->runStoreLevelFullSync();
 
-// Store level full sync
-$productSync->getStoreLevelFullSync();
+// Shared catalog full sync
+$productSync->runSharedCatalogFullSync();
 
 // Delta sync for updates
-$productSync->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+$productSync->runDeltaSync('U');
+
+// Delta sync for deletes
+$productSync->runDeltaSync('D');
 ```
 
 ### Database Tables

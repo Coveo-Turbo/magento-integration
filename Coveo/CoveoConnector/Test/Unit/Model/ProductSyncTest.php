@@ -852,4 +852,116 @@ class ProductSyncTest extends TestCase
         $this->assertIsArray($result);
         $this->assertEmpty($result);
     }
+
+    // ==========================================
+    // runDeltaSync Tests
+    // ==========================================
+
+    /**
+     * Test runDeltaSync for updates
+     */
+    public function testRunDeltaSyncUpdates()
+    {
+        $this->configHelperMock->method('getApiKey')->willReturn('key');
+        $this->configHelperMock->method('getSourceId')->willReturn('src');
+        $this->configHelperMock->method('getCategoryApiUrl')->willReturn('url');
+        $this->configHelperMock->method('getOrganizationId')->willReturn('org');
+        
+        $this->sharedCatalogProcessorMock->method('isSharedCatalogAvailable')->willReturn(false);
+
+        $this->coveoSyncUploaderMock
+            ->expects($this->once())
+            ->method('deltaSyncToFileContainer')
+            ->with('url', 'key', 'org', 'src', Constants::COVEO_RECORD_TABLE, $this->syncProgressMock)
+            ->willReturn(true);
+
+        $this->productSync->runDeltaSync('U');
+    }
+
+    /**
+     * Test runDeltaSync for deletes
+     */
+    public function testRunDeltaSyncDeletes()
+    {
+        $this->configHelperMock->method('getApiKey')->willReturn('key');
+        $this->configHelperMock->method('getSourceId')->willReturn('src');
+        $this->configHelperMock->method('getCategoryApiUrl')->willReturn('url');
+        $this->configHelperMock->method('getOrganizationId')->willReturn('org');
+        
+        $this->sharedCatalogProcessorMock->method('isSharedCatalogAvailable')->willReturn(false);
+
+        $this->coveoSyncUploaderMock
+            ->expects($this->once())
+            ->method('deleteProductsViaFileContainer')
+            ->with('url', 'key', 'org', 'src', Constants::COVEO_RECORD_TABLE)
+            ->willReturn(true);
+
+        $this->productSync->runDeltaSync('D');
+    }
+
+    /**
+     * Test runStoreLevelDeltaSync
+     */
+    public function testRunStoreLevelDeltaSync()
+    {
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
+        $this->configHelperMock->method('getApiKey')->willReturn('key');
+        $this->configHelperMock->method('getSourceId')->willReturn('src');
+        $this->configHelperMock->method('getCategoryApiUrl')->willReturn('url');
+        $this->configHelperMock->method('getOrganizationId')->willReturn('org');
+
+        $this->coveoSyncUploaderMock
+            ->expects($this->once())
+            ->method('deltaSyncToFileContainer')
+            ->willReturn(true);
+        
+        $this->coveoSyncUploaderMock
+            ->expects($this->once())
+            ->method('deleteProductsViaFileContainer')
+            ->willReturn(true);
+
+        $result = $this->productSync->runStoreLevelDeltaSync();
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Test runSharedCatalogDeltaSync
+     */
+    public function testRunSharedCatalogDeltaSync()
+    {
+        $this->syncProgressMock->method('isFullSyncRunning')->willReturn(false);
+        $this->syncProgressMock->method('acquireDeltaSyncLock')->willReturn(true);
+        $this->configHelperMock->method('isActive')->willReturn(true);
+        $this->sharedCatalogProcessorMock->method('isSharedCatalogAvailable')->willReturn(true);
+        
+        $sharedCatalogData = [
+            [
+                Constants::ENTITY_ID => 1,
+                Constants::COVEO_API_KEY => 'key1',
+                Constants::COVEO_SOURCE_ID => 'src1',
+                Constants::NAME => 'Catalog 1'
+            ]
+        ];
+        $this->sharedCatalogProcessorMock->method('getAllSharedCatalog')->willReturn($sharedCatalogData);
+        $this->configHelperMock->method('getCategoryApiUrl')->willReturn('url');
+        $this->configHelperMock->method('getOrganizationId')->willReturn('org');
+
+        $this->coveoSyncUploaderMock
+            ->expects($this->once())
+            ->method('deltaSyncToFileContainer')
+            ->with('url', 'key1', 'org', 'src1', Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . '1', $this->syncProgressMock)
+            ->willReturn(true);
+        
+        $this->coveoSyncUploaderMock
+            ->expects($this->once())
+            ->method('deleteProductsViaFileContainer')
+            ->with('url', 'key1', 'org', 'src1', Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . '1')
+            ->willReturn(true);
+
+        $result = $this->productSync->runSharedCatalogDeltaSync();
+        $this->assertTrue($result);
+    }
+}
 }
