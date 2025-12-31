@@ -57,12 +57,24 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
     protected $productCollectionHelper;
 
     /**
+     * @var \Coveo\CoveoConnector\Helper\Product\ProductLookupHelper
+     */
+    protected $productLookupHelper;
+
+    /**
+     * @var \Coveo\CoveoConnector\Helper\Product\ParentChildProcessor
+     */
+    protected $parentChildProcessor;
+
+    /**
      * @param EmailHelper $emailHelper
      * @param ConfigHelper $configHelper
      * @param StoreManagerInterface $storeManager
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param ProductCollectionHelper $productCollectionHelper
+     * @param \Coveo\CoveoConnector\Helper\Product\ProductLookupHelper $productLookupHelper
+     * @param \Coveo\CoveoConnector\Helper\Product\ParentChildProcessor $parentChildProcessor
      */
     public function __construct(
         EmailHelper $emailHelper,
@@ -70,7 +82,9 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
         StoreManagerInterface $storeManager,
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
-        ProductCollectionHelper $productCollectionHelper
+        ProductCollectionHelper $productCollectionHelper,
+        \Coveo\CoveoConnector\Helper\Product\ProductLookupHelper $productLookupHelper,
+        \Coveo\CoveoConnector\Helper\Product\ParentChildProcessor $parentChildProcessor
     )
     {
         $this->emailHelper = $emailHelper;
@@ -79,6 +93,8 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->productCollectionHelper = $productCollectionHelper;
+        $this->productLookupHelper = $productLookupHelper;
+        $this->parentChildProcessor = $parentChildProcessor;
     }
 
     /**
@@ -128,7 +144,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
             foreach ($productIds as $productId) {
                 try {
                     // Load product by ID to get SKU
-                    $product = $this->productSync->getProductsById($productId);
+                    $product = $this->productLookupHelper->getProductsById($productId);
                     if (!$product || !$product->getSku()) {
                         continue;
                     }
@@ -137,10 +153,10 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
                     
                     // Get product collection for this SKU
                     $productCollection = $this->productCollectionHelper->getProductsBySku($sku, $primaryStore->getCode());
-                    $productCollectionArray = $this->productSync->getParentChildData($productCollection, $primaryStoreId);
+                    $productCollectionArray = $this->parentChildProcessor->getParentChildData($productCollection, $primaryStoreId);
                     
                     // Queue product for sync
-                    $this->productSync->manageProductCollection(
+                    $this->parentChildProcessor->manageProductCollection(
                         $productCollectionArray, 
                         $productId, 
                         $sku, 

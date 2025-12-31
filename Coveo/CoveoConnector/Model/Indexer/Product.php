@@ -27,6 +27,8 @@ use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Framework\Api\SearchCriteriaBuilderFactory;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
+use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
+use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
 use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
@@ -118,6 +120,16 @@ class Product implements ActionInterface, MviewActionInterface
     private $stockHelper;
 
     /**
+     * @var ParentChildProcessor
+     */
+    private $parentChildProcessor;
+
+    /**
+     * @var SyncTableHelper
+     */
+    private $syncTableHelper;
+
+    /**
      * @param IndexerRegistry $indexerRegistry
      * @param ProductRepositoryInterface $productRepository
      * @param StoreManagerInterface $storeManager
@@ -132,6 +144,8 @@ class Product implements ActionInterface, MviewActionInterface
      * @param DictionaryFieldHelper $dictionaryFieldHelper
      * @param CategoryCacheHelper $categoryCacheHelper
      * @param StockHelper $stockHelper
+     * @param ParentChildProcessor $parentChildProcessor
+     * @param SyncTableHelper $syncTableHelper
      */
     public function __construct(
         IndexerRegistry $indexerRegistry,
@@ -147,7 +161,9 @@ class Product implements ActionInterface, MviewActionInterface
         ProductCollectionHelper $productCollectionHelper,
         DictionaryFieldHelper $dictionaryFieldHelper,
         CategoryCacheHelper $categoryCacheHelper,
-        StockHelper $stockHelper
+        StockHelper $stockHelper,
+        ParentChildProcessor $parentChildProcessor,
+        SyncTableHelper $syncTableHelper
     ) {
         $this->indexerRegistry = $indexerRegistry;
         $this->productRepository = $productRepository;
@@ -163,6 +179,8 @@ class Product implements ActionInterface, MviewActionInterface
         $this->dictionaryFieldHelper = $dictionaryFieldHelper;
         $this->categoryCacheHelper = $categoryCacheHelper;
         $this->stockHelper = $stockHelper;
+        $this->parentChildProcessor = $parentChildProcessor;
+        $this->syncTableHelper = $syncTableHelper;
     }
     
     /**
@@ -366,7 +384,7 @@ class Product implements ActionInterface, MviewActionInterface
                 
                 // Build JSON for all products at once
                 // getParentChildData returns an array with keys: parentProductArray, childProductArray, etc.
-                $productCollectionArray = $this->productSync->getParentChildData($productCollection, $primaryStoreId);
+                $productCollectionArray = $this->parentChildProcessor->getParentChildData($productCollection, $primaryStoreId);
                 
                 // manageProductCollection needs to be called for each parent product
                 // The observer does this by passing a single product's data
@@ -387,7 +405,7 @@ class Product implements ActionInterface, MviewActionInterface
                             ];
                             
                             // Pass this single product to manageProductCollection
-                            $this->productSync->manageProductCollection($singleProductArray, $productId, $productSku, $tableName);
+                            $this->parentChildProcessor->manageProductCollection($singleProductArray, $productId, $productSku, $tableName);
                             $count++;
                         }
                     }

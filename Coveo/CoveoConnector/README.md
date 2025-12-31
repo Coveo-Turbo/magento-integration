@@ -169,8 +169,12 @@ $productSync->stageFullSyncData();
 // Store level full sync (Execution phase)
 $productSync->runStoreLevelFullSync();
 
-// Delta sync for updates
-$productSync->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+// Delta sync (Orchestrated)
+$productSync->runDeltaSync('U'); // Updates
+$productSync->runDeltaSync('D'); // Deletes
+
+// Store level delta sync (Execution)
+$productSync->runStoreLevelDeltaSync();
 ```
 
 ### Database Tables

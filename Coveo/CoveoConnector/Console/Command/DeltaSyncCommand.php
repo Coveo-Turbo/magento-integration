@@ -166,11 +166,11 @@ class DeltaSyncCommand extends Command
 
                 // Run delta sync for updates (U)
                 $output->writeln('<comment>Processing product updates...</comment>');
-                $this->productSync->deltaSyncToCoveo('U');
+                $this->productSync->runDeltaSync('U');
                 
                 // Run delta sync for deletions (D)
                 $output->writeln('<comment>Processing product deletions...</comment>');
-                $this->productSync->deltaSyncToCoveo('D');
+                $this->productSync->runDeltaSync('D');
 
                 $executionTime = round(microtime(true) - $startTime, 2);
 
