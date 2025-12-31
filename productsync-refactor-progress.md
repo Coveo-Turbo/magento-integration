@@ -4,14 +4,14 @@
 
 Refactoring `Model/ProductSync.php` by extracting database operations into dedicated helper classes to improve separation of concerns and testability.
 
-**PR:** https://github.com/coveo/magentointegration/pull/40  
-**Branch:** `refactor/productsync-extract-helpers`  
-**Base:** `release_2.4.7`
+**Base Branch:** `release_2.4.7`
 
 ---
 
-## Phase 1: Extract SyncTableHelper ✅
+## Phase 1: Extract SyncTableHelper ✅ MERGED
 
+**PR:** https://github.com/coveo/magentointegration/pull/40  
+**Branch:** `refactor/productsync-extract-helpers`  
 **File:** `Helper/Sync/SyncTableHelper.php`
 
 ### Methods Extracted (7 total)
@@ -29,8 +29,10 @@ Refactoring `Model/ProductSync.php` by extracting database operations into dedic
 
 ---
 
-## Phase 2: Extract ProductLookupHelper ✅
+## Phase 2: Extract ProductLookupHelper ✅ MERGED
 
+**PR:** https://github.com/coveo/magentointegration/pull/40  
+**Branch:** `refactor/productsync-extract-helpers`  
 **File:** `Helper/Product/ProductLookupHelper.php`
 
 ### Methods Extracted (5 total)
@@ -47,11 +49,48 @@ Refactoring `Model/ProductSync.php` by extracting database operations into dedic
 
 ---
 
+## Phase 3: Extract ParentChildProcessor ✅ MERGED
+
+**PR:** https://github.com/coveo/magentointegration/pull/41  
+**Branch:** `refactor/productsync-phase3-parentchild`  
+**File:** `Helper/Product/ParentChildProcessor.php`
+
+### Methods Extracted (4 total)
+
+| Method | Purpose | Lines |
+|--------|---------|-------|
+| `getParentChildData()` | Get parent-child relationship data | ~180 |
+| `getMergeParentChildData()` | Merge parent-child data with product data | ~120 |
+| `manageProductCollection()` | Manage product collection with parent-child relationships | ~250 |
+| `unsetChildFromParent()` | Remove child references from parent products | ~80 |
+
+**Total:** ~730 lines
+
+### Copilot Review Rounds (PR #41)
+
+**Round 1 (8 comments - all addressed)**
+- ✅ Variable naming: PascalCase → camelCase (`$Type` → `$type`, `$ParentId` → `$parentId`, etc.)
+- ✅ Removed redundant `$_JSON_STRING` assignments
+- ✅ Updated copyright year to 2025
+
+**Round 2 (3 comments - 2 addressed, 1 false positive)**
+- ✅ Fixed PHPDoc return type documentation (`array|null`)
+- ✅ Removed redundant assignment in getMergeParentChildData
+- ⏭️ False positive about line 521 (already correct)
+
+**Round 3 (3 comments - all addressed)**
+- ✅ Changed return from empty array to null on error for consistency
+- ✅ Fixed spelling: "Asses" → "Assess" in copilot-instructions.md
+- ✅ Added period at end of PHPDoc description
+
+---
+
 ## Changes to ProductSync.php
 
-- Constructor now accepts 2 new dependencies:
+- Constructor now accepts 3 new dependencies:
   - `SyncTableHelper $syncTableHelper`
   - `ProductLookupHelper $productLookupHelper`
+  - `ParentChildProcessor $parentChildProcessor`
 - Original methods remain but delegate to helpers
 - Deprecation notices added to delegating methods
 - Internal calls updated to use helpers directly
@@ -60,82 +99,37 @@ Refactoring `Model/ProductSync.php` by extracting database operations into dedic
 
 ## Test Updates
 
-- Added mock properties for `$syncTableHelperMock` and `$productLookupHelperMock`
+- Added mock properties for all helper classes
 - Updated `setUp()` to inject helper mocks via ObjectManager
 - Updated `createPartialMockProductSync()` with new helper params
-- Updated ~15 test methods to mock helpers instead of partial-mocking ProductSync
-
----
-
-## Copilot Review Feedback (Addressed)
-
-| Issue | Resolution |
-|-------|------------|
-| Copyright year 2022 → 2022-2025 | ✅ Fixed in both helper files |
-| Grammar: "Check for data if exist or not" | ✅ Fixed to "Check if data exists" |
-| Variable `$AllRow` → `$allRow` | ✅ Renamed to follow PSR-12 |
-| Missing explicit return in catch blocks | ✅ Added `return null/false/[]` |
-| Test expects null but helper returns [] | ✅ Fixed test expectations |
-| Move `getCustomTableSku` to SyncTableHelper | ✅ Moved per review suggestion |
-
----
-
-## Test Results
-
-```
-PHPUnit 9.6.31
-
-OK (267 tests, 621 assertions)
-✓ Unit tests completed
-
-OK (58 tests, 121 assertions)  
-✓ Integration tests completed
-```
+- All 267 unit tests passing
 
 ---
 
 ## Commits
 
-1. `refactor(ProductSync): extract SyncTableHelper and ProductLookupHelper` - Initial extraction
-2. `refactor: move getCustomTableSku to SyncTableHelper` - First Copilot review fixes
-3. `docs: add ProductSync refactor progress and update review workflow` - Documentation
-4. `fix: address Copilot review feedback` - Second Copilot review fixes
-5. `fix: add explicit returns in catch blocks for consistency` - Third Copilot review fixes
+### Phase 1 & 2 (PR #40)
+1. `refactor(ProductSync): extract SyncTableHelper and ProductLookupHelper`
+2. `refactor: move getCustomTableSku to SyncTableHelper`
+3. `docs: add ProductSync refactor progress and update review workflow`
+4. `fix: address Copilot review feedback`
+5. `fix: add explicit returns in catch blocks for consistency`
 
----
-
-## Copilot Review Rounds
-
-### Round 1 (10 comments - all addressed)
-- ✅ Copyright year 2022 → 2022-2025
-- ✅ Grammar: "Check for data if exist or not" → "Check if data exists"
-- ✅ Variable `$AllRow` → `$allRow`
-- ✅ Missing explicit return in catch blocks
-- ✅ Test expects null but helper returns []
-- ✅ Move `getCustomTableSku` to SyncTableHelper
-
-### Round 2 (6 comments - 3 addressed, 4 cosmetic ignored)
-- ✅ Fix grammar in ProductSync::checkDataExist docblock
-- ✅ Add proper testSetDisableProductHandlesException for failure case
-- ✅ Rename original test to testSetDisableProductReturnsTrue
-- ⏭️ Markdown table formatting (cosmetic, ignored)
-
-### Round 3 (3 comments - all addressed)
-- ✅ Add explicit return in SyncTableHelper::getCustomTableSku catch block
-- ✅ Add explicit return in ProductLookupHelper::getProductSkusByIds catch block
-- ✅ Add explicit return in ProductLookupHelper::getProductPricesByIds catch block
+### Phase 3 (PR #41)
+1. `refactor(ProductSync): extract ParentChildProcessor helper`
+2. `fix(ParentChildProcessor): address Copilot review feedback`
+3. `fix(ParentChildProcessor): address Copilot review round 2 feedback`
+4. `fix: address Copilot review round 3 feedback`
 
 ---
 
 ## Next Steps
 
-- [x] Address Copilot review feedback (Round 1)
-- [x] Address Copilot review feedback (Round 2)
-- [x] Address Copilot review feedback (Round 3)
-- [ ] Await final Copilot re-review approval
-- [ ] Request human reviewer
-- [ ] Merge to `release_2.4.7`
-- [ ] Consider further extraction of remaining large methods in ProductSync
+- [x] Phase 1: Extract SyncTableHelper ✅
+- [x] Phase 2: Extract ProductLookupHelper ✅
+- [x] Phase 3: Extract ParentChildProcessor ✅
+- [ ] Phase 4: Consider extracting remaining large methods
+- [ ] Phase 5: Review for further optimization opportunities
 
 ---
 
@@ -143,8 +137,9 @@ OK (58 tests, 121 assertions)
 
 | File | Before | After |
 |------|--------|-------|
-| ProductSync.php | 2,507 lines | ~2,337 lines |
+| ProductSync.php | 2,507 lines | ~1,820 lines |
 | SyncTableHelper.php | N/A | ~395 lines |
 | ProductLookupHelper.php | N/A | ~210 lines |
+| ParentChildProcessor.php | N/A | ~730 lines |
 
-**Net reduction in ProductSync.php:** ~170 lines (with delegation methods retained for backward compatibility)
+**Net reduction in ProductSync.php:** ~687 lines (~27% reduction)
