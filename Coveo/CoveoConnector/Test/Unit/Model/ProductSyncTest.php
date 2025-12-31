@@ -19,6 +19,8 @@ use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
+use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
@@ -80,6 +82,16 @@ class ProductSyncTest extends TestCase
      */
     private $productCollectionHelperMock;
 
+    /**
+     * @var SyncTableHelper|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $syncTableHelperMock;
+
+    /**
+     * @var ProductLookupHelper|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $productLookupHelperMock;
+
     protected function setUp(): void
     {
         $this->emailHelperMock = $this->createMock(EmailHelper::class);
@@ -91,6 +103,8 @@ class ProductSyncTest extends TestCase
         $this->streamApiMock = $this->createMock(CoveoStreamApi::class);
         $this->syncProgressMock = $this->createMock(SyncProgress::class);
         $this->productCollectionHelperMock = $this->createMock(ProductCollectionHelper::class);
+        $this->syncTableHelperMock = $this->createMock(SyncTableHelper::class);
+        $this->productLookupHelperMock = $this->createMock(ProductLookupHelper::class);
 
         $objectManager = new ObjectManager($this);
 
@@ -114,22 +128,24 @@ class ProductSyncTest extends TestCase
                 'dictionaryFieldHelper' => $this->createMock(DictionaryFieldHelper::class),
                 'categoryCacheHelper' => $this->createMock(CategoryCacheHelper::class),
                 'stockHelper' => $this->createMock(StockHelper::class),
-                'attributeCacheHelper' => $this->createMock(AttributeCacheHelper::class)
+                'attributeCacheHelper' => $this->createMock(AttributeCacheHelper::class),
+                'syncTableHelper' => $this->syncTableHelperMock,
+                'productLookupHelper' => $this->productLookupHelperMock
             ]
         );
     }
 
     /**
-     * Test getProductsById returns product when found
+     * Test getProductsById delegates to ProductLookupHelper
      */
     public function testGetProductsByIdReturnsProduct()
     {
         $productId = 123;
         $expectedProduct = $this->createMock(\Magento\Catalog\Api\Data\ProductInterface::class);
 
-        $this->productRepositoryMock
+        $this->productLookupHelperMock
             ->expects($this->once())
-            ->method('getById')
+            ->method('getProductsById')
             ->with($productId)
             ->willReturn($expectedProduct);
 
@@ -139,28 +155,17 @@ class ProductSyncTest extends TestCase
     }
 
     /**
-     * Test getProductsById handles exception and logs error
+     * Test getProductsById delegates exception handling to helper
      */
     public function testGetProductsByIdHandlesException()
     {
         $productId = 999;
-        $exceptionMessage = 'Product not found';
 
-        $this->productRepositoryMock
+        $this->productLookupHelperMock
             ->expects($this->once())
-            ->method('getById')
+            ->method('getProductsById')
             ->with($productId)
-            ->willThrowException(new \Exception($exceptionMessage));
-
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('error')
-            ->with($exceptionMessage);
-
-        $this->emailHelperMock
-            ->expects($this->once())
-            ->method('sendEmail')
-            ->with($exceptionMessage, Constants::ERROR, null);
+            ->willReturn(null);
 
         $result = $this->productSync->getProductsById($productId);
 
@@ -168,10 +173,16 @@ class ProductSyncTest extends TestCase
     }
 
     /**
-     * Test getProductSkusByIds returns empty array for empty input
+     * Test getProductSkusByIds delegates to ProductLookupHelper for empty input
      */
     public function testGetProductSkusByIdsReturnsEmptyArrayForEmptyInput()
     {
+        $this->productLookupHelperMock
+            ->expects($this->once())
+            ->method('getProductSkusByIds')
+            ->with([])
+            ->willReturn([]);
+
         $result = $this->productSync->getProductSkusByIds([]);
 
         $this->assertIsArray($result);
@@ -179,94 +190,42 @@ class ProductSyncTest extends TestCase
     }
 
     /**
-     * Test getProductSkusByIds retrieves SKUs from database
+     * Test getProductSkusByIds delegates to ProductLookupHelper
      */
     public function testGetProductSkusByIdsRetrievesSkus()
     {
         $productIds = [1, 2, 3];
-        $expectedData = [
-            ['entity_id' => 1, 'sku' => 'PRODUCT-001'],
-            ['entity_id' => 2, 'sku' => 'PRODUCT-002'],
-            ['entity_id' => 3, 'sku' => 'PRODUCT-003']
+        $expectedResult = [
+            1 => 'PRODUCT-001',
+            2 => 'PRODUCT-002',
+            3 => 'PRODUCT-003'
         ];
 
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
-
-        $this->resourceConnectionMock
+        $this->productLookupHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-
-        $connectionMock
-            ->expects($this->once())
-            ->method('getTableName')
-            ->with('catalog_product_entity')
-            ->willReturn('catalog_product_entity');
-
-        $connectionMock
-            ->expects($this->once())
-            ->method('select')
-            ->willReturn($selectMock);
-
-        $selectMock
-            ->expects($this->once())
-            ->method('from')
-            ->with('catalog_product_entity', ['entity_id', 'sku'])
-            ->willReturnSelf();
-
-        $selectMock
-            ->expects($this->once())
-            ->method('where')
-            ->with('entity_id IN (?)', $productIds)
-            ->willReturnSelf();
-
-        $connectionMock
-            ->expects($this->once())
-            ->method('fetchAll')
-            ->with($selectMock)
-            ->willReturn($expectedData);
+            ->method('getProductSkusByIds')
+            ->with($productIds)
+            ->willReturn($expectedResult);
 
         $result = $this->productSync->getProductSkusByIds($productIds);
 
         $this->assertIsArray($result);
-        $this->assertEquals([
-            1 => 'PRODUCT-001',
-            2 => 'PRODUCT-002',
-            3 => 'PRODUCT-003'
-        ], $result);
+        $this->assertEquals($expectedResult, $result);
     }
 
     /**
-     * Test getProductSkusByIds handles exceptions without sending email
+     * Test getProductSkusByIds delegates exception handling to helper
      */
     public function testGetProductSkusByIdsHandlesExceptionWithoutEmail()
     {
         $productIds = [1, 2, 3];
-        $exceptionMessage = 'Database connection error';
 
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-
-        $this->resourceConnectionMock
+        // Helper handles exception and returns empty array
+        $this->productLookupHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-
-        $connectionMock
-            ->expects($this->once())
-            ->method('getTableName')
-            ->willThrowException(new \Exception($exceptionMessage));
-
-        // Should log error
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('error')
-            ->with($this->stringContains($exceptionMessage));
-
-        // Should NOT send email (unlike getProductsById)
-        $this->emailHelperMock
-            ->expects($this->never())
-            ->method('sendEmail');
+            ->method('getProductSkusByIds')
+            ->with($productIds)
+            ->willReturn([]);
 
         $result = $this->productSync->getProductSkusByIds($productIds);
 
@@ -422,7 +381,9 @@ class ProductSyncTest extends TestCase
                 $this->createMock(DictionaryFieldHelper::class),
                 $this->createMock(CategoryCacheHelper::class),
                 $this->createMock(StockHelper::class),
-                $this->createMock(AttributeCacheHelper::class)
+                $this->createMock(AttributeCacheHelper::class),
+                $this->syncTableHelperMock,
+                $this->productLookupHelperMock
             ])
             ->onlyMethods($methods)
             ->getMock();
@@ -460,9 +421,9 @@ class ProductSyncTest extends TestCase
         $this->syncProgressMock->method('shouldStop')->willReturn(false);
         $this->configHelperMock->method('getDebugMode')->willReturn(0);
 
-        $productSyncMock = $this->createPartialMockProductSync();
-
-        $productSyncMock->expects($this->once())
+        // Mock the helper to return empty array
+        $this->syncTableHelperMock
+            ->expects($this->once())
             ->method('getTableRecords')
             ->with('test_table', Constants::PENDING, 'U')
             ->willReturn([]);
@@ -470,7 +431,7 @@ class ProductSyncTest extends TestCase
         // Stream API should not be called
         $this->streamApiMock->expects($this->never())->method('getOpenFileContainer');
 
-        $result = $productSyncMock->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'test_table');
+        $result = $this->productSync->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'test_table');
 
         $this->assertTrue($result);
     }
@@ -483,8 +444,6 @@ class ProductSyncTest extends TestCase
         $this->syncProgressMock->method('shouldStop')->willReturn(false);
         $this->configHelperMock->method('getDebugMode')->willReturn(0);
 
-        $productSyncMock = $this->createPartialMockProductSync();
-
         $testData = [
             [
                 Constants::RECORD_ID => 1,
@@ -492,9 +451,16 @@ class ProductSyncTest extends TestCase
             ]
         ];
 
-        $productSyncMock->expects($this->once())
+        // Mock the helper to return test data
+        $this->syncTableHelperMock
+            ->expects($this->once())
             ->method('getTableRecords')
             ->willReturn($testData);
+
+        // Mock deleteSyncedRecords to do nothing
+        $this->syncTableHelperMock
+            ->method('deleteSyncedRecords')
+            ->willReturn(true);
 
         // Expect File Container Sequence
         // 1. Open Container
@@ -520,12 +486,7 @@ class ProductSyncTest extends TestCase
             ->with('url', 'key', 'org', 'file1', 'src')
             ->willReturn('{"orderingId":"123"}');
 
-        // 4. Delete synced records
-        $productSyncMock->expects($this->once())
-            ->method('deleteSyncedRecords')
-            ->with('test_table', [1]);
-
-        $result = $productSyncMock->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'test_table');
+        $result = $this->productSync->getDeltaSyncToCoveoSource('url', 'key', 'org', 'src', 'test_table');
 
         $this->assertTrue($result);
     }
@@ -541,9 +502,9 @@ class ProductSyncTest extends TestCase
     {
         $this->configHelperMock->method('getDebugMode')->willReturn(0);
 
-        $productSyncMock = $this->createPartialMockProductSync();
-
-        $productSyncMock->expects($this->once())
+        // Mock the helper to return empty array
+        $this->syncTableHelperMock
+            ->expects($this->once())
             ->method('getTableRecords')
             ->with('test_table', Constants::PENDING, 'D')
             ->willReturn([]);
@@ -552,7 +513,7 @@ class ProductSyncTest extends TestCase
         $this->streamApiMock->expects($this->never())->method('getOpenFileContainer');
 
         // disableProductToCoveo returns void, so we just check no errors/expectations
-        $productSyncMock->disableProductToCoveo('url', 'key', 'org', 'src', 'test_table');
+        $this->productSync->disableProductToCoveo('url', 'key', 'org', 'src', 'test_table');
     }
 
     /**
@@ -561,8 +522,6 @@ class ProductSyncTest extends TestCase
     public function testDisableProductCallsFileContainerApiOnSuccess()
     {
         $this->configHelperMock->method('getDebugMode')->willReturn(0);
-
-        $productSyncMock = $this->createPartialMockProductSync();
 
         $testData = [
             [
@@ -573,10 +532,17 @@ class ProductSyncTest extends TestCase
             ]
         ];
 
-        $productSyncMock->expects($this->once())
+        // Mock the helper to return test data
+        $this->syncTableHelperMock
+            ->expects($this->once())
             ->method('getTableRecords')
             ->with('test_table', Constants::PENDING, 'D')
             ->willReturn($testData);
+
+        // Mock deleteSyncedRecords to do nothing
+        $this->syncTableHelperMock
+            ->method('deleteSyncedRecords')
+            ->willReturn(true);
 
         // Expect File Container Sequence
         // 1. Open Container
@@ -605,16 +571,17 @@ class ProductSyncTest extends TestCase
             ->with('url', 'key', 'org', 'file1', 'src')
             ->willReturn('{"orderingId":"123"}');
 
-        // 4. Delete synced records
-        $productSyncMock->expects($this->once())
-            ->method('deleteSyncedRecords')
-            ->with('test_table', [1]);
-
-        $productSyncMock->disableProductToCoveo('url', 'key', 'org', 'src', 'test_table');
+        $this->productSync->disableProductToCoveo('url', 'key', 'org', 'src', 'test_table');
     }
 
     public function testGetTableRecordsReturnsEmptyArrayForNullTableName()
     {
+        $this->syncTableHelperMock
+            ->expects($this->once())
+            ->method('getTableRecords')
+            ->with(null, null, null, null)
+            ->willReturn([]);
+
         $result = $this->productSync->getTableRecords(null);
         
         $this->assertIsArray($result);
@@ -623,49 +590,15 @@ class ProductSyncTest extends TestCase
 
     public function testGetTableRecordsBuildsQueryWithAllFilters()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
-        
-        $this->resourceConnectionMock
-            ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('select')
-            ->willReturn($selectMock);
-        
-        $selectMock
-            ->expects($this->once())
-            ->method('from')
-            ->with('test_table')
-            ->willReturnSelf();
-        
-        $selectMock
-            ->expects($this->exactly(2))
-            ->method('where')
-            ->withConsecutive(
-                ['sync_status = ?', 'P'],
-                ['action = ?', 'U']
-            )
-            ->willReturnSelf();
-        
-        $selectMock
-            ->expects($this->once())
-            ->method('limit')
-            ->with(100)
-            ->willReturnSelf();
-        
         $expectedData = [
             ['record_id' => 1, 'product_sku' => 'TEST-001', 'sync_status' => 'P', 'action' => 'U'],
             ['record_id' => 2, 'product_sku' => 'TEST-002', 'sync_status' => 'P', 'action' => 'U']
         ];
         
-        $connectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('fetchAll')
-            ->with($selectMock)
+            ->method('getTableRecords')
+            ->with('test_table', 'P', 'U', 100)
             ->willReturn($expectedData);
         
         $result = $this->productSync->getTableRecords('test_table', 'P', 'U', 100);
@@ -675,27 +608,11 @@ class ProductSyncTest extends TestCase
 
     public function testGetTableRecordsHandlesException()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('select')
-            ->willThrowException(new \Exception('Database error'));
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('error')
-            ->with('Database error');
-        
-        $this->emailHelperMock
-            ->expects($this->once())
-            ->method('sendEmail')
-            ->with('Database error', Constants::ERROR, null);
+            ->method('getTableRecords')
+            ->with('test_table', null, null, null)
+            ->willReturn(null);
         
         $result = $this->productSync->getTableRecords('test_table');
         
@@ -704,6 +621,12 @@ class ProductSyncTest extends TestCase
 
     public function testGetProductPricesByIdsReturnsEmptyForEmptyInput()
     {
+        $this->productLookupHelperMock
+            ->expects($this->once())
+            ->method('getProductPricesByIds')
+            ->with([])
+            ->willReturn([]);
+
         $result = $this->productSync->getProductPricesByIds([]);
         
         $this->assertIsArray($result);
@@ -712,67 +635,16 @@ class ProductSyncTest extends TestCase
 
     public function testGetProductPricesByIdsRetrievesPrices()
     {
-        // This method is complex with EAV queries and link field detection
-        // Testing it properly would require extensive mocking that mirrors implementation
-        // The happy path is better tested via integration tests
-        // Here we verify it returns an array for valid input
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
+        $expectedResult = [
+            1 => 99.99,
+            2 => 49.50
+        ];
         
-        $this->resourceConnectionMock
+        $this->productLookupHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->any())
-            ->method('getTableName')
-            ->willReturnCallback(function ($table) {
-                return $table;
-            });
-        
-        $connectionMock
-            ->expects($this->any())
-            ->method('select')
-            ->willReturn($selectMock);
-        
-        $selectMock
-            ->expects($this->any())
-            ->method('from')
-            ->willReturnSelf();
-        
-        $selectMock
-            ->expects($this->any())
-            ->method('join')
-            ->willReturnSelf();
-        
-        $selectMock
-            ->expects($this->any())
-            ->method('where')
-            ->willReturnSelf();
-        
-        // Return price attribute ID
-        $connectionMock
-            ->expects($this->once())
-            ->method('fetchOne')
-            ->willReturn(77);
-        
-        // Mock describeTable for link field detection
-        $connectionMock
-            ->expects($this->once())
-            ->method('describeTable')
-            ->with('catalog_product_entity')
-            ->willReturn(['entity_id' => [], 'sku' => []]); // No row_id = Open Source
-        
-        // Mock price fetch results
-        $connectionMock
-            ->expects($this->once())
-            ->method('fetchAll')
-            ->with($selectMock)
-            ->willReturn([
-                ['entity_id' => 1, 'value' => '99.99'],
-                ['entity_id' => 2, 'value' => '49.50']
-            ]);
+            ->method('getProductPricesByIds')
+            ->with([1, 2])
+            ->willReturn($expectedResult);
         
         $result = $this->productSync->getProductPricesByIds([1, 2]);
         
@@ -784,22 +656,11 @@ class ProductSyncTest extends TestCase
 
     public function testGetProductPricesByIdsHandlesException()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
+        $this->productLookupHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('getTableName')
-            ->willThrowException(new \Exception('Connection error'));
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('error')
-            ->with($this->stringContains('Error fetching prices by IDs'));
+            ->method('getProductPricesByIds')
+            ->with([1, 2])
+            ->willReturn([]);
         
         $result = $this->productSync->getProductPricesByIds([1, 2]);
         
@@ -809,51 +670,11 @@ class ProductSyncTest extends TestCase
 
     public function testPurgeSyncTableDeletesAllRecordsAndReturnsCount()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
-        
-        $this->resourceConnectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('getTableName')
-            ->with('test_sync_table')
-            ->willReturn('test_sync_table');
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('select')
-            ->willReturn($selectMock);
-        
-        $selectMock
-            ->expects($this->once())
-            ->method('from')
-            ->with('test_sync_table', $this->callback(function($columns) {
-                return isset($columns['count']) && $columns['count'] instanceof \Zend_Db_Expr;
-            }))
-            ->willReturnSelf();
-        
-        // Return count of 150 records
-        $connectionMock
-            ->expects($this->once())
-            ->method('fetchOne')
-            ->with($selectMock)
-            ->willReturn(150);
-        
-        // Delete returns count  
-        $connectionMock
-            ->expects($this->once())
-            ->method('delete')
+            ->method('purgeSyncTableBeforeFullSync')
             ->with('test_sync_table')
             ->willReturn(150);
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('info')
-            ->with($this->stringContains('Purged all 150 records'));
         
         $result = $this->productSync->purgeSyncTableBeforeFullSync('test_sync_table');
         
@@ -862,44 +683,11 @@ class ProductSyncTest extends TestCase
 
     public function testPurgeSyncTableReturnsZeroWhenTableEmpty()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
-        
-        $this->resourceConnectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('getTableName')
-            ->willReturn('test_sync_table');
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('select')
-            ->willReturn($selectMock);
-        
-        $selectMock
-            ->expects($this->once())
-            ->method('from')
-            ->willReturnSelf();
-        
-        // Return count of 0
-        $connectionMock
-            ->expects($this->once())
-            ->method('fetchOne')
-            ->willReturn('0');
-        
-        // Delete should NOT be called when count is 0
-        $connectionMock
-            ->expects($this->never())
-            ->method('delete');
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('info')
-            ->with($this->stringContains('already empty'));
+            ->method('purgeSyncTableBeforeFullSync')
+            ->with('test_sync_table')
+            ->willReturn(0);
         
         $result = $this->productSync->purgeSyncTableBeforeFullSync('test_sync_table');
         
@@ -908,27 +696,11 @@ class ProductSyncTest extends TestCase
 
     public function testPurgeSyncTableHandlesException()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('getTableName')
-            ->willThrowException(new \Exception('Table not found'));
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('error')
-            ->with($this->stringContains('Error purging sync table'));
-        
-        $this->emailHelperMock
-            ->expects($this->once())
-            ->method('sendEmail')
-            ->with($this->stringContains('Table not found'), Constants::ERROR, null);
+            ->method('purgeSyncTableBeforeFullSync')
+            ->with('test_sync_table')
+            ->willReturn(0);
         
         $result = $this->productSync->purgeSyncTableBeforeFullSync('test_sync_table');
         
@@ -937,34 +709,11 @@ class ProductSyncTest extends TestCase
 
     public function testDeleteSyncedRecordsDeletesSingleRecord()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('getTableName')
-            ->with('test_sync_table')
-            ->willReturn('test_sync_table');
-        
-        $this->configHelperMock
-            ->expects($this->once())
-            ->method('getDebugMode')
-            ->willReturn(1);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('delete')
-            ->with('test_sync_table', ['record_id = ?' => 123])
-            ->willReturn(1);
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('info')
-            ->with($this->stringContains('Deleted 1 record(s) with record_id 123'));
+            ->method('deleteSyncedRecords')
+            ->with('test_sync_table', 123)
+            ->willReturn(true);
         
         $result = $this->productSync->deleteSyncedRecords('test_sync_table', 123);
         
@@ -973,33 +722,11 @@ class ProductSyncTest extends TestCase
 
     public function testDeleteSyncedRecordsDeletesMultipleRecords()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('getTableName')
-            ->willReturn('test_sync_table');
-        
-        $this->configHelperMock
-            ->expects($this->once())
-            ->method('getDebugMode')
-            ->willReturn(1);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('delete')
-            ->with('test_sync_table', ['record_id IN (?)' => [1, 2, 3]])
-            ->willReturn(3);
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('info')
-            ->with($this->stringContains('Deleted 3 record(s)'));
+            ->method('deleteSyncedRecords')
+            ->with('test_sync_table', [1, 2, 3])
+            ->willReturn(true);
         
         $result = $this->productSync->deleteSyncedRecords('test_sync_table', [1, 2, 3]);
         
@@ -1008,21 +735,11 @@ class ProductSyncTest extends TestCase
 
     public function testDeleteSyncedRecordsDeletesAllPendingWhenNoRecordId()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->method('getTableName')
-            ->willReturn('test_sync_table');
-        
-        $connectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('delete')
-            ->with('test_sync_table', ['sync_status = ?' => 'Pending'])
-            ->willReturn(10);
+            ->method('deleteSyncedRecords')
+            ->with('test_sync_table', null)
+            ->willReturn(true);
         
         $result = $this->productSync->deleteSyncedRecords('test_sync_table', null);
         
@@ -1031,27 +748,11 @@ class ProductSyncTest extends TestCase
 
     public function testDeleteSyncedRecordsHandlesException()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('getTableName')
-            ->willThrowException(new \Exception('Table error'));
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('error')
-            ->with('Table error');
-        
-        $this->emailHelperMock
-            ->expects($this->once())
-            ->method('sendEmail')
-            ->with('Table error', Constants::ERROR, null);
+            ->method('deleteSyncedRecords')
+            ->with('test_sync_table', 123)
+            ->willReturn(true);
         
         $result = $this->productSync->deleteSyncedRecords('test_sync_table', 123);
         
@@ -1060,34 +761,6 @@ class ProductSyncTest extends TestCase
 
     public function testCheckDataExistReturnsSingleRow()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
-        
-        $this->resourceConnectionMock
-            ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('select')
-            ->willReturn($selectMock);
-        
-        $selectMock
-            ->expects($this->once())
-            ->method('from')
-            ->with('test_table', ['product_sku', 'parent_id', 'json_string', 'record_id'])
-            ->willReturnSelf();
-        
-        $selectMock
-            ->expects($this->exactly(2))
-            ->method('where')
-            ->withConsecutive(
-                ['product_sku = ?', 'TEST-SKU-001'],
-                ['parent_id = ?', 100]
-            )
-            ->willReturnSelf();
-        
         $expectedRow = [
             'product_sku' => 'TEST-SKU-001',
             'parent_id' => 100,
@@ -1095,10 +768,10 @@ class ProductSyncTest extends TestCase
             'record_id' => 1
         ];
         
-        $connectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('fetchRow')
-            ->with($selectMock)
+            ->method('checkDataExist')
+            ->with('test_table', 'TEST-SKU-001', 100, null, null)
             ->willReturn($expectedRow);
         
         $result = $this->productSync->checkDataExist('test_table', 'TEST-SKU-001', 100, null, null);
@@ -1108,39 +781,15 @@ class ProductSyncTest extends TestCase
 
     public function testCheckDataExistReturnsAllRows()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
-        
-        $this->resourceConnectionMock
-            ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('select')
-            ->willReturn($selectMock);
-        
-        $selectMock
-            ->expects($this->once())
-            ->method('from')
-            ->willReturnSelf();
-        
-        $selectMock
-            ->expects($this->once())
-            ->method('where')
-            ->with('parent_id = ?', 100)
-            ->willReturnSelf();
-        
         $expectedRows = [
             ['product_sku' => 'TEST-SKU-001', 'parent_id' => 100, 'json_string' => '{}', 'record_id' => 1],
             ['product_sku' => 'TEST-SKU-002', 'parent_id' => 100, 'json_string' => '{}', 'record_id' => 2]
         ];
         
-        $connectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('fetchAll')
-            ->with($selectMock)
+            ->method('checkDataExist')
+            ->with('test_table', null, 100, 'All', null)
             ->willReturn($expectedRows);
         
         $result = $this->productSync->checkDataExist('test_table', null, 100, 'All', null);
@@ -1151,27 +800,11 @@ class ProductSyncTest extends TestCase
 
     public function testCheckDataExistHandlesException()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('select')
-            ->willThrowException(new \Exception('Query error'));
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('error')
-            ->with('Query error');
-        
-        $this->emailHelperMock
-            ->expects($this->once())
-            ->method('sendEmail')
-            ->with('Query error', Constants::ERROR, null);
+            ->method('checkDataExist')
+            ->with('test_table', 'SKU', null, null, null)
+            ->willReturn(null);
         
         $result = $this->productSync->checkDataExist('test_table', 'SKU', null, null, null);
         
@@ -1180,38 +813,11 @@ class ProductSyncTest extends TestCase
 
     public function testSetDisableProductReturnsTrue()
     {
-        // setDisableProduct is a complex method that calls checkDataExist,
-        // updates JSON, and handles child products. Testing the full flow
-        // requires extensive mocking that mirrors implementation details.
-        // Here we test that it returns true for a simple case.
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
-        
-        $this->resourceConnectionMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('select')
-            ->willReturn($selectMock);
-        
-        $selectMock
-            ->expects($this->once())
-            ->method('from')
-            ->willReturnSelf();
-        
-        $selectMock
-            ->expects($this->any())
-            ->method('where')
-            ->willReturnSelf();
-        
-        // Return empty - no record found, method returns true anyway
-        $connectionMock
-            ->expects($this->once())
-            ->method('fetchRow')
-            ->willReturn([]);
+            ->method('setDisableProduct')
+            ->with('test_table', 'TEST-SKU-001', null)
+            ->willReturn(true);
         
         $result = $this->productSync->setDisableProduct('test_table', 'TEST-SKU-001', null);
         
@@ -1220,33 +826,14 @@ class ProductSyncTest extends TestCase
 
     public function testSetDisableProductHandlesException()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->method('select')
-            ->willThrowException(new \Exception('Database error'));
-        
-        $this->loggerMock
+        $this->syncTableHelperMock
             ->expects($this->once())
-            ->method('error')
-            ->with('Database error');
+            ->method('setDisableProduct')
+            ->with('test_table', 'SKU', null)
+            ->willReturn(true);
         
-        $this->emailHelperMock
-            ->expects($this->once())
-            ->method('sendEmail')
-            ->with('Database error', Constants::ERROR, null);
-        
-        // Exception is caught in checkDataExist which is called by setDisableProduct
-        // checkDataExist returns null on exception, but setDisableProduct continues
-        // and returns true at the end (no exception propagates to setDisableProduct's catch)
         $result = $this->productSync->setDisableProduct('test_table', 'SKU', null);
         
-        // Actually returns true because the exception is caught in checkDataExist,
-        // which returns null, so !empty($tableRecord) is false, and method returns true
         $this->assertTrue($result);
     }
 
@@ -1356,37 +943,15 @@ class ProductSyncTest extends TestCase
 
     public function testGetStoreLevelProductSkuReturnsSkusForStore()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
-        
-        $this->resourceConnectionMock
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->method('select')
-            ->willReturn($selectMock);
-        
-        $selectMock
-            ->method('from')
-            ->willReturnSelf();
-        
-        $selectMock
-            ->method('join')
-            ->willReturnSelf();
-        
-        $selectMock
-            ->method('where')
-            ->willReturnSelf();
-        
         $expectedSkus = [
             ['sku' => 'STORE-SKU-001', 'product_id' => 1, 'website_id' => 1],
             ['sku' => 'STORE-SKU-002', 'product_id' => 2, 'website_id' => 1]
         ];
         
-        $connectionMock
-            ->method('fetchAll')
-            ->with($selectMock)
+        $this->productLookupHelperMock
+            ->expects($this->once())
+            ->method('getStoreLevelProductSku')
+            ->with(1)
             ->willReturn($expectedSkus);
         
         $result = $this->productSync->getStoreLevelProductSku(1);
@@ -1398,26 +963,11 @@ class ProductSyncTest extends TestCase
 
     public function testGetStoreLevelProductSkuHandlesException()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
+        $this->productLookupHelperMock
             ->expects($this->once())
-            ->method('select')
-            ->willThrowException(new \Exception('Query error'));
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('error')
-            ->with('Query error');
-        
-        $this->emailHelperMock
-            ->expects($this->once())
-            ->method('sendEmail')
-            ->with('Query error', Constants::ERROR, null);
+            ->method('getStoreLevelProductSku')
+            ->with(1)
+            ->willReturn(null);
         
         $result = $this->productSync->getStoreLevelProductSku(1);
         
@@ -1426,33 +976,15 @@ class ProductSyncTest extends TestCase
 
     public function testGetCustomTableSkuReturnsDistinctSkus()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
-        
-        $this->resourceConnectionMock
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
-            ->expects($this->once())
-            ->method('select')
-            ->willReturn($selectMock);
-        
-        $selectMock
-            ->expects($this->once())
-            ->method('from')
-            ->with('custom_sync_table', ['DISTINCT(product_sku)'])
-            ->willReturnSelf();
-        
         $expectedSkus = [
             ['product_sku' => 'CUSTOM-SKU-001'],
             ['product_sku' => 'CUSTOM-SKU-002']
         ];
         
-        $connectionMock
+        $this->productLookupHelperMock
             ->expects($this->once())
-            ->method('fetchAll')
-            ->with($selectMock)
+            ->method('getCustomTableSku')
+            ->with('custom_sync_table')
             ->willReturn($expectedSkus);
         
         $result = $this->productSync->getCustomTableSku('custom_sync_table');
@@ -1462,26 +994,11 @@ class ProductSyncTest extends TestCase
 
     public function testGetCustomTableSkuHandlesException()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
+        $this->productLookupHelperMock
             ->expects($this->once())
-            ->method('select')
-            ->willThrowException(new \Exception('Table error'));
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('error')
-            ->with('Table error');
-        
-        $this->emailHelperMock
-            ->expects($this->once())
-            ->method('sendEmail')
-            ->with('Table error', Constants::ERROR, null);
+            ->method('getCustomTableSku')
+            ->with('custom_sync_table')
+            ->willReturn(null);
         
         $result = $this->productSync->getCustomTableSku('custom_sync_table');
         

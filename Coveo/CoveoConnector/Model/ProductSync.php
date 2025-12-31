@@ -29,6 +29,8 @@ use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
+use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -129,6 +131,16 @@ class ProductSync extends AbstractModel
     protected $attributeCacheHelper;
 
     /**
+     * @var SyncTableHelper
+     */
+    protected $syncTableHelper;
+
+    /**
+     * @var ProductLookupHelper
+     */
+    protected $productLookupHelper;
+
+    /**
      * @param ProductLinkManagementInterface $productLinkManagement
      * @param StoreRepositoryInterface $storeRepository
      * @param ProductRepository $productRepository
@@ -147,6 +159,8 @@ class ProductSync extends AbstractModel
      * @param CategoryCacheHelper $categoryCacheHelper
      * @param StockHelper $stockHelper
      * @param AttributeCacheHelper $attributeCacheHelper
+     * @param SyncTableHelper $syncTableHelper
+     * @param ProductLookupHelper $productLookupHelper
      */
     public function __construct(
         ProductLinkManagementInterface $productLinkManagement,
@@ -166,7 +180,9 @@ class ProductSync extends AbstractModel
         DictionaryFieldHelper $dictionaryFieldHelper,
         CategoryCacheHelper $categoryCacheHelper,
         StockHelper $stockHelper,
-        AttributeCacheHelper $attributeCacheHelper
+        AttributeCacheHelper $attributeCacheHelper,
+        SyncTableHelper $syncTableHelper,
+        ProductLookupHelper $productLookupHelper
     )
     {
         $this->productLinkManagement = $productLinkManagement;
@@ -187,6 +203,8 @@ class ProductSync extends AbstractModel
         $this->categoryCacheHelper = $categoryCacheHelper;
         $this->stockHelper = $stockHelper;
         $this->attributeCacheHelper = $attributeCacheHelper;
+        $this->syncTableHelper = $syncTableHelper;
+        $this->productLookupHelper = $productLookupHelper;
     }
 
     /**
@@ -221,7 +239,7 @@ class ProductSync extends AbstractModel
                 // Full sync will push everything to Coveo, so existing delta records are redundant
                 // Any changes made DURING the sync will be captured by observers
                 $tableName = Constants::COVEO_RECORD_TABLE;
-                $this->purgeSyncTableBeforeFullSync($tableName);
+                $this->syncTableHelper->purgeSyncTableBeforeFullSync($tableName);
                 // Get the primary store ID from configuration
                 $primaryStoreId = $this->configHelper->getPrimaryStoreId();
                 
@@ -632,7 +650,7 @@ class ProductSync extends AbstractModel
                                 $this->getSyncToCoveoSource($productDataArray, $apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
                             }*/
                             $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
-                            $totalRecord = $this->getTableRecords($tableName, Constants::PENDING);
+                            $totalRecord = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING);
                             if (!empty($totalRecord)) {
                                 $totalRecordCount = count($totalRecord);
                                 $totalBatch = 1;
@@ -649,7 +667,7 @@ class ProductSync extends AbstractModel
                                 if ($openStream != null) {
                                     $openStreamArray = json_decode($openStream);
                                     for ($i = 1; $i <= $totalBatch; $i++) {
-                                        $recordArray = $this->getTableRecords(
+                                        $recordArray = $this->syncTableHelper->getTableRecords(
                                             $tableName, Constants::PENDING, null, $limitBatch
                                         );
                                         if (!empty($recordArray)) {
@@ -675,7 +693,7 @@ class ProductSync extends AbstractModel
                                             }
                                             $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
                                             foreach ($updateRecordIds as $recordId) {
-                                                $this->deleteSyncedRecords($tableName, $recordId);
+                                                $this->syncTableHelper->deleteSyncedRecords($tableName, $recordId);
                                             }
                                         }
                                     }
@@ -889,7 +907,7 @@ class ProductSync extends AbstractModel
         // Batch lookup SKUs for bundle children loaded by ID (single query)
         if (!empty($bundleChildIdsToLookup)) {
             $childIds = array_keys($bundleChildIdsToLookup);
-            $childSkuMap = $this->getProductSkusByIds($childIds);
+            $childSkuMap = $this->productLookupHelper->getProductSkusByIds($childIds);
             foreach ($bundleChildIdsToLookup as $childId => $parentId) {
                 if (isset($childSkuMap[$childId])) {
                     $parentChildSkus[$parentId][] = $childSkuMap[$childId];
@@ -905,7 +923,7 @@ class ProductSync extends AbstractModel
         // @todo Consider loading bundle children via collection with final price calculation if needed.
         if (!$isPriceDictionary && !empty($bundleChildIdsForPriceLookup)) {
             $childIds = array_keys($bundleChildIdsForPriceLookup);
-            $childPriceMap = $this->getProductPricesByIds($childIds);
+            $childPriceMap = $this->productLookupHelper->getProductPricesByIds($childIds);
             foreach ($bundleChildIdsForPriceLookup as $childId => $parentId) {
                 if (isset($childPriceMap[$childId]) && $childPriceMap[$childId] > 0) {
                     $parentChildPrices[$parentId][] = (float)$childPriceMap[$childId];
@@ -1016,14 +1034,14 @@ class ProductSync extends AbstractModel
                 if (array_key_exists(Constants::CHILD_PRODUCT_ARRAY, $childProductArray)) {
                     foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $productData) {
                         $keyArray = explode('_', $key);
-                        $productData = $this->getProductsById($keyArray[0]);
+                        $productData = $this->productLookupHelper->getProductsById($keyArray[0]);
                         $availableChildDataArray[$productData->getSku()] = $keyArray[1];
-                        $parentProductData = $this->getProductsById($keyArray[1]);
+                        $parentProductData = $this->productLookupHelper->getProductsById($keyArray[1]);
                         $productType = $parentProductData->getTypeId();
                         if ($productType == 'grouped' || $productType == 'bundled') {
-                            $ParentChildTableRecord = $this->checkDataExist($tableName, $productData->getSku(), $keyArray[1]);
+                            $ParentChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productData->getSku(), $keyArray[1]);
                         }
-                        $tableRecord = $this->checkDataExist($tableName, $productData->getSku(), null);
+                        $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $productData->getSku(), null);
                         if (!empty($tableRecord)) {
                             $productDataDecodeArray = (array)json_decode($tableRecord[Constants::JSON_STRING]);
                             $variantId = $productDataDecodeArray[Constants::EC_SKUS] . '_' . $keyArray[1];
@@ -1045,7 +1063,7 @@ class ProductSync extends AbstractModel
                             ];
                             if ($productType == 'grouped' || $productType == 'bundle') {
                                 if (empty($ParentChildTableRecord)) {
-                                    $checkChildTableRecord = $this->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
+                                    $checkChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
                                     if (empty($checkChildTableRecord)) {
                                         $data[Constants::JSON_STRING] = json_encode($productDataDecodeArray);
                                         $connection->insert($tableName, $data);
@@ -1055,7 +1073,7 @@ class ProductSync extends AbstractModel
                                 if ($tableRecord[Constants::PARENT_ID] == null) {
                                     $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                                 } else {
-                                    $checkTableRecord = $this->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
+                                    $checkTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
                                     if (empty($checkTableRecord)) {
                                         $data[Constants::JSON_STRING] = json_encode($productDataDecodeArray);
                                         $connection->insert($tableName, $data);
@@ -1125,7 +1143,7 @@ class ProductSync extends AbstractModel
                             $data[Constants::PARENT_ID] = $productData[Constants::EC_PARENT_ID];
                             $parentId = $productData[Constants::EC_PARENT_ID];
                         }
-                        $tableRecord = $this->checkDataExist($tableName, $data[Constants::PRODUCT_SKU], $parentId);
+                        $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $data[Constants::PRODUCT_SKU], $parentId);
                         if (!empty($tableRecord)) {
                             $data[Constants::JSON_STRING] = json_encode($productData);
                             $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
@@ -1238,7 +1256,7 @@ class ProductSync extends AbstractModel
             if ($debugMode == 1) {
                 $this->coveoLogger->info("getDeltaSyncToCoveoSource (File Container) called for table: $tableName, status: " . Constants::PENDING . ", action: U");
             }
-            $allProductDataArray = $this->getTableRecords($tableName, Constants::PENDING, 'U');
+            $allProductDataArray = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING, 'U');
             if ($debugMode == 1) {
                 $this->coveoLogger->info("Found " . count($allProductDataArray) . " pending records in $tableName");
             }
@@ -1317,7 +1335,7 @@ class ProductSync extends AbstractModel
                                 }
                                 if ($tableName && !empty($updateProducts)) {
                                     // Batch delete all synced records in one query
-                                    $this->deleteSyncedRecords($tableName, $updateProducts);
+                                    $this->syncTableHelper->deleteSyncedRecords($tableName, $updateProducts);
                                 }
                                 $this->coveoLogger->info("Delta sync completed: " . count($addOrUpdateProducts) . " products updated via File Container API");
                             } else {
@@ -1421,40 +1439,14 @@ class ProductSync extends AbstractModel
      * After successful sync to Coveo, records are deleted rather than marked
      * as "Completed" to keep the table clean and prevent unbounded growth.
      *
+     * @deprecated Use SyncTableHelper::deleteSyncedRecords() instead
      * @param string $tableName
      * @param int|array|null $recordId Single record ID, array of record IDs, or null to delete all pending
      * @return bool
      */
     public function deleteSyncedRecords($tableName, $recordId = null)
     {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $table = $connection->getTableName($tableName);
-            
-            if ($recordId) {
-                if (is_array($recordId)) {
-                    // Batch delete multiple records
-                    $deletedCount = $connection->delete($table, [Constants::RECORD_ID . ' IN (?)' => $recordId]);
-                    if ($this->configHelper->getDebugMode() == 1) {
-                        $this->coveoLogger->info("Deleted {$deletedCount} record(s) from sync table after successful sync");
-                    }
-                } else {
-                    // Delete specific record after successful sync
-                    $deletedCount = $connection->delete($table, [Constants::RECORD_ID . ' = ?' => $recordId]);
-                    if ($this->configHelper->getDebugMode() == 1) {
-                        $this->coveoLogger->info("Deleted {$deletedCount} record(s) with record_id {$recordId} from sync table after successful sync");
-                    }
-                }
-            } else {
-                // Delete all pending records (they were just synced)
-                $deletedCount = $connection->delete($table, [Constants::SYNC_STATUS . ' = ?' => Constants::PENDING]);
-                $this->coveoLogger->info("Deleted {$deletedCount} synced records from {$tableName}");
-            }
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
-        return true;
+        return $this->syncTableHelper->deleteSyncedRecords($tableName, $recordId);
     }
 
     /**
@@ -1464,41 +1456,19 @@ class ProductSync extends AbstractModel
      * sync records redundant. This clears the table so only changes made
      * DURING the full sync will remain for subsequent delta syncs.
      *
+     * @deprecated Use SyncTableHelper::purgeSyncTableBeforeFullSync() instead
      * @param string $tableName
      * @return int Number of records purged
      */
     public function purgeSyncTableBeforeFullSync($tableName)
     {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $table = $connection->getTableName($tableName);
-            
-            // Count all records before purge
-            $select = $connection->select()
-                ->from($table, ['count' => new \Zend_Db_Expr('COUNT(*)')]);
-            $totalRecords = (int)$connection->fetchOne($select);
-            
-            if ($totalRecords > 0) {
-                // Delete ALL records - full sync will cover everything
-                // Any new changes during sync will be added by observers
-                $deletedCount = $connection->delete($table);
-                
-                $this->coveoLogger->info("Purged all {$deletedCount} records from {$tableName} before full sync");
-                return $deletedCount;
-            } else {
-                $this->coveoLogger->info("Delta sync table {$tableName} already empty");
-                return 0;
-            }
-        } catch (\Exception $e) {
-            $this->coveoLogger->error("Error purging sync table before full sync: " . $e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-            return 0;
-        }
+        return $this->syncTableHelper->purgeSyncTableBeforeFullSync($tableName);
     }
 
     /**
      * Check for data if exist or not
      *
+     * @deprecated Use SyncTableHelper::checkDataExist() instead
      * @param string $tableName
      * @param string $sku
      * @param int $parentId
@@ -1508,34 +1478,13 @@ class ProductSync extends AbstractModel
      */
     public function checkDataExist($tableName, $sku, $parentId, $AllRow = null, $recordId = null)
     {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $select = $connection->select()
-                ->from($tableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID, Constants::JSON_STRING, Constants::RECORD_ID]);
-            if ($sku) {
-                $select->where(Constants::PRODUCT_SKU . ' = ?', $sku);
-            }
-            if ($parentId) {
-                $select->where(Constants::PARENT_ID . ' = ?', $parentId);
-            }
-            if ($recordId) {
-                $select->where(Constants::RECORD_ID . ' = ?', $recordId);
-            }
-            if ($AllRow) {
-                $recordArray = $connection->fetchAll($select);
-            } else {
-                $recordArray = $connection->fetchRow($select);
-            }
-            return $recordArray;
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
+        return $this->syncTableHelper->checkDataExist($tableName, $sku, $parentId, $AllRow, $recordId);
     }
 
     /**
-     * Check for data if exist or not
+     * Set product as disabled in the sync table
      *
+     * @deprecated Use SyncTableHelper::setDisableProduct() instead
      * @param string $tableName
      * @param string $sku
      * @param int|null $parentId
@@ -1543,114 +1492,25 @@ class ProductSync extends AbstractModel
      */
     public function setDisableProduct($tableName, $sku, $parentId = null)
     {
-        try {
-            $tableRecord = $this->checkDataExist($tableName, $sku, $parentId);
-            if (!empty($tableRecord)) {
-                $productData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
-                if (array_key_exists(Constants::CAT . Constants::STATUS, $productData)) {
-                    $productData[Constants::CAT . Constants::STATUS] = 0;
-                    $connection = $this->resourceConnection->getConnection();
-                    $connection->update($connection->getTableName($tableName), [Constants::SYNC_STATUS => Constants::PENDING, Constants::ACTION => 'D', Constants::TIMESTAMP => $this->dateTime->gmtDate(), Constants::JSON_STRING => json_encode($productData)], [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
-                    if ($productData[Constants::OBJECTTYPE] == Constants::PRODUCT) {
-                        $productId = $productData[Constants::PERMANENTID];
-                        $tableChildRecordArray = $this->checkDataExist($tableName, null, $productId, 'All');
-                        if (!empty($tableChildRecordArray)) {
-                            foreach ($tableChildRecordArray as $tableChildRecord) {
-                                $productChildData = (array)json_decode($tableChildRecord[Constants::JSON_STRING]);
-                                if (array_key_exists(Constants::CAT . Constants::STATUS, $productChildData)) {
-                                    $productChildData[Constants::CAT . Constants::STATUS] = 0;
-                                    $connection->update($connection->getTableName($tableName), [Constants::SYNC_STATUS => Constants::PENDING, Constants::ACTION => 'D', Constants::TIMESTAMP => $this->dateTime->gmtDate(), Constants::JSON_STRING => json_encode($productChildData)], [Constants::RECORD_ID . ' = ?' => $tableChildRecord[Constants::RECORD_ID]]);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            return true;
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
+        return $this->syncTableHelper->setDisableProduct($tableName, $sku, $parentId);
     }
 
     /**
      * Ensure sync table exists, create if missing
      *
+     * @deprecated Use SyncTableHelper::ensureSyncTableExists() instead
      * @param string $tableName
      * @return void
      */
     protected function ensureSyncTableExists($tableName)
     {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            if (!$connection->isTableExists($tableName)) {
-                $this->coveoLogger->info("Creating sync table: {$tableName}");
-                $table = $connection->newTable($tableName)
-                    ->addColumn(
-                        Constants::RECORD_ID,
-                        \Magento\Framework\DB\Ddl\Table::TYPE_INTEGER,
-                        null,
-                        ['identity' => true, 'nullable' => false, 'primary' => true],
-                        'Coveo Record Sync Id'
-                    )
-                    ->addColumn(
-                        Constants::PRODUCT_SKU,
-                        \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
-                        100,
-                        ['nullable' => true, 'default' => null],
-                        'Product SKU'
-                    )
-                    ->addColumn(
-                        Constants::PARENT_ID,
-                        \Magento\Framework\DB\Ddl\Table::TYPE_INTEGER,
-                        null,
-                        ['nullable' => true, 'default' => null],
-                        'Parent Id'
-                    )
-                    ->addColumn(
-                        Constants::SYNC_STATUS,
-                        \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
-                        10,
-                        ['nullable' => true, 'default' => null],
-                        'Sync Status'
-                    )
-                    ->addColumn(
-                        Constants::JSON_STRING,
-                        \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
-                        '2M',
-                        ['nullable' => true, 'default' => null],
-                        'Product JSON String'
-                    )
-                    ->addColumn(
-                        Constants::ACTION,
-                        \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
-                        2,
-                        ['nullable' => true, 'default' => null],
-                        'Sync Action'
-                    )
-                    ->addColumn(
-                        Constants::TIMESTAMP,
-                        \Magento\Framework\DB\Ddl\Table::TYPE_TIMESTAMP,
-                        null,
-                        ['nullable' => false, 'default' => \Magento\Framework\DB\Ddl\Table::TIMESTAMP_INIT],
-                        'Timestamp'
-                    )
-                    ->addIndex(
-                        $connection->getIndexName($tableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID], \Magento\Framework\DB\Adapter\AdapterInterface::INDEX_TYPE_UNIQUE),
-                        [Constants::PRODUCT_SKU, Constants::PARENT_ID],
-                        ['type' => \Magento\Framework\DB\Adapter\AdapterInterface::INDEX_TYPE_UNIQUE]
-                    );
-                $connection->createTable($table);
-                $this->coveoLogger->info("Sync table created: {$tableName}");
-            }
-        } catch (\Exception $e) {
-            $this->coveoLogger->error("Error creating sync table: " . $e->getMessage());
-        }
+        $this->syncTableHelper->ensureSyncTableExists($tableName);
     }
 
     /**
-     * Get table record
+     * Get table records
      *
+     * @deprecated Use SyncTableHelper::getTableRecords() instead
      * @param string $tableName
      * @param string|null $status
      * @param string|null $action
@@ -1659,144 +1519,43 @@ class ProductSync extends AbstractModel
      */
     public function getTableRecords($tableName, $status = null, $action = null, $limit = null)
     {
-        try {
-            $recordArray = array();
-            if ($tableName) {
-                $connection = $this->resourceConnection->getConnection();
-                $select = $connection->select()
-                    ->from($tableName);
-                if ($status) {
-                    $select->where(Constants::SYNC_STATUS . ' = ?', $status);
-                }
-                if ($action) {
-                    $select->where(Constants::ACTION . ' = ?', $action);
-                }
-                if ($limit) {
-                    $select->limit($limit);
-                }
-                $recordArray = $connection->fetchAll($select);
-            }
-
-            return $recordArray;
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
+        return $this->syncTableHelper->getTableRecords($tableName, $status, $action, $limit);
     }
 
     /**
-     * Get Product collection by Id
+     * Get Product by ID
      *
-     * @return array
+     * @deprecated Use ProductLookupHelper::getProductsById() instead
+     * @param int $Id
+     * @return \Magento\Catalog\Api\Data\ProductInterface|null
      */
     public function getProductsById($Id)
     {
-        try {
-            $collection = $this->productRepository->getById($Id);
-            return $collection;
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
+        return $this->productLookupHelper->getProductsById($Id);
     }
 
     /**
      * Get product SKUs by entity IDs in a single batch query
      *
+     * @deprecated Use ProductLookupHelper::getProductSkusByIds() instead
      * @param array $productIds Array of product entity IDs
      * @return array Associative array of [entity_id => sku]
      */
     public function getProductSkusByIds($productIds)
     {
-        $skuMap = array();
-        if (empty($productIds)) {
-            return $skuMap;
-        }
-        
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $tableName = $connection->getTableName('catalog_product_entity');
-            $select = $connection->select()
-                ->from($tableName, ['entity_id', 'sku'])
-                ->where('entity_id IN (?)', $productIds);
-            
-            $results = $connection->fetchAll($select);
-            foreach ($results as $row) {
-                $skuMap[$row['entity_id']] = $row['sku'];
-            }
-        } catch (\Exception $e) {
-            $this->coveoLogger->error("Error fetching SKUs by IDs: " . $e->getMessage());
-        }
-        
-        return $skuMap;
+        return $this->productLookupHelper->getProductSkusByIds($productIds);
     }
 
     /**
      * Get product prices by entity IDs in a single batch query
      *
+     * @deprecated Use ProductLookupHelper::getProductPricesByIds() instead
      * @param array $productIds Array of product entity IDs
      * @return array Associative array of [entity_id => price]
      */
     public function getProductPricesByIds($productIds)
     {
-        $priceMap = array();
-        if (empty($productIds)) {
-            return $priceMap;
-        }
-        
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            
-            // Get the price attribute ID
-            $attributeTable = $connection->getTableName('eav_attribute');
-            $entityTypeTable = $connection->getTableName('eav_entity_type');
-            $attributeSelect = $connection->select()
-                ->from(['a' => $attributeTable], ['attribute_id'])
-                ->join(['et' => $entityTypeTable], 'a.entity_type_id = et.entity_type_id', [])
-                ->where('et.entity_type_code = ?', 'catalog_product')
-                ->where('a.attribute_code = ?', 'price');
-            $priceAttributeId = $connection->fetchOne($attributeSelect);
-            
-            if ($priceAttributeId) {
-                // Detect link field (row_id for Commerce Cloud, entity_id for Open Source)
-                $productTable = $connection->getTableName('catalog_product_entity');
-                $columns = $connection->describeTable($productTable);
-                $linkField = isset($columns['row_id']) ? 'row_id' : 'entity_id';
-                
-                // Validate linkField to prevent SQL injection (defensive coding)
-                if (!in_array($linkField, ['row_id', 'entity_id'], true)) {
-                    throw new \RuntimeException("Invalid link field detected: {$linkField}");
-                }
-                
-                $priceTable = $connection->getTableName('catalog_product_entity_decimal');
-                
-                if ($linkField === 'row_id') {
-                    // Commerce Cloud: join to get entity_id from row_id
-                    $select = $connection->select()
-                        ->from(['p' => $priceTable], ['value'])
-                        ->join(['e' => $productTable], "p.{$linkField} = e.{$linkField}", ['entity_id'])
-                        ->where('p.attribute_id = ?', $priceAttributeId)
-                        ->where('p.store_id = 0')
-                        ->where('e.entity_id IN (?)', $productIds);
-                } else {
-                    // Open Source: direct query
-                    $select = $connection->select()
-                        ->from($priceTable, ['entity_id', 'value'])
-                        ->where('attribute_id = ?', $priceAttributeId)
-                        ->where('store_id = 0')
-                        ->where('entity_id IN (?)', $productIds);
-                }
-                
-                $results = $connection->fetchAll($select);
-                foreach ($results as $row) {
-                    $priceMap[$row['entity_id']] = (float)$row['value'];
-                }
-            }
-        } catch (\Exception $e) {
-            $this->coveoLogger->error("Error fetching prices by IDs: " . $e->getMessage());
-        }
-        
-        return $priceMap;
+        return $this->productLookupHelper->getProductPricesByIds($productIds);
     }
 
     /**
@@ -1818,7 +1577,7 @@ class ProductSync extends AbstractModel
             if ($debugMode == 1) {
                 $this->coveoLogger->info("disableProductToCoveo (File Container) called for table: $tableName");
             }
-            $productDataArray = $this->getTableRecords($tableName, Constants::PENDING, 'D');
+            $productDataArray = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING, 'D');
             if ($debugMode == 1) {
                 $this->coveoLogger->info("Found " . count($productDataArray) . " pending deletion records in $tableName");
             }
@@ -1888,7 +1647,7 @@ class ProductSync extends AbstractModel
                             }
                             if ($tableName && !empty($updateProducts)) {
                                 // Batch delete all synced records in one query
-                                $this->deleteSyncedRecords($tableName, $updateProducts);
+                                $this->syncTableHelper->deleteSyncedRecords($tableName, $updateProducts);
                             }
                             $this->coveoLogger->info("Delete operation completed: " . count($getProductDataArray) . " products deleted via File Container API");
                         } else {
@@ -1927,7 +1686,7 @@ class ProductSync extends AbstractModel
             $tableName = Constants::COVEO_RECORD_TABLE;
             
             // Ensure sync table exists
-            $this->ensureSyncTableExists($tableName);
+            $this->syncTableHelper->ensureSyncTableExists($tableName);
             
             if ($debugMode == 1) {
                 $this->coveoLogger->info("Delta sync checking table: {$tableName}, apiKey: " . (!empty($apiKey) ? 'SET' : 'EMPTY') . ", sourceId: " . (!empty($sourceId) ? 'SET' : 'EMPTY'));
@@ -1978,7 +1737,7 @@ class ProductSync extends AbstractModel
                         $scTableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $entityId;
                         
                         // Ensure the shared catalog sync table exists before processing
-                        $this->ensureSyncTableExists($scTableName);
+                        $this->syncTableHelper->ensureSyncTableExists($scTableName);
                         
                         if (!empty($scApiKey) && !empty($scSourceId)) {
                             if ($sync == 'U') {
@@ -2179,12 +1938,12 @@ class ProductSync extends AbstractModel
                                 $connection->update($connection->getTableName($tableName), [Constants::SYNC_STATUS => Constants::PENDING, Constants::ACTION => 'U', Constants::TIMESTAMP => $this->dateTime->gmtDate(), Constants::JSON_STRING => json_encode($productDataDecodeArray)], [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                             }
                             if ($product->getStatus() != 1 && $tableRecord[Constants::ACTION] == 'U') {
-                                $this->setDisableProduct($tableName, $tableRecord[Constants::PRODUCT_SKU], $parentId);
+                                $this->syncTableHelper->setDisableProduct($tableName, $tableRecord[Constants::PRODUCT_SKU], $parentId);
                             }
                         }
                     }
                     if (!array_key_exists($tableRecord[Constants::PRODUCT_SKU], $childProductArray)) {
-                        $this->setDisableProduct($tableName, $tableRecord[Constants::PRODUCT_SKU], $parentId);
+                        $this->syncTableHelper->setDisableProduct($tableName, $tableRecord[Constants::PRODUCT_SKU], $parentId);
                     }
                 }
             }
@@ -2226,7 +1985,7 @@ class ProductSync extends AbstractModel
                     // Note: Per-store SKU validation removed as it's not applicable to single-table architecture.
                     // With dictionary fields, products are stored once for all stores. The getFullSync() call
                     // above populates the table, so we simply process all pending records.
-                    $totalRecord = $this->getTableRecords($tableName, Constants::PENDING);
+                    $totalRecord = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING);
                     if (!empty($totalRecord)) {
                         $totalRecordCount = count($totalRecord);
                         $totalBatch = 1;
@@ -2243,7 +2002,7 @@ class ProductSync extends AbstractModel
                         if ($openStream != null) {
                             $openStreamArray = json_decode($openStream);
                             for ($i = 1; $i <= $totalBatch; $i++) {
-                                $recordArray = $this->getTableRecords(
+                                $recordArray = $this->syncTableHelper->getTableRecords(
                                     $tableName, Constants::PENDING, null, $limitBatch
                                 );
                                 if (!empty($recordArray)) {
@@ -2270,7 +2029,7 @@ class ProductSync extends AbstractModel
                                     $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
                                     // Batch delete all synced records in one query
                                     if (!empty($updateRecordIds)) {
-                                        $this->deleteSyncedRecords($tableName, $updateRecordIds);
+                                        $this->syncTableHelper->deleteSyncedRecords($tableName, $updateRecordIds);
                                     }
                                 }
                             }
@@ -2306,42 +2065,25 @@ class ProductSync extends AbstractModel
     /**
      * Store Level Product
      *
+     * @deprecated Use ProductLookupHelper::getStoreLevelProductSku() instead
      * @param int $storeId
      * @return array
      */
     public function getStoreLevelProductSku($storeId)
     {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $select = $connection->select()
-                ->from(['CPE' => Constants::CATALOG_PRODUCT_ENTITY], ['DISTINCT(CPE.' . Constants::SKU . ')'])
-                ->join(['CPW' => Constants::CATALOG_PRODUCT_WEBSITE], 'CPW.' . Constants::PRODUCT_ID . ' = CPE.' . Constants::ENTITY_ID, ['CPW.' . Constants::PRODUCT_ID])
-                ->join(['SW' => Constants::STORE_WEBSITE], 'SW.' . Constants::WEBSITE_ID . ' = CPW.' . Constants::WEBSITE_ID, ['SW.' . Constants::WEBSITE_ID])
-                ->where('SW.' . Constants::WEBSITE_ID . ' = ?', $storeId);
-            return $connection->fetchAll($select);
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
+        return $this->productLookupHelper->getStoreLevelProductSku($storeId);
     }
 
     /**
      * Get Custom Table Skus
      *
+     * @deprecated Use ProductLookupHelper::getCustomTableSku() instead
      * @param string $tableName
      * @return array
      */
     public function getCustomTableSku($tableName)
     {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $select = $connection->select()
-                ->from($tableName, ['DISTINCT(' . Constants::PRODUCT_SKU . ')']);
-            return $connection->fetchAll($select);
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
+        return $this->productLookupHelper->getCustomTableSku($tableName);
     }
 
     /**
@@ -2374,7 +2116,7 @@ class ProductSync extends AbstractModel
                                 $this->getSharedCatalogFullSync($sharedCatalogId, 'cronRun');
                                 $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
                                 $sharedCatalogSku = $this->getSharedCatalogSkus($sharedCatalogId);
-                                $sharedCatalogCustomTableSkus = $this->getCustomTableSku($tableName);
+                                $sharedCatalogCustomTableSkus = $this->productLookupHelper->getCustomTableSku($tableName);
                                 $totalSharedCatalogSku = 0;
                                 if (!empty($sharedCatalogSku)) {
                                     $totalSharedCatalogSku = count($sharedCatalogSku);
@@ -2384,7 +2126,7 @@ class ProductSync extends AbstractModel
                                     $totalCustomTableSku = count($sharedCatalogCustomTableSkus);
                                 }
                                 if ($totalSharedCatalogSku == $totalCustomTableSku) {
-                                    $totalRecord = $this->getTableRecords($tableName, Constants::PENDING);
+                                    $totalRecord = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING);
                                     if (!empty($totalRecord)) {
                                         $totalRecordCount = count($totalRecord);
                                         $totalBatch = 1;
@@ -2401,7 +2143,7 @@ class ProductSync extends AbstractModel
                                         if ($openStream != null) {
                                             $openStreamArray = json_decode($openStream);
                                             for ($i = 1; $i <= $totalBatch; $i++) {
-                                                $recordArray = $this->getTableRecords(
+                                                $recordArray = $this->syncTableHelper->getTableRecords(
                                                     $tableName, Constants::PENDING, null, $limitBatch
                                                 );
                                                 if (!empty($recordArray)) {
@@ -2428,7 +2170,7 @@ class ProductSync extends AbstractModel
                                                     $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
                                                     // Batch delete all synced records in one query
                                                     if (!empty($updateRecordIds)) {
-                                                        $this->deleteSyncedRecords($tableName, $updateRecordIds);
+                                                        $this->syncTableHelper->deleteSyncedRecords($tableName, $updateRecordIds);
                                                     }
                                                 }
                                             }
