@@ -22,6 +22,7 @@ use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
 use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
+use Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
@@ -98,6 +99,11 @@ class ProductSyncTest extends TestCase
      */
     private $parentChildProcessorMock;
 
+    /**
+     * @var SharedCatalogProcessor|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $sharedCatalogProcessorMock;
+
     protected function setUp(): void
     {
         $this->emailHelperMock = $this->createMock(EmailHelper::class);
@@ -112,6 +118,7 @@ class ProductSyncTest extends TestCase
         $this->syncTableHelperMock = $this->createMock(SyncTableHelper::class);
         $this->productLookupHelperMock = $this->createMock(ProductLookupHelper::class);
         $this->parentChildProcessorMock = $this->createMock(ParentChildProcessor::class);
+        $this->sharedCatalogProcessorMock = $this->createMock(SharedCatalogProcessor::class);
 
         $objectManager = new ObjectManager($this);
 
@@ -138,7 +145,8 @@ class ProductSyncTest extends TestCase
                 'attributeCacheHelper' => $this->createMock(AttributeCacheHelper::class),
                 'syncTableHelper' => $this->syncTableHelperMock,
                 'productLookupHelper' => $this->productLookupHelperMock,
-                'parentChildProcessor' => $this->parentChildProcessorMock
+                'parentChildProcessor' => $this->parentChildProcessorMock,
+                'sharedCatalogProcessor' => $this->sharedCatalogProcessorMock
             ]
         );
     }
@@ -392,7 +400,8 @@ class ProductSyncTest extends TestCase
                 $this->createMock(AttributeCacheHelper::class),
                 $this->syncTableHelperMock,
                 $this->productLookupHelperMock,
-                $this->parentChildProcessorMock
+                $this->parentChildProcessorMock,
+                $this->sharedCatalogProcessorMock
             ])
             ->onlyMethods($methods)
             ->getMock();
@@ -848,43 +857,15 @@ class ProductSyncTest extends TestCase
 
     public function testGetSharedCatalogSkusReturnsSkusForB2B()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        $selectMock = $this->createMock(\Magento\Framework\DB\Select::class);
-        
-        $this->resourceConnectionMock
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        // Table exists (B2B Commerce)
-        $connectionMock
-            ->method('isTableExists')
-            ->with('shared_catalog')
-            ->willReturn(true);
-        
-        $connectionMock
-            ->method('select')
-            ->willReturn($selectMock);
-        
-        $selectMock
-            ->method('from')
-            ->willReturnSelf();
-        
-        $selectMock
-            ->method('join')
-            ->willReturnSelf();
-        
-        $selectMock
-            ->method('where')
-            ->willReturnSelf();
-        
         $expectedSkus = [
             ['sku' => 'SKU-001'],
             ['sku' => 'SKU-002']
         ];
         
-        $connectionMock
-            ->method('fetchAll')
-            ->with($selectMock)
+        $this->sharedCatalogProcessorMock
+            ->expects($this->once())
+            ->method('getSharedCatalogSkus')
+            ->with(5)
             ->willReturn($expectedSkus);
         
         $result = $this->productSync->getSharedCatalogSkus(5);
@@ -896,25 +877,11 @@ class ProductSyncTest extends TestCase
 
     public function testGetSharedCatalogSkusReturnsEmptyForCommunityEdition()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        // Table doesn't exist (Community Edition)
-        $connectionMock
+        $this->sharedCatalogProcessorMock
             ->expects($this->once())
-            ->method('isTableExists')
-            ->with('shared_catalog')
-            ->willReturn(false);
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('info')
-            ->with($this->callback(function($message) {
-                return strpos((string)$message, 'Community Edition') !== false;
-            }));
+            ->method('getSharedCatalogSkus')
+            ->with(5)
+            ->willReturn([]);
         
         $result = $this->productSync->getSharedCatalogSkus(5);
         
@@ -924,26 +891,11 @@ class ProductSyncTest extends TestCase
 
     public function testGetSharedCatalogSkusHandlesException()
     {
-        $connectionMock = $this->createMock(\Magento\Framework\DB\Adapter\AdapterInterface::class);
-        
-        $this->resourceConnectionMock
-            ->method('getConnection')
-            ->willReturn($connectionMock);
-        
-        $connectionMock
+        $this->sharedCatalogProcessorMock
             ->expects($this->once())
-            ->method('isTableExists')
-            ->willThrowException(new \Exception('Table check error'));
-        
-        $this->loggerMock
-            ->expects($this->once())
-            ->method('error')
-            ->with('Table check error');
-        
-        $this->emailHelperMock
-            ->expects($this->once())
-            ->method('sendEmail')
-            ->with('Table check error', Constants::ERROR, null);
+            ->method('getSharedCatalogSkus')
+            ->with(5)
+            ->willReturn(null);
         
         $result = $this->productSync->getSharedCatalogSkus(5);
         

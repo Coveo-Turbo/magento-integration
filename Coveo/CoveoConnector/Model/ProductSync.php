@@ -32,6 +32,7 @@ use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
 use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
+use Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -147,6 +148,11 @@ class ProductSync extends AbstractModel
     protected $parentChildProcessor;
 
     /**
+     * @var SharedCatalogProcessor
+     */
+    protected $sharedCatalogProcessor;
+
+    /**
      * @param ProductLinkManagementInterface $productLinkManagement
      * @param StoreRepositoryInterface $storeRepository
      * @param ProductRepository $productRepository
@@ -168,6 +174,7 @@ class ProductSync extends AbstractModel
      * @param SyncTableHelper $syncTableHelper
      * @param ProductLookupHelper $productLookupHelper
      * @param ParentChildProcessor $parentChildProcessor
+     * @param SharedCatalogProcessor $sharedCatalogProcessor
      */
     public function __construct(
         ProductLinkManagementInterface $productLinkManagement,
@@ -190,7 +197,8 @@ class ProductSync extends AbstractModel
         AttributeCacheHelper $attributeCacheHelper,
         SyncTableHelper $syncTableHelper,
         ProductLookupHelper $productLookupHelper,
-        ParentChildProcessor $parentChildProcessor
+        ParentChildProcessor $parentChildProcessor,
+        SharedCatalogProcessor $sharedCatalogProcessor
     )
     {
         $this->productLinkManagement = $productLinkManagement;
@@ -214,6 +222,7 @@ class ProductSync extends AbstractModel
         $this->syncTableHelper = $syncTableHelper;
         $this->productLookupHelper = $productLookupHelper;
         $this->parentChildProcessor = $parentChildProcessor;
+        $this->sharedCatalogProcessor = $sharedCatalogProcessor;
     }
 
     /**
@@ -966,72 +975,26 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Shared Catalog Data by Shared Catalog ID (Community Edition Compatible)
+     * Shared Catalog Data by Shared Catalog ID (Community Edition Compatible).
      *
+     * @deprecated Use SharedCatalogProcessor::getSharedCatalog() instead
      * @param int $sharedCatalogId
-     * @return array
+     * @return array|null
      */
     public function getSharedCatalog($sharedCatalogId)
     {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $isTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
-            $sharedCatalogArray[Constants::SHAREDCATALOGDATA] = array();
-            $sharedCatalogArray[Constants::CREDENTIAL] = array();
-            
-            if ($isTableExist) {
-                // B2B Commerce - use original logic
-                $select = $connection->select()
-                    ->from(['SD' => Constants::SHARED_CATALOG_TABLE], ['SD.' . Constants::COVEO_API_KEY, 'SD.' . Constants::COVEO_SOURCE_ID, 'SD.' . Constants::NAME])
-                    ->join(['SDP' => Constants::SHARED_CATALOG_PRODUCT_ITEM_TABLE], 'SDP.' . Constants::CUSTOMER_GROUP_ID . ' = SD.' . Constants::CUSTOMER_GROUP_ID, ['SDP.' . Constants::SKU])
-                    ->where('SD.' . Constants::ENTITY_ID . ' = ?', $sharedCatalogId);
-                $sharedCatalogArray[Constants::SHAREDCATALOGDATA] = $connection->fetchAll($select);
-                $sharedCatalogArray[Constants::CREDENTIAL] = $connection->fetchRow($select);
-            } else {
-                // Community Edition - use store configuration fallback
-                $this->coveoLogger->info(__('Community Edition detected - SharedCatalog functionality not available'));
-                // Return empty arrays to prevent fatal errors
-                $sharedCatalogArray[Constants::SHAREDCATALOGDATA] = array();
-                $sharedCatalogArray[Constants::CREDENTIAL] = array(
-                    Constants::NAME => 'Community Store',
-                    Constants::COVEO_API_KEY => null,
-                    Constants::COVEO_SOURCE_ID => null
-                );
-            }
-            return $sharedCatalogArray;
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
+        return $this->sharedCatalogProcessor->getSharedCatalog($sharedCatalogId);
     }
 
     /**
-     * Shared Catalog Data (Community Edition Compatible)
+     * Get all Shared Catalog Data (Community Edition Compatible).
      *
-     * @return array
+     * @deprecated Use SharedCatalogProcessor::getAllSharedCatalog() instead
+     * @return array|null
      */
     public function getAllSharedCatalog()
     {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $isTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
-            $sharedCatalogArray = array();
-            
-            if ($isTableExist) {
-                // B2B Commerce - use original logic
-                $select = $connection->select()
-                    ->from(Constants::SHARED_CATALOG_TABLE);
-                $sharedCatalogArray = $connection->fetchAll($select);
-            } else {
-                // Community Edition - return empty array (no shared catalogs)
-                $this->coveoLogger->info(__('Community Edition detected - No SharedCatalog functionality available'));
-                $sharedCatalogArray = array();
-            }
-            return $sharedCatalogArray;
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
+        return $this->sharedCatalogProcessor->getAllSharedCatalog();
     }
 
     /**
@@ -1323,8 +1286,7 @@ class ProductSync extends AbstractModel
             }
             
             // Check if SharedCatalog tables exist before processing (B2B Commerce only)
-            $connection = $this->resourceConnection->getConnection();
-            $isSharedCatalogTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
+            $isSharedCatalogTableExist = $this->sharedCatalogProcessor->isSharedCatalogAvailable();
             
             if ($isSharedCatalogTableExist) {
                 // B2B Commerce - process shared catalogs (each has its own API credentials)
@@ -1391,35 +1353,15 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Shared Catalog SKUs by Shared Catalog ID (Community Edition Compatible)
+     * Get Shared Catalog SKUs by Shared Catalog ID (Community Edition Compatible).
      *
+     * @deprecated Use SharedCatalogProcessor::getSharedCatalogSkus() instead
      * @param int $sharedCatalogId
-     * @return array
+     * @return array|null
      */
     public function getSharedCatalogSkus($sharedCatalogId)
     {
-        try {
-            $connection = $this->resourceConnection->getConnection();
-            $isTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
-            $sharedCatalogSkuData = array();
-            
-            if ($isTableExist) {
-                // B2B Commerce - use original logic
-                $select = $connection->select()
-                    ->from(['SD' => Constants::SHARED_CATALOG_TABLE], ['SDP.' . Constants::SKU])
-                    ->join(['SDP' => Constants::SHARED_CATALOG_PRODUCT_ITEM_TABLE], 'SDP.' . Constants::CUSTOMER_GROUP_ID . ' = SD.' . Constants::CUSTOMER_GROUP_ID, ['SDP.' . Constants::SKU])
-                    ->where('SD.' . Constants::ENTITY_ID . ' = ?', $sharedCatalogId);
-                $sharedCatalogSkuData = $connection->fetchAll($select);
-            } else {
-                // Community Edition - return empty array (no shared catalog SKUs)
-                $this->coveoLogger->info(__('Community Edition detected - SharedCatalog SKUs not available'));
-                $sharedCatalogSkuData = array();
-            }
-            return $sharedCatalogSkuData;
-        } catch (\Exception $e) {
-            $this->coveoLogger->error($e->getMessage());
-            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-        }
+        return $this->sharedCatalogProcessor->getSharedCatalogSkus($sharedCatalogId);
     }
 
     /**
@@ -1580,8 +1522,7 @@ class ProductSync extends AbstractModel
             $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 // Check if SharedCatalog tables exist
-                $connection = $this->resourceConnection->getConnection();
-                $isSharedCatalogTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
+                $isSharedCatalogTableExist = $this->sharedCatalogProcessor->isSharedCatalogAvailable();
                 
                 if ($isSharedCatalogTableExist) {
                     // B2B Commerce - use original logic
@@ -1769,8 +1710,7 @@ class ProductSync extends AbstractModel
             $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 // Check if SharedCatalog tables exist
-                $connection = $this->resourceConnection->getConnection();
-                $isSharedCatalogTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
+                $isSharedCatalogTableExist = $this->sharedCatalogProcessor->isSharedCatalogAvailable();
                 
                 if ($isSharedCatalogTableExist) {
                     // B2B Commerce - use original logic

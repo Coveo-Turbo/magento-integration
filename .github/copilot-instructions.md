@@ -264,6 +264,10 @@ When submitting refactoring PRs for review:
    - No new comments from Copilot review
    - All comments are cosmetic/documentation only and user declines to fix
 
+8. **After final approval/merge:**
+   - Merge PR using **regular merge (NOT squash)** to preserve commit history
+   - Delete the remote feature branch after merge
+
 ## Safety Checklist
 
 Before removing ANY code:
