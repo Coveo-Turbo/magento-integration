@@ -166,6 +166,78 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 
 ---
 
+## Phase 7: Final Cleanup & Stream/Retry Extraction ✅ COMPLETED
+
+**Branch:** `refactor/productsync-phase7-cleanup`
+
+### Phase 7a: Extract RetryHelper
+
+**File:** `Helper/Sync/RetryHelper.php`
+
+| Method | Purpose | Lines |
+|--------|---------|-------|
+| `executeWithRetry()` | Generic retry wrapper with exponential backoff | ~35 |
+| `handleBurstLimit()` | Extract wait time from rate limit messages | ~15 |
+| `calculateDelay()` | Calculate exponential backoff with jitter | ~20 |
+| `sleepWithBackoff()` | Sleep with backoff, respecting burst limits | ~15 |
+
+**Total:** ~180 lines
+
+**Constants:**
+- `DEFAULT_MAX_RETRIES = 5`
+- `DEFAULT_BASE_DELAY = 2`
+- `MAX_DELAY_CAP = 120`
+- `MAX_JITTER_PERCENT = 25`
+
+### Phase 7b: Extract StreamProcessor
+
+**File:** `Helper/Sync/StreamProcessor.php`
+
+| Method | Purpose | Lines |
+|--------|---------|-------|
+| `processPendingRecordsViaStream()` | Process pending records using stream API | ~140 |
+| `getUploadUriWithRetry()` | Get upload URI with retry logic | ~60 |
+| `calculateTotalBatches()` | Calculate total batches from record count | ~10 |
+| `processBatchFromTable()` | Process a batch of records from sync table | ~80 |
+
+**Total:** ~320 lines
+
+### Phase 7c: Simplify ProductSync Methods
+
+**Changes:**
+- Replaced ~60 lines of inline retry logic in `stageFullSyncData()` with `StreamProcessor::getUploadUriWithRetry()`
+- Replaced ~40 lines of stream processing loop in `runStoreLevelFullSync()` with `StreamProcessor::processPendingRecordsViaStream()`
+- Added `StreamProcessor` dependency injection to constructor
+
+### Phase 7d: Final Cleanup
+
+- Fixed typo: "SSee" → "See" in file header
+- Updated copyright year: 2022 → 2025
+
+### Unit Tests Added
+
+**RetryHelperTest.php (8 tests):**
+- `testCalculateDelayReturnsExponentialBackoff`
+- `testCalculateDelayRespectsMaxCap`
+- `testHandleBurstLimitExtractsWaitTime`
+- `testHandleBurstLimitReturnsNullForNoMatch`
+- `testExecuteWithRetryReturnsResultOnFirstSuccess`
+- `testExecuteWithRetryReturnsNullAfterMaxRetries`
+- `testExecuteWithRetryRetriesOnException`
+- `testConstantsAreCorrectlyDefined`
+
+**StreamProcessorTest.php (8 tests):**
+- `testCalculateTotalBatchesReturnsCorrectValue`
+- `testCalculateTotalBatchesHandlesZeroBatchSize`
+- `testProcessPendingRecordsViaStreamReturnsTrueForEmptyRecords`
+- `testProcessPendingRecordsViaStreamReturnsFalseOnOpenStreamFailure`
+- `testGetUploadUriWithRetryReturnsFirstBatchUri`
+- `testGetUploadUriWithRetryGetsChunkForSubsequentBatches`
+- `testGetUploadUriWithRetryHandlesBurstLimit`
+- `testGetUploadUriWithRetryReturnsNullAfterMaxRetries`
+
+---
+
 ## Next Steps
 
 - [x] Phase 1: Extract SyncTableHelper ✅
@@ -174,19 +246,30 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 - [x] Phase 4: Extract SharedCatalogProcessor ✅
 - [x] Phase 5: Extract CoveoSyncUploader ✅
 - [x] Phase 6: Method Renaming & Cleanup ✅
-- [ ] Phase 7: Final Review & Merge to `release_2.4.7`
+- [x] Phase 7: Final Cleanup & Stream/Retry Extraction ✅
+- [ ] Final Review & Merge to `release_2.4.7`
 
 ---
 
 ## File Sizes
 
-| File | Before | After |
-|------|--------|-------|
-| ProductSync.php | 2,507 lines | 1,546 lines |
-| SyncTableHelper.php | N/A | ~395 lines |
-| ProductLookupHelper.php | N/A | ~210 lines |
-| ParentChildProcessor.php | N/A | ~730 lines |
-| SharedCatalogProcessor.php | N/A | ~189 lines |
-| CoveoSyncUploader.php | N/A | ~367 lines |
+| File | Before | After Phase 6 | After Phase 7 |
+|------|--------|---------------|---------------|
+| ProductSync.php | 2,507 lines | 1,546 lines | 1,160 lines |
+| SyncTableHelper.php | N/A | ~395 lines | ~395 lines |
+| ProductLookupHelper.php | N/A | ~210 lines | ~210 lines |
+| ParentChildProcessor.php | N/A | ~730 lines | ~730 lines |
+| SharedCatalogProcessor.php | N/A | ~189 lines | ~189 lines |
+| CoveoSyncUploader.php | N/A | ~367 lines | ~367 lines |
+| RetryHelper.php | N/A | N/A | ~180 lines |
+| StreamProcessor.php | N/A | N/A | ~320 lines |
 
-**Net reduction in ProductSync.php:** ~961 lines (~38% reduction)
+**Net reduction in ProductSync.php:** ~1,347 lines (~54% reduction)
+
+## Test Summary
+
+| Test Type | Count | Assertions |
+|-----------|-------|------------|
+| Unit Tests | 248 | 579 |
+| Integration Tests | 58 | 121 |
+| **Total** | **306** | **700** |
