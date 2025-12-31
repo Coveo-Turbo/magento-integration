@@ -459,7 +459,7 @@ class ProductSyncTest extends TestCase
             ->with('url', 'key', 'org', 'src', 'test_table')
             ->willReturn(true);
 
-        // disableProductToCoveo returns void, so we just check expectations are met
+        // disableProductToCoveo returns bool, but we only verify mock expectations are met
         $this->productSync->disableProductToCoveo('url', 'key', 'org', 'src', 'test_table');
     }
 

@@ -152,13 +152,45 @@ No meaningful comments - approved and merged.
 
 ---
 
+## Phase 5: Extract CoveoSyncUploader ✅ MERGED
+
+**PR:** https://github.com/coveo/magentointegration/pull/43  
+**Branch:** `refactor/productsync-phase5-coveouploader`  
+**File:** `Helper/Sync/CoveoSyncUploader.php`
+
+### Methods Extracted (3 total)
+
+| Method | Purpose | Lines |
+|--------|---------|-------|
+| `uploadToStream()` | Upload product data to Coveo Stream API | ~60 |
+| `deltaSyncToFileContainer()` | Delta sync using File Container API | ~180 |
+| `deleteProductsViaFileContainer()` | Delete products using File Container API | ~120 |
+
+**Total:** ~367 lines
+
+### Changes to ProductSync.php
+
+- Added CoveoSyncUploader as DI dependency
+- 3 methods now delegate to CoveoSyncUploader with @deprecated notices:
+  - `getSyncToCoveoSource()` → `uploadToStream()`
+  - `getDeltaSyncToCoveoSource()` → `deltaSyncToFileContainer()`
+  - `disableProductToCoveo()` → `deleteProductsViaFileContainer()`
+- Changed `disableProductToCoveo()` return type from `void` to `bool`
+
+### Copilot Review
+
+Round 1: 2 comments addressed (type hint, return type)
+Round 2: 5 comments addressed (test comment, docblock, progress doc updates)
+
+---
+
 ## Next Steps
 
 - [x] Phase 1: Extract SyncTableHelper ✅
 - [x] Phase 2: Extract ProductLookupHelper ✅
 - [x] Phase 3: Extract ParentChildProcessor ✅
 - [x] Phase 4: Extract SharedCatalogProcessor ✅
-- [ ] Phase 5: Extract sync operations (getFullSync, getSharedCatalogFullSync, deltaSyncToCoveo, etc.)
+- [x] Phase 5: Extract CoveoSyncUploader ✅
 - [ ] Phase 6: Review for further optimization opportunities
 
 ---
@@ -167,10 +199,11 @@ No meaningful comments - approved and merged.
 
 | File | Before | After |
 |------|--------|-------|
-| ProductSync.php | 2,507 lines | 1,759 lines |
+| ProductSync.php | 2,507 lines | 1,546 lines |
 | SyncTableHelper.php | N/A | ~395 lines |
 | ProductLookupHelper.php | N/A | ~210 lines |
 | ParentChildProcessor.php | N/A | ~730 lines |
 | SharedCatalogProcessor.php | N/A | ~189 lines |
+| CoveoSyncUploader.php | N/A | ~367 lines |
 
-**Net reduction in ProductSync.php:** ~748 lines (~30% reduction)
+**Net reduction in ProductSync.php:** ~961 lines (~38% reduction)

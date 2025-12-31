@@ -73,6 +73,7 @@ class CoveoSyncUploader
      * Upload product data to Coveo Stream.
      *
      * Used during full sync to upload batches of product data to an open stream.
+     * Note: Uses foreach by reference to modify the local array copy (removes CAT container).
      *
      * @param array $productDataArray Array of product data to upload.
      * @param string $uploadUri The upload URI from the stream or chunk.
