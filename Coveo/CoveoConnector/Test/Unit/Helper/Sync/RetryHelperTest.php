@@ -67,14 +67,15 @@ class RetryHelperTest extends TestCase
 
     /**
      * @test
+     * Tests the regex pattern matching for burst limit messages.
+     * The actual handleBurstLimit method includes a sleep, so we only verify the pattern here.
      */
-    public function handleBurstLimitExtractsWaitTime(): void
+    public function testBurstLimitPatternMatching(): void
     {
         $message = 'Stream API burst limit reached. Please retry after waiting 106 seconds.';
         
-        // Note: This test would normally sleep, but we're testing the extraction logic
-        // In a real test, we'd mock sleep() or skip the actual sleep
-        // For now, we just verify the pattern matching works
+        // Note: This test verifies the pattern matching logic used by handleBurstLimit
+        // We don't call handleBurstLimit directly to avoid the actual sleep
         $this->assertTrue(
             (bool)preg_match('/waiting (\d+) seconds/', $message, $matches),
             'Pattern should match the message'
