@@ -224,7 +224,7 @@ git commit -m "Extract DictionaryCache from Helper/Data
 When submitting refactoring PRs for review:
 
 1. **Request review:** `mcp_github_request_copilot_review(owner, repo, pullNumber)`
-2. **Poll for completion:** Check every 60 seconds until Copilot not in requested_reviewers
+2. **Poll for completion:** Check every 120 seconds until Copilot not in requested_reviewers
 3. **Fetch comments with pagination:**
    ```
    # Get latest review timestamp
@@ -244,7 +244,7 @@ When submitting refactoring PRs for review:
 4. **Present only active comments** from the latest review
 5. **ALWAYS ASK FOR FEEDBACK** before proceeding:
    - Present each comment with file path, line number, and suggestion
-   - Summarize in a table format for easy review
+   - Asses if the comment is valid, then summarize in a table format for easy review
    - Ask: "Would you like me to address these comments, skip any, or modify the approach?"
    - **DO NOT automatically fix comments** - wait for explicit user confirmation
    - User may want to discuss, disagree with, or prioritize certain feedback

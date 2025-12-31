@@ -430,7 +430,7 @@ class ParentChildProcessor
      * @param string $tableName
      * @param string|null $deltaSync
      * @param string|null $sharedCatalogPrice
-     * @return array
+     * @return array Merged parent/child product data; returns an empty array on error.
      */
     public function getMergeParentChildData($parentProductArray, $childProductArray, $tableName, $deltaSync = null, $sharedCatalogPrice = null)
     {
@@ -565,7 +565,6 @@ class ParentChildProcessor
                         if (!empty($tableRecord)) {
                             $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                         } else {
-                            $data[Constants::JSON_STRING] = json_encode($productData);
                             $connection->insert($tableName, $data);
                         }
                         $this->unsetChildFromParent($tableName, $productData[Constants::EC_PARENT_ID], $availableChildDataArray);
