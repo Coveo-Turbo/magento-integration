@@ -964,4 +964,3 @@ class ProductSyncTest extends TestCase
         $this->assertTrue($result);
     }
 }
-}

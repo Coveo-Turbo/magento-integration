@@ -85,96 +85,6 @@ Refactoring `Model/ProductSync.php` by extracting database operations into dedic
 
 ---
 
-## Phase 6: Method Renaming ✅ COMPLETED
-
-**Branch:** `release_2.4.7` (Pushed directly)
-
-### Methods Renamed (7 total)
-
-| Old Method | New Method | Purpose |
-|------------|------------|---------|
-| `getFullSync()` | `stageFullSyncData()` | Prepare data in sync table |
-| `getStoreLevelFullSync()` | `runStoreLevelFullSync()` | Execute full sync (stage + upload) |
-| `getSharedCatalogFullSync()` | `stageSharedCatalogFullSyncData()` | Prepare shared catalog data |
-| `getSharedCatalogLevelFullSync()` | `runSharedCatalogFullSync()` | Execute shared catalog full sync |
-| `deltaSyncToCoveo()` | `runDeltaSync()` | Orchestrate delta sync (U/D) |
-| `getStoreLevelDeltaSync()` | `runStoreLevelDeltaSync()` | Execute store-level delta sync |
-| `getSharedcatalogLevelDeltaSync()` | `runSharedCatalogDeltaSync()` | Execute shared catalog delta sync |
-
-### Internal Cleanup
-
-- Replaced internal calls to deprecated delegating methods (`getSyncToCoveoSource`, `getDeltaSyncToCoveoSource`, `disableProductToCoveo`) with direct calls to `CoveoSyncUploader` helper.
-- Updated all call sites in Cron jobs, CLI commands, and Controllers.
-- Updated `README.md` programmatic examples.
-
----
-
-## Summary of Changes
-
-- **Total Lines Extracted:** ~1,500+
-- **Total Methods Extracted:** 22
-- **Total Methods Renamed:** 7
-- **Files Created:** 5 Helpers
-- **Files Modified:** 15+ (Cron, CLI, Controllers, Tests, README)
-
-Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear method names and separated concerns.
-| `getStoreLevelDeltaSync()` | `runStoreLevelDeltaSync()` | Execute store level delta sync |
-| `getSharedcatalogLevelDeltaSync()` | `runSharedCatalogDeltaSync()` | Execute shared catalog delta sync |
-
-### Call Sites Updated
-- `Cron/StoreLevelFullSync.php`
-- `Cron/SharedcatalogLevelFullSync.php`
-- `Cron/ProductDataSync.php`
-- `Cron/ProductDisableSync.php`
-- `Cron/StoreLevelDeltaSync.php`
-- `Cron/SharedcatalogLevelDeltaSync.php`
-- `Console/Command/FullSyncCommand.php`
-- `Console/Command/DeltaSyncCommand.php`
-- `Console/Command/ProcessChangelogCommand.php`
-- `Controller/Adminhtml/Fullsync/Index.php`
-- `Controller/Adminhtml/Fullsync/SharedCatalog.php`
-- `README.md`
-
----
-
-## Changes to ProductSync.php
-
-- Constructor now accepts 3 new dependencies:
-  - `SyncTableHelper $syncTableHelper`
-  - `ProductLookupHelper $productLookupHelper`
-  - `ParentChildProcessor $parentChildProcessor`
-- Original methods remain but delegate to helpers
-- Deprecation notices added to delegating methods
-- Internal calls updated to use helpers directly
-
----
-
-## Test Updates
-
-- Added mock properties for all helper classes
-- Updated `setUp()` to inject helper mocks via ObjectManager
-- Updated `createPartialMockProductSync()` with new helper params
-- All 267 unit tests passing
-
----
-
-## Commits
-
-### Phase 1 & 2 (PR #40)
-1. `refactor(ProductSync): extract SyncTableHelper and ProductLookupHelper`
-2. `refactor: move getCustomTableSku to SyncTableHelper`
-3. `docs: add ProductSync refactor progress and update review workflow`
-4. `fix: address Copilot review feedback`
-5. `fix: add explicit returns in catch blocks for consistency`
-
-### Phase 3 (PR #41)
-1. `refactor(ProductSync): extract ParentChildProcessor helper`
-2. `fix(ParentChildProcessor): address Copilot review feedback`
-3. `fix(ParentChildProcessor): address Copilot review round 2 feedback`
-4. `fix: address Copilot review round 3 feedback`
-
----
-
 ## Phase 4: Extract SharedCatalogProcessor ✅ MERGED
 
 **PR:** https://github.com/coveo/magentointegration/pull/42  
@@ -191,16 +101,6 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 | `isSharedCatalogAvailable()` | Check if shared catalog table exists (CE fallback) | ~20 |
 
 **Total:** ~189 lines
-
-### Changes to ProductSync.php
-
-- Added SharedCatalogProcessor as DI dependency
-- 3 methods now delegate to SharedCatalogProcessor with @deprecated notices
-- Replaced 3 direct `isTableExists(Constants::SHARED_CATALOG_TABLE)` calls with `$this->sharedCatalogProcessor->isSharedCatalogAvailable()`
-
-### Copilot Review
-
-No meaningful comments - approved and merged.
 
 ---
 
@@ -220,44 +120,49 @@ No meaningful comments - approved and merged.
 
 **Total:** ~367 lines
 
-### Changes to ProductSync.php
+---
 
-- Added CoveoSyncUploader as DI dependency
-- 3 methods now delegate to CoveoSyncUploader with @deprecated notices:
-  - `getSyncToCoveoSource()` → `uploadToStream()`
-  - `getDeltaSyncToCoveoSource()` → `deltaSyncToFileContainer()`
-  - `disableProductToCoveo()` → `deleteProductsViaFileContainer()`
-- Changed `disableProductToCoveo()` return type from `void` to `bool`
+## Phase 6: Method Renaming & Internal Cleanup ✅ COMPLETED
 
-### Copilot Review
+**Branch:** `refactor/productsync-renaming-cleanup` (Pushed directly)
 
-Round 1: 2 comments addressed (type hint, return type)
-Round 2: 5 comments addressed (test comment, docblock, progress doc updates)
+Renamed core sync methods to better reflect their responsibilities (Staging vs Execution) and cleaned up internal call chains.
+
+### Methods Renamed (7 total)
+
+| Old Method | New Method | Purpose |
+|------------|------------|---------|
+| `getFullSync()` | `stageFullSyncData()` | Prepare data in sync table |
+| `getStoreLevelFullSync()` | `runStoreLevelFullSync()` | Execute full sync (stage + upload) |
+| `getSharedCatalogFullSync()` | `stageSharedCatalogFullSyncData()` | Prepare shared catalog data |
+| `getSharedCatalogLevelFullSync()` | `runSharedCatalogFullSync()` | Execute shared catalog full sync |
+| `deltaSyncToCoveo()` | `runDeltaSync()` | Orchestrate delta sync (U/D) |
+| `getStoreLevelDeltaSync()` | `runStoreLevelDeltaSync()` | Execute store-level delta sync |
+| `getSharedcatalogLevelDeltaSync()` | `runSharedCatalogDeltaSync()` | Execute shared catalog delta sync |
+
+### Internal Cleanup
+
+- Replaced internal calls to deprecated delegating methods (`getSyncToCoveoSource`, `getDeltaSyncToCoveoSource`, `disableProductToCoveo`) with direct calls to `CoveoSyncUploader` helper.
+- Replaced internal calls to `getSharedCatalog` with direct calls to `SharedCatalogProcessor`.
+- Updated all call sites in Cron jobs, CLI commands, and Controllers.
+- Updated `README.md` programmatic examples.
+
+### Test Updates
+
+- Added unit tests for all new `run*` methods in `ProductSyncTest.php`.
+- Verified all 325 tests (267 Unit, 58 Integration) pass.
 
 ---
 
-## Phase 6: Method Renaming ✅ IN PROGRESS
+## Summary of Changes
 
-Renamed core sync methods to better reflect their responsibilities (Staging vs Execution).
+- **Total Lines Extracted:** ~1,500+
+- **Total Methods Extracted:** 22
+- **Total Methods Renamed:** 7
+- **Files Created:** 5 Helpers
+- **Files Modified:** 20+ (Cron, CLI, Controllers, Tests, README)
 
-### Renames
-
-| Old Name | New Name | Purpose |
-|----------|----------|---------|
-| `getFullSync()` | `stageFullSyncData()` | Prepares data and populates sync table |
-| `getStoreLevelFullSync()` | `runStoreLevelFullSync()` | Orchestrates full sync (stage + upload) |
-| `getSharedCatalogFullSync()` | `stageSharedCatalogFullSyncData()` | Prepares shared catalog data |
-| `getSharedCatalogLevelFullSync()` | `runSharedCatalogFullSync()` | Orchestrates shared catalog full sync |
-
-### Files Updated
-
-- `Model/ProductSync.php`
-- `Cron/StoreLevelFullSync.php`
-- `Cron/SharedcatalogLevelFullSync.php`
-- `Console/Command/FullSyncCommand.php`
-- `Controller/Adminhtml/Fullsync/Index.php`
-- `Controller/Adminhtml/Fullsync/SharedCatalog.php`
-- `README.md`
+Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear method names and separated concerns.
 
 ---
 
@@ -268,8 +173,8 @@ Renamed core sync methods to better reflect their responsibilities (Staging vs E
 - [x] Phase 3: Extract ParentChildProcessor ✅
 - [x] Phase 4: Extract SharedCatalogProcessor ✅
 - [x] Phase 5: Extract CoveoSyncUploader ✅
-- [x] Phase 6: Method Renaming ✅
-- [ ] Phase 7: Review for further optimization opportunities
+- [x] Phase 6: Method Renaming & Cleanup ✅
+- [ ] Phase 7: Final Review & Merge to `release_2.4.7`
 
 ---
 
