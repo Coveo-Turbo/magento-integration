@@ -100,6 +100,7 @@ OK (58 tests, 121 assertions)
 2. `refactor: move getCustomTableSku to SyncTableHelper` - First Copilot review fixes
 3. `docs: add ProductSync refactor progress and update review workflow` - Documentation
 4. `fix: address Copilot review feedback` - Second Copilot review fixes
+5. `fix: add explicit returns in catch blocks for consistency` - Third Copilot review fixes
 
 ---
 
@@ -119,12 +120,18 @@ OK (58 tests, 121 assertions)
 - ✅ Rename original test to testSetDisableProductReturnsTrue
 - ⏭️ Markdown table formatting (cosmetic, ignored)
 
+### Round 3 (3 comments - all addressed)
+- ✅ Add explicit return in SyncTableHelper::getCustomTableSku catch block
+- ✅ Add explicit return in ProductLookupHelper::getProductSkusByIds catch block
+- ✅ Add explicit return in ProductLookupHelper::getProductPricesByIds catch block
+
 ---
 
 ## Next Steps
 
 - [x] Address Copilot review feedback (Round 1)
 - [x] Address Copilot review feedback (Round 2)
+- [x] Address Copilot review feedback (Round 3)
 - [ ] Await final Copilot re-review approval
 - [ ] Request human reviewer
 - [ ] Merge to `release_2.4.7`
