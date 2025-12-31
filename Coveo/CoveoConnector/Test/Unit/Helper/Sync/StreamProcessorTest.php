@@ -159,37 +159,25 @@ class StreamProcessorTest extends TestCase
             ]
         ];
 
-        // Call sequence:
-        // 1. First call to count total records (returns records)
-        // 2. Second call in processBatchFromTable for batch 1 (returns records)
-        $this->mockSyncTableHelper->expects($this->exactly(2))
+        // First call to count total records (returns records)
+        $this->mockSyncTableHelper->expects($this->once())
             ->method('getTableRecords')
             ->willReturn($records);
 
-        // Stream opens successfully but with null uploadUri (simulating first batch failure)
+        // Stream opens successfully but with missing uploadUri (validation will fail early)
         $openStreamResponse = (object)[
-            'uploadUri' => null,  // This is the key - null uploadUri for first batch
             'streamId' => 'stream-123'
+            // uploadUri is missing - validation should fail
         ];
 
         $this->mockCoveoStreamApi->expects($this->once())
             ->method('getOpenStream')
             ->willReturn(json_encode($openStreamResponse));
 
-        // Error should be logged when uploadUri is null for batch
+        // Error should be logged when uploadUri is missing from open stream response
         $this->mockLogger->expects($this->once())
             ->method('error')
-            ->with($this->stringContains('Failed to obtain upload URI for batch'));
-        
-        // Warning should be logged about failed batches at end
-        $this->mockLogger->expects($this->once())
-            ->method('warning')
-            ->with($this->stringContains('failed batch'));
-
-        // Close stream should still be called
-        $this->mockCoveoStreamApi->expects($this->once())
-            ->method('getCloseStream')
-            ->willReturn(true);
+            ->with($this->stringContains('missing or invalid streamId or uploadUri'));
 
         $result = $this->streamProcessor->processPendingRecordsViaStream(
             'https://api.test.com',
@@ -200,7 +188,7 @@ class StreamProcessorTest extends TestCase
             100
         );
 
-        // Method should return false when batches fail (changed behavior - now tracks failures)
+        // Method should return false when open stream validation fails
         $this->assertFalse($result);
     }
 

@@ -113,12 +113,16 @@ class StreamProcessor
         
         $openStreamArray = json_decode($openStream);
         
-        // Validate json_decode result before using
-        if ($openStreamArray === null || !is_object($openStreamArray) || !isset($openStreamArray->streamId)) {
+        // Validate json_decode result before using - both streamId and uploadUri are required
+        if (
+            $openStreamArray === null
+            || !is_object($openStreamArray)
+            || !isset($openStreamArray->streamId, $openStreamArray->uploadUri)
+        ) {
             $this->coveoLogger->error(sprintf(
                 'Invalid open stream response for table "%s": %s',
                 $tableName,
-                json_last_error() !== JSON_ERROR_NONE ? json_last_error_msg() : 'missing or invalid streamId'
+                json_last_error() !== JSON_ERROR_NONE ? json_last_error_msg() : 'missing or invalid streamId or uploadUri'
             ));
             return false;
         }
@@ -259,7 +263,10 @@ class StreamProcessor
         string $sourceId
     ): ?string {
         if ($batchNumber === 1) {
-            return $openStreamArray->uploadUri;
+            if (isset($openStreamArray->uploadUri)) {
+                return $openStreamArray->uploadUri;
+            }
+            return null;
         }
         
         $responseChunk = $this->coveoStreamApi->getChunkForStream(
@@ -272,7 +279,12 @@ class StreamProcessor
         
         if (!empty($responseChunk)) {
             $responseChunkArray = json_decode($responseChunk);
-            if (isset($responseChunkArray->uploadUri)) {
+            if (
+                $responseChunkArray !== null
+                && json_last_error() === JSON_ERROR_NONE
+                && is_object($responseChunkArray)
+                && isset($responseChunkArray->uploadUri)
+            ) {
                 return $responseChunkArray->uploadUri;
             }
         }
@@ -307,7 +319,8 @@ class StreamProcessor
     ): array {
         // First batch uses the uploadUri from open stream
         if ($batchNumber === 1) {
-            return ['uploadUri' => $openStreamArray->uploadUri, 'retryCount' => 0];
+            $uploadUri = isset($openStreamArray->uploadUri) ? $openStreamArray->uploadUri : null;
+            return ['uploadUri' => $uploadUri, 'retryCount' => 0];
         }
         
         $uploadUri = null;
