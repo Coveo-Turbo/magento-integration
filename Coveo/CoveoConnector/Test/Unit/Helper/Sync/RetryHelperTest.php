@@ -120,67 +120,6 @@ class RetryHelperTest extends TestCase
     /**
      * @test
      */
-    public function executeWithRetryReturnsResultOnFirstSuccess(): void
-    {
-        $callCount = 0;
-        $operation = function () use (&$callCount) {
-            $callCount++;
-            return 'success';
-        };
-
-        $result = $this->retryHelper->executeWithRetry($operation, 'Test operation', 3, 1);
-
-        $this->assertEquals('success', $result);
-        $this->assertEquals(1, $callCount);
-    }
-
-    /**
-     * @test
-     */
-    public function executeWithRetryReturnsNullAfterMaxRetries(): void
-    {
-        $callCount = 0;
-        $operation = function () use (&$callCount) {
-            $callCount++;
-            return null; // Always fail
-        };
-
-        $this->mockLogger->expects($this->atLeastOnce())
-            ->method('warning');
-
-        // Use max 2 retries with 0 delay for fast testing
-        $result = $this->retryHelper->executeWithRetry($operation, 'Test operation', 2, 0);
-
-        $this->assertNull($result);
-        $this->assertEquals(2, $callCount);
-    }
-
-    /**
-     * @test
-     */
-    public function executeWithRetryRetriesOnException(): void
-    {
-        $callCount = 0;
-        $operation = function () use (&$callCount) {
-            $callCount++;
-            if ($callCount < 2) {
-                throw new \Exception('Temporary failure');
-            }
-            return 'success';
-        };
-
-        $this->mockLogger->expects($this->once())
-            ->method('warning');
-
-        $result = $this->retryHelper->executeWithRetry($operation, 'Test operation', 3, 0);
-
-        $this->assertEquals('success', $result);
-        $this->assertEquals(2, $callCount);
-    }
-
-    /**
-     * @test
-     */
     public function constantsAreCorrectlyDefined(): void
     {
         $this->assertEquals(5, RetryHelper::DEFAULT_MAX_RETRIES);

@@ -54,67 +54,6 @@ class RetryHelper
     }
 
     /**
-     * Execute a callable with exponential backoff retry logic.
-     *
-     * This is a generic utility method for wrapping any API call with retry logic.
-     * Currently available for future use cases such as delta sync API calls or
-     * other Coveo API operations that may benefit from automatic retry handling.
-     *
-     * @param callable $operation The operation to execute. Should return the result or throw exception.
-     * @param string $operationName Human-readable name for logging.
-     * @param int $maxRetries Maximum number of retry attempts.
-     * @param int $baseDelay Base delay in seconds for exponential backoff.
-     * @param SyncProgress|null $syncProgress Optional progress tracker for throttle status updates.
-     * @return mixed The result of the successful operation, or null if all retries fail.
-     */
-    public function executeWithRetry(
-        callable $operation,
-        string $operationName,
-        int $maxRetries = self::DEFAULT_MAX_RETRIES,
-        int $baseDelay = self::DEFAULT_BASE_DELAY,
-        ?SyncProgress $syncProgress = null
-    ) {
-        $retryCount = 0;
-
-        while ($retryCount < $maxRetries) {
-            try {
-                $result = $operation($retryCount);
-                
-                // If operation returns a non-null result, we're done
-                if ($result !== null) {
-                    return $result;
-                }
-                
-                // Operation returned null, treat as failure and retry
-                $retryCount++;
-                if ($retryCount < $maxRetries) {
-                    $delay = $this->calculateDelay($retryCount, $baseDelay);
-                    $this->coveoLogger->warning(
-                        "{$operationName} returned null, retrying in {$delay}s (attempt {$retryCount}/{$maxRetries})..."
-                    );
-                    sleep($delay);
-                }
-            } catch (\Exception $e) {
-                $retryCount++;
-                if ($retryCount < $maxRetries) {
-                    $delay = $this->calculateDelay($retryCount, $baseDelay);
-                    $this->coveoLogger->warning(
-                        "{$operationName} failed: {$e->getMessage()}, retrying in {$delay}s (attempt {$retryCount}/{$maxRetries})..."
-                    );
-                    sleep($delay);
-                } else {
-                    $this->coveoLogger->error(
-                        "{$operationName} failed after {$maxRetries} attempts: {$e->getMessage()}"
-                    );
-                    return null;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * Handle Coveo API burst limit with server-specified wait time.
      *
      * @param string $message The error message from Coveo API.

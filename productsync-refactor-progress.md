@@ -177,11 +177,10 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 
 | Method | Purpose | Lines |
 |--------|---------|-------|
-| `executeWithRetry()` | Generic retry wrapper with exponential backoff | ~35 |
 | `handleBurstLimit()` | Extract wait time from rate limit messages | ~15 |
 | `calculateDelay()` | Calculate exponential backoff with jitter | ~20 |
 
-**Total:** ~170 lines
+**Total:** ~120 lines
 
 **Constants:**
 - `DEFAULT_MAX_RETRIES = 5`
@@ -216,18 +215,15 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 
 ### Unit Tests Added
 
-**RetryHelperTest.php (9 tests):**
+**RetryHelperTest.php (6 tests):**
 - `calculateDelayReturnsExponentialBackoff`
 - `calculateDelayRespectsMaxCap`
 - `burstLimitPatternMatching`
 - `handleBurstLimitReturnsWaitTimeOnMatch`
 - `handleBurstLimitReturnsNullForNoMatch`
-- `executeWithRetryReturnsResultOnFirstSuccess`
-- `executeWithRetryReturnsNullAfterMaxRetries`
-- `executeWithRetryRetriesOnException`
 - `constantsAreCorrectlyDefined`
 
-**StreamProcessorTest.php (9 tests):**
+**StreamProcessorTest.php (9 tests):****
 - `calculateTotalBatchesReturnsCorrectValue`
 - `calculateTotalBatchesHandlesZeroBatchSize`
 - `processPendingRecordsViaStreamReturnsTrueForEmptyRecords`
