@@ -854,7 +854,7 @@ class ProductSync extends AbstractModel
                     }
                     
                     // Delegate stream processing to StreamProcessor
-                    $this->streamProcessor->processPendingRecordsViaStream(
+                    $streamResult = $this->streamProcessor->processPendingRecordsViaStream(
                         $apiUrl,
                         $apiKey,
                         $organizationId,
@@ -862,6 +862,11 @@ class ProductSync extends AbstractModel
                         $tableName,
                         (int)$limitBatch
                     );
+                    
+                    if (!$streamResult) {
+                        $this->coveoLogger->error('Stream processing failed for store-level full sync.');
+                        return false;
+                    }
                 } else {
                     $message = __('Please add credential to Coveo fields');
                     $this->coveoLogger->info($message);

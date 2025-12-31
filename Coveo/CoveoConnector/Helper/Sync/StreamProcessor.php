@@ -199,6 +199,13 @@ class StreamProcessor
             return true;
         }
         
+        // Log an error when the upload URI cannot be obtained so the skipped batch is visible
+        $this->logger->error(sprintf(
+            'Coveo StreamProcessor: Failed to obtain upload URI for batch %d on table "%s"; batch was skipped.',
+            $batchNumber,
+            $tableName
+        ));
+        
         return false;
     }
 
