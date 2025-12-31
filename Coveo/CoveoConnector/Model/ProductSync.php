@@ -620,7 +620,7 @@ class ProductSync extends AbstractModel
             
             $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
-                $sharedCatalog = $this->getSharedCatalog($sharedCatalogId);
+                $sharedCatalog = $this->sharedCatalogProcessor->getSharedCatalog($sharedCatalogId);
                 $sharedCatalogProductData = $sharedCatalog[Constants::SHAREDCATALOGDATA];
                 $getCredential = $sharedCatalog[Constants::CREDENTIAL];
                 $tableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
@@ -1075,7 +1075,7 @@ class ProductSync extends AbstractModel
             
             if ($isSharedCatalogTableExist) {
                 // B2B Commerce - process shared catalogs (each has its own API credentials)
-                $sharedCatalogData = $this->getAllSharedCatalog();
+                $sharedCatalogData = $this->sharedCatalogProcessor->getAllSharedCatalog();
                 
                 if (!empty($sharedCatalogData)) {
                     foreach ($sharedCatalogData as $sharedCatalog) {
@@ -1312,7 +1312,7 @@ class ProductSync extends AbstractModel
                 
                 if ($isSharedCatalogTableExist) {
                     // B2B Commerce - use original logic
-                    $sharedCatalogData = $this->getAllSharedCatalog();
+                    $sharedCatalogData = $this->sharedCatalogProcessor->getAllSharedCatalog();
                     if (!empty($sharedCatalogData)) {
                         foreach ($sharedCatalogData as $sharedCatalog) {
                             $sharedCatalogId = $sharedCatalog[Constants::ENTITY_ID];
@@ -1325,7 +1325,7 @@ class ProductSync extends AbstractModel
                             if (!empty($apiKey) && !empty($sourceId)) {
                                 $this->stageSharedCatalogFullSyncData($sharedCatalogId, 'cronRun');
                                 $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
-                                $sharedCatalogSku = $this->getSharedCatalogSkus($sharedCatalogId);
+                                $sharedCatalogSku = $this->sharedCatalogProcessor->getSharedCatalogSkus($sharedCatalogId);
                                 $sharedCatalogCustomTableSkus = $this->syncTableHelper->getCustomTableSku($tableName);
                                 $totalSharedCatalogSku = 0;
                                 if (!empty($sharedCatalogSku)) {
@@ -1513,7 +1513,7 @@ class ProductSync extends AbstractModel
                 
                 if ($isSharedCatalogTableExist) {
                     // B2B Commerce - use original logic
-                    $sharedCatalogData = $this->getAllSharedCatalog();
+                    $sharedCatalogData = $this->sharedCatalogProcessor->getAllSharedCatalog();
                     if (!empty($sharedCatalogData)) {
                         foreach ($sharedCatalogData as $sharedCatalog) {
                             $sharedCatalogId = $sharedCatalog[Constants::ENTITY_ID];
