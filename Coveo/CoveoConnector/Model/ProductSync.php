@@ -4,8 +4,8 @@
  *
  * @category: Magento
  * @package: Coveo/CoveoConnector
- * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
- * SSee COPYING.txt for license details.
+ * @copyright: Copyright © 2025 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
  * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
  */
@@ -34,6 +34,7 @@ use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
 use Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor;
 use Coveo\CoveoConnector\Helper\Sync\CoveoSyncUploader;
+use Coveo\CoveoConnector\Helper\Sync\StreamProcessor;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -159,6 +160,11 @@ class ProductSync extends AbstractModel
     protected $coveoSyncUploader;
 
     /**
+     * @var StreamProcessor
+     */
+    protected $streamProcessor;
+
+    /**
      * @param ProductLinkManagementInterface $productLinkManagement
      * @param StoreRepositoryInterface $storeRepository
      * @param ProductRepository $productRepository
@@ -182,6 +188,7 @@ class ProductSync extends AbstractModel
      * @param ParentChildProcessor $parentChildProcessor
      * @param SharedCatalogProcessor $sharedCatalogProcessor
      * @param CoveoSyncUploader $coveoSyncUploader
+     * @param StreamProcessor $streamProcessor
      */
     public function __construct(
         ProductLinkManagementInterface $productLinkManagement,
@@ -206,7 +213,8 @@ class ProductSync extends AbstractModel
         ProductLookupHelper $productLookupHelper,
         ParentChildProcessor $parentChildProcessor,
         SharedCatalogProcessor $sharedCatalogProcessor,
-        CoveoSyncUploader $coveoSyncUploader
+        CoveoSyncUploader $coveoSyncUploader,
+        StreamProcessor $streamProcessor
     )
     {
         $this->productLinkManagement = $productLinkManagement;
@@ -232,6 +240,7 @@ class ProductSync extends AbstractModel
         $this->parentChildProcessor = $parentChildProcessor;
         $this->sharedCatalogProcessor = $sharedCatalogProcessor;
         $this->coveoSyncUploader = $coveoSyncUploader;
+        $this->streamProcessor = $streamProcessor;
     }
 
     /**
@@ -431,67 +440,19 @@ class ProductSync extends AbstractModel
                                             
                                             if (!$cronRun) {
                                                 if (count($productDataArray) > 0) {
-                                                    // Get upload URI for this batch with exponential backoff retry logic
-                                                    $uploadUri = null;
-                                                    $maxRetries = 5;
-                                                    $retryCount = 0;
-                                                    $baseDelay = 2; // Start with 2 seconds
-                                                    
-                                                    if ($page == 1) {
-                                                        // First batch uses the uploadUri from open stream
-                                                        $uploadUri = $openStreamArray->uploadUri;
-                                                    } else {
-                                                        // Subsequent batches get a new chunk URL with exponential backoff retry
-                                                        while ($retryCount < $maxRetries && $uploadUri === null) {
-                                                            $responseChunk = $this->coveoStreamApi->getChunkForStream(
-                                                                $apiUrl, $apiKey, $organizationId, $sourceId,
-                                                                $openStreamArray->streamId
-                                                            );
-                                                            
-                                                            if (!empty($responseChunk)) {
-                                                                $responseChunkArray = json_decode($responseChunk);
-                                                                if (isset($responseChunkArray->uploadUri)) {
-                                                                    $uploadUri = $responseChunkArray->uploadUri;
-                                                                } elseif (isset($responseChunkArray->errorCode)) {
-                                                                    // Handle rate limiting (429) and burst limit errors
-                                                                    if ($responseChunkArray->errorCode === 'STREAM_API_BURST_LIMIT_REACHED') {
-                                                                        // Extract wait time from message if available (e.g., "retry after waiting 106 seconds")
-                                                                        $waitTime = null;
-                                                                        if (isset($responseChunkArray->message) && preg_match('/waiting (\d+) seconds/', $responseChunkArray->message, $matches)) {
-                                                                            $waitTime = (int)$matches[1];
-                                                                        }
-                                                                        
-                                                                        if ($waitTime !== null) {
-                                                                            $this->coveoLogger->warning("Batch {$page}/{$totalPages}: Stream API burst limit reached. Waiting {$waitTime} seconds as instructed...");
-                                                                            // Update progress to show throttling
-                                                                            $this->syncProgress->setThrottle(true, $waitTime);
-                                                                            sleep($waitTime);
-                                                                            // Clear throttle status after wait
-                                                                            $this->syncProgress->setThrottle(false, 0);
-                                                                            $retryCount++;
-                                                                            continue;
-                                                                        }
-                                                                    }
-                                                                    
-                                                                    $this->coveoLogger->warning("Batch {$page}/{$totalPages}: Chunk stream error - {$responseChunkArray->errorCode}");
-                                                                }
-                                                            }
-                                                            
-                                                            if ($uploadUri === null) {
-                                                                $retryCount++;
-                                                                if ($retryCount < $maxRetries) {
-                                                                    // Exponential backoff: 2^retryCount * baseDelay with max cap
-                                                                    $delay = min(pow(2, $retryCount) * $baseDelay, 120); // Cap at 2 minutes
-                                                                    // Add jitter (random 0-25% variation) to prevent thundering herd
-                                                                    $jitter = $delay * (rand(0, 25) / 100);
-                                                                    $actualDelay = (int)($delay + $jitter);
-                                                                    
-                                                                    $this->coveoLogger->warning("Chunk stream failed for batch {$page}/{$totalPages}, retrying in {$actualDelay}s (attempt {$retryCount}/{$maxRetries})...");
-                                                                    sleep($actualDelay);
-                                                                }
-                                                            }
-                                                        }
-                                                    }
+                                                    // Get upload URI with retry logic (delegated to StreamProcessor)
+                                                    $uploadResult = $this->streamProcessor->getUploadUriWithRetry(
+                                                        $page,
+                                                        $totalPages,
+                                                        $openStreamArray,
+                                                        $apiUrl,
+                                                        $apiKey,
+                                                        $organizationId,
+                                                        $sourceId,
+                                                        $this->syncProgress
+                                                    );
+                                                    $uploadUri = $uploadResult['uploadUri'];
+                                                    $retryCount = $uploadResult['retryCount'];
                                                     
                                                     if ($uploadUri) {
                                                         $batchTimings['get_upload_uri'] = round((microtime(true) - $sectionStart) * 1000);
@@ -517,7 +478,6 @@ class ProductSync extends AbstractModel
                                                             $this->coveoLogger->error("Failed to update progress for batch {$page}: " . $e->getMessage());
                                                         }
                                                     } else {
-                                                        $this->coveoLogger->error("Failed to get upload URI for batch {$page}/{$totalPages} after {$maxRetries} retries - skipping batch");
                                                         // Update progress tracking - batch failed
                                                         try {
                                                             // When entire batch fails, count all products in batch as failed
@@ -889,61 +849,23 @@ class ProductSync extends AbstractModel
                 
                 if (!empty($apiKey) && !empty($sourceId)) {
                     $limitBatch = $this->configHelper->getFullSyncStoreLevelBatch();
-                    // Note: Per-store SKU validation removed as it's not applicable to single-table architecture.
-                    // With dictionary fields, products are stored once for all stores. The stageFullSyncData() call
-                    // above populates the table, so we simply process all pending records.
-                    $totalRecord = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING);
-                    if (!empty($totalRecord)) {
-                        $totalRecordCount = count($totalRecord);
-                        $totalBatch = 1;
-                        if ($limitBatch) {
-                            $getTotalBatch = $totalRecordCount / $limitBatch;
-                            if (is_float($getTotalBatch)) {
-                                $totalBatchArray = explode('.', $getTotalBatch);
-                                $totalBatch = $totalBatchArray[0] + 1;
-                            }
-                        }
-                        $openStream = $this->coveoStreamApi->getOpenStream(
-                            $apiUrl, $apiKey, $organizationId, $sourceId
-                        );
-                        if ($openStream != null) {
-                            $openStreamArray = json_decode($openStream);
-                            for ($i = 1; $i <= $totalBatch; $i++) {
-                                $recordArray = $this->syncTableHelper->getTableRecords(
-                                    $tableName, Constants::PENDING, null, $limitBatch
-                                );
-                                if (!empty($recordArray)) {
-                                    $productDataArray = array();
-                                    $updateRecordIds = array();
-                                    $uploadUri = null;
-                                    foreach ($recordArray as $record) {
-                                        $productDataArray[] = json_decode($record[Constants::JSON_STRING]);
-                                        $updateRecordIds[] = $record[Constants::RECORD_ID];
-                                    }
-                                    if ($i == 1) {
-                                        $uploadUri = $openStreamArray->uploadUri;
-                                    }
-                                    if ($i > 1) {
-                                        $responseChunk = $this->coveoStreamApi->getChunkForStream(
-                                            $apiUrl, $apiKey, $organizationId, $sourceId,
-                                            $openStreamArray->streamId
-                                        );
-                                        if (!empty($responseChunk)) {
-                                            $responseChunkArray = json_decode($responseChunk);
-                                            $uploadUri = $responseChunkArray->uploadUri;
-                                        }
-                                    }
-                                    $this->coveoSyncUploader->uploadToStream($productDataArray, $uploadUri, $apiKey);
-                                    // Batch delete all synced records in one query
-                                    if (!empty($updateRecordIds)) {
-                                        $this->syncTableHelper->deleteSyncedRecords($tableName, $updateRecordIds);
-                                    }
-                                }
-                            }
-                            $this->coveoStreamApi->getCloseStream(
-                                $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
-                            );
-                        }
+                    if (empty($limitBatch)) {
+                        $limitBatch = 500; // Default batch size
+                    }
+                    
+                    // Delegate stream processing to StreamProcessor
+                    $streamResult = $this->streamProcessor->processPendingRecordsViaStream(
+                        $apiUrl,
+                        $apiKey,
+                        $organizationId,
+                        $sourceId,
+                        $tableName,
+                        (int)$limitBatch
+                    );
+                    
+                    if (!$streamResult) {
+                        $this->coveoLogger->error('Stream processing failed for store-level full sync.');
+                        return false;
                     }
                 } else {
                     $message = __('Please add credential to Coveo fields');
@@ -997,6 +919,10 @@ class ProductSync extends AbstractModel
                             if (!empty($apiKey) && !empty($sourceId)) {
                                 $this->stageSharedCatalogFullSyncData($sharedCatalogId, 'cronRun');
                                 $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
+                                // Ensure batch size has a default value
+                                if (empty($limitBatch)) {
+                                    $limitBatch = 500;
+                                }
                                 $sharedCatalogSku = $this->sharedCatalogProcessor->getSharedCatalogSkus($sharedCatalogId);
                                 $sharedCatalogCustomTableSkus = $this->syncTableHelper->getCustomTableSku($tableName);
                                 $totalSharedCatalogSku = 0;
@@ -1008,58 +934,20 @@ class ProductSync extends AbstractModel
                                     $totalCustomTableSku = count($sharedCatalogCustomTableSkus);
                                 }
                                 if ($totalSharedCatalogSku == $totalCustomTableSku) {
-                                    $totalRecord = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING);
-                                    if (!empty($totalRecord)) {
-                                        $totalRecordCount = count($totalRecord);
-                                        $totalBatch = 1;
-                                        if ($limitBatch) {
-                                            $getTotalBatch = $totalRecordCount / $limitBatch;
-                                            if (is_float($getTotalBatch)) {
-                                                $totalBatchArray = explode('.', $getTotalBatch);
-                                                $totalBatch = $totalBatchArray[0] + 1;
-                                            }
-                                        }
-                                        $openStream = $this->coveoStreamApi->getOpenStream(
-                                            $apiUrl, $apiKey, $organizationId, $sourceId
-                                        );
-                                        if ($openStream != null) {
-                                            $openStreamArray = json_decode($openStream);
-                                            for ($i = 1; $i <= $totalBatch; $i++) {
-                                                $recordArray = $this->syncTableHelper->getTableRecords(
-                                                    $tableName, Constants::PENDING, null, $limitBatch
-                                                );
-                                                if (!empty($recordArray)) {
-                                                    $productDataArray = array();
-                                                    $updateRecordIds = array();
-                                                    $uploadUri = null;
-                                                    foreach ($recordArray as $record) {
-                                                        $productDataArray[] = json_decode($record[Constants::JSON_STRING]);
-                                                        $updateRecordIds[] = $record[Constants::RECORD_ID];
-                                                    }
-                                                    if ($i == 1) {
-                                                        $uploadUri = $openStreamArray->uploadUri;
-                                                    }
-                                                    if ($i > 1) {
-                                                        $responseChunk = $this->coveoStreamApi->getChunkForStream(
-                                                            $apiUrl, $apiKey, $organizationId, $sourceId,
-                                                            $openStreamArray->streamId
-                                                        );
-                                                        if (!empty($responseChunk)) {
-                                                            $responseChunkArray = json_decode($responseChunk);
-                                                            $uploadUri = $responseChunkArray->uploadUri;
-                                                        }
-                                                    }
-                                                    $this->coveoSyncUploader->uploadToStream($productDataArray, $uploadUri, $apiKey);
-                                                    // Batch delete all synced records in one query
-                                                    if (!empty($updateRecordIds)) {
-                                                        $this->syncTableHelper->deleteSyncedRecords($tableName, $updateRecordIds);
-                                                    }
-                                                }
-                                            }
-                                            $this->coveoStreamApi->getCloseStream(
-                                                $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
-                                            );
-                                        }
+                                    // Delegate stream processing to StreamProcessor
+                                    $streamResult = $this->streamProcessor->processPendingRecordsViaStream(
+                                        $apiUrl,
+                                        $apiKey,
+                                        $organizationId,
+                                        $sourceId,
+                                        $tableName,
+                                        (int) $limitBatch
+                                    );
+                                    if (!$streamResult) {
+                                        $this->coveoLogger->warning(sprintf(
+                                            'Stream processing failed for shared catalog: %s',
+                                            $sharedCatalogName
+                                        ));
                                     }
                                 } else {
                                     $message = __('Custom table record not match with Adobe Commerce store sku : ') . $sharedCatalogName;
