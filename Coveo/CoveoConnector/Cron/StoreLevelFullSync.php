@@ -77,7 +77,7 @@ class StoreLevelFullSync
                 return true;
             }
             
-            $this->productSync->getStoreLevelFullSync();
+            $this->productSync->runStoreLevelFullSync();
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

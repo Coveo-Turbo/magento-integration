@@ -107,9 +107,9 @@ class Index extends Action
                 @ini_set('memory_limit', '2G');
                 
                 try {
-                    $this->coveoLogger->info('About to call getFullSync()');
-                    $result = $this->productSync->getFullSync();
-                    $this->coveoLogger->info('getFullSync() completed with result: ' . ($result ? 'true' : 'false'));
+                    $this->coveoLogger->info('About to call stageFullSyncData()');
+                    $result = $this->productSync->stageFullSyncData();
+                    $this->coveoLogger->info('stageFullSyncData() completed with result: ' . ($result ? 'true' : 'false'));
                 } catch (\Exception $e) {
                     $this->coveoLogger->error('Background sync failed: ' . $e->getMessage());
                     $this->coveoLogger->error('Stack trace: ' . $e->getTraceAsString());
@@ -124,7 +124,7 @@ class Index extends Action
                 @set_time_limit(3600);
                 @ini_set('memory_limit', '2G');
                 
-                $result = $this->productSync->getFullSync();
+                $result = $this->productSync->stageFullSyncData();
                 
                 $resultRedirect = $this->resultRedirectFactory->create();
                 

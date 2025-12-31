@@ -235,13 +235,13 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Store Product Data Full Sync
+     * Store Product Data Full Sync (Staging phase)
      *
      * @param string|null $cronRun
      * @param bool $skipLock Skip lock acquisition (used when called from a method that already holds the lock)
      * @return array
      */
-    public function getFullSync($cronRun = null, $skipLock = false)
+    public function stageFullSyncData($cronRun = null, $skipLock = false)
     {
         $lockAcquired = false;
         try {
@@ -596,10 +596,10 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Shared Catalog Product Data Full Sync
+     * Shared Catalog Product Data Full Sync (Staging phase)
      *
      * @todo PERFORMANCE: This method could benefit from bulk category loading optimization
-     *       similar to getFullSync(). Currently processes products one by one via getProductsBySku()
+     *       similar to stageFullSyncData(). Currently processes products one by one via getProductsBySku()
      *       which causes N+1 queries. If shared catalog sync becomes a performance concern,
      *       refactor to batch load products and use preloadCategoriesForProducts().
      *
@@ -607,7 +607,7 @@ class ProductSync extends AbstractModel
      * @param string|null $cronRun
      * @return array
      */
-    public function getSharedCatalogFullSync($sharedCatalogId, $cronRun = null)
+    public function stageSharedCatalogFullSyncData($sharedCatalogId, $cronRun = null)
     {
         $lockAcquired = false;
         try {
@@ -1166,11 +1166,11 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Store Level Full Sync - Now uses single table for all stores
+     * Store Level Full Sync (Execution phase) - Now uses single table for all stores
      *
      * @return bool
      */
-    public function getStoreLevelFullSync()
+    public function runStoreLevelFullSync()
     {
         $lockAcquired = false;
         try {
@@ -1183,7 +1183,7 @@ class ProductSync extends AbstractModel
             
             $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
-                $this->getFullSync('cronRun', true); // skipLock=true since we already hold the lock
+                $this->stageFullSyncData('cronRun', true); // skipLock=true since we already hold the lock
                 
                 // Use single table (dictionary fields handle per-store values)
                 $apiKey = $this->configHelper->getApiKey();
@@ -1195,7 +1195,7 @@ class ProductSync extends AbstractModel
                 if (!empty($apiKey) && !empty($sourceId)) {
                     $limitBatch = $this->configHelper->getFullSyncStoreLevelBatch();
                     // Note: Per-store SKU validation removed as it's not applicable to single-table architecture.
-                    // With dictionary fields, products are stored once for all stores. The getFullSync() call
+                    // With dictionary fields, products are stored once for all stores. The stageFullSyncData() call
                     // above populates the table, so we simply process all pending records.
                     $totalRecord = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING);
                     if (!empty($totalRecord)) {
@@ -1299,11 +1299,11 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Shared Catalog Level Full Sync (Community Edition Compatible)
+     * Shared Catalog Level Full Sync (Execution phase) (Community Edition Compatible)
      *
      * @return bool
      */
-    public function getSharedCatalogLevelFullSync()
+    public function runSharedCatalogFullSync()
     {
         try {
             $isEnabled = $this->configHelper->isActive();
@@ -1324,7 +1324,7 @@ class ProductSync extends AbstractModel
                             $organizationId = $this->configHelper->getOrganizationId();
                             $tableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
                             if (!empty($apiKey) && !empty($sourceId)) {
-                                $this->getSharedCatalogFullSync($sharedCatalogId, 'cronRun');
+                                $this->stageSharedCatalogFullSyncData($sharedCatalogId, 'cronRun');
                                 $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
                                 $sharedCatalogSku = $this->getSharedCatalogSkus($sharedCatalogId);
                                 $sharedCatalogCustomTableSkus = $this->syncTableHelper->getCustomTableSku($tableName);

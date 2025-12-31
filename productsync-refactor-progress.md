@@ -184,6 +184,31 @@ Round 2: 5 comments addressed (test comment, docblock, progress doc updates)
 
 ---
 
+## Phase 6: Method Renaming ✅ IN PROGRESS
+
+Renamed core sync methods to better reflect their responsibilities (Staging vs Execution).
+
+### Renames
+
+| Old Name | New Name | Purpose |
+|----------|----------|---------|
+| `getFullSync()` | `stageFullSyncData()` | Prepares data and populates sync table |
+| `getStoreLevelFullSync()` | `runStoreLevelFullSync()` | Orchestrates full sync (stage + upload) |
+| `getSharedCatalogFullSync()` | `stageSharedCatalogFullSyncData()` | Prepares shared catalog data |
+| `getSharedCatalogLevelFullSync()` | `runSharedCatalogFullSync()` | Orchestrates shared catalog full sync |
+
+### Files Updated
+
+- `Model/ProductSync.php`
+- `Cron/StoreLevelFullSync.php`
+- `Cron/SharedcatalogLevelFullSync.php`
+- `Console/Command/FullSyncCommand.php`
+- `Controller/Adminhtml/Fullsync/Index.php`
+- `Controller/Adminhtml/Fullsync/SharedCatalog.php`
+- `README.md`
+
+---
+
 ## Next Steps
 
 - [x] Phase 1: Extract SyncTableHelper ✅
@@ -191,7 +216,8 @@ Round 2: 5 comments addressed (test comment, docblock, progress doc updates)
 - [x] Phase 3: Extract ParentChildProcessor ✅
 - [x] Phase 4: Extract SharedCatalogProcessor ✅
 - [x] Phase 5: Extract CoveoSyncUploader ✅
-- [ ] Phase 6: Review for further optimization opportunities
+- [x] Phase 6: Method Renaming ✅
+- [ ] Phase 7: Review for further optimization opportunities
 
 ---
 

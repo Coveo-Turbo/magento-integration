@@ -153,7 +153,7 @@ class FullSyncCommand extends Command
             $this->coveoLogger->info('CLI full sync command started' . ($storeId ? " for store ID: {$storeId}" : ' for all stores'));
 
             // Run the sync with batching (pass null to enable progress tracking)
-            $result = $this->productSync->getFullSync(null);
+            $result = $this->productSync->stageFullSyncData(null);
 
             $executionTime = round(microtime(true) - $startTime, 2);
 

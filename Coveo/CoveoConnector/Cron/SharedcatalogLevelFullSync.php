@@ -77,7 +77,7 @@ class SharedcatalogLevelFullSync
                 return true;
             }
             
-            $this->productSync->getSharedCatalogLevelFullSync();
+            $this->productSync->runSharedCatalogFullSync();
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

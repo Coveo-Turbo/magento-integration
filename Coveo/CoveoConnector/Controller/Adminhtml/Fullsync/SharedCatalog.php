@@ -50,7 +50,7 @@ class SharedCatalog extends Action
         $resultRedirect = $this->resultRedirectFactory->create();
         try {
             $sharedCatalogId = $this->request->getParam('shared_catalog_id');
-            $result = $this->productSync->getSharedCatalogFullSync($sharedCatalogId);
+            $result = $this->productSync->stageSharedCatalogFullSyncData($sharedCatalogId);
             if ($result) {
                 $this->messageManager->addSuccessMessage(__('Submitted Successfully.'));
             } else {

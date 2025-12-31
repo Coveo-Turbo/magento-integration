@@ -163,11 +163,11 @@ use Coveo\CoveoConnector\Model\ProductSync;
 // Inject ProductSync via dependency injection
 $productSync = $objectManager->create(ProductSync::class);
 
-// Full sync
-$productSync->getFullSync();
+// Full sync (Staging phase)
+$productSync->stageFullSyncData();
 
-// Store level full sync
-$productSync->getStoreLevelFullSync();
+// Store level full sync (Execution phase)
+$productSync->runStoreLevelFullSync();
 
 // Delta sync for updates
 $productSync->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
