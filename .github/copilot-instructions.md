@@ -242,6 +242,27 @@ When submitting refactoring PRs for review:
        if any(c.CreatedAt >= latestReviewTime for c in t.Comments.Nodes)]
    ```
 4. **Present only active comments** from the latest review
+5. **ALWAYS ASK FOR FEEDBACK** before proceeding:
+   - Present each comment with file path, line number, and suggestion
+   - Summarize in a table format for easy review
+   - Ask: "Would you like me to address these comments, skip any, or modify the approach?"
+   - **DO NOT automatically fix comments** - wait for explicit user confirmation
+   - User may want to discuss, disagree with, or prioritize certain feedback
+
+6. **After implementing fixes:**
+   - Run `make sync && make test-all` to verify changes
+   - Commit and push fixes to PR branch
+   - **Update refactor progress file** with:
+     - New commit details
+     - Review round number and comments addressed
+     - Checklist updates
+   - **REPEAT the review process** (go back to step 1)
+   - **Continue iterating** until user explicitly says to stop
+
+7. **Stop conditions:**
+   - User says "stop", "done", "that's enough", or similar
+   - No new comments from Copilot review
+   - All comments are cosmetic/documentation only and user declines to fix
 
 ## Safety Checklist
 
