@@ -168,6 +168,7 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 
 ## Phase 7: Final Cleanup & Stream/Retry Extraction ✅ COMPLETED
 
+**PR:** https://github.com/coveo/magentointegration/pull/46  
 **Branch:** `refactor/productsync-phase7-cleanup`
 
 ### Phase 7a: Extract RetryHelper
@@ -247,7 +248,8 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 - [x] Phase 5: Extract CoveoSyncUploader ✅
 - [x] Phase 6: Method Renaming & Cleanup ✅
 - [x] Phase 7: Final Cleanup & Stream/Retry Extraction ✅
-- [ ] Final Review & Merge to `release_2.4.7`
+- [x] Final Review & PR Created ([#46](https://github.com/coveo/magentointegration/pull/46)) ✅
+- [ ] Merge to `release_2.4.7`
 
 ---
 
