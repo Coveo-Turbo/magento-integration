@@ -1,0 +1,208 @@
+<?php
+/**
+ * Coveo Connector Dictionary Store Helper.
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient and Coveo
+ * @keywords: Module Coveo_CoveoConnector
+ */
+
+namespace Coveo\CoveoConnector\Helper\Dictionary;
+
+use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Store\Model\StoreManagerInterface;
+
+/**
+ * Class DictionaryStoreHelper
+ * Handles store configuration and dictionary field settings
+ * 
+ * Split from DictionaryHelper to reduce class size and improve single responsibility.
+ * Contains only configuration reading and store resolution methods.
+ * 
+ * @package Coveo\CoveoConnector\Helper\Dictionary
+ */
+class DictionaryStoreHelper
+{
+    const XML_PATH_DICTIONARY_FIELDS = 'coveoconnector/field_configuration_tab/dictionary_fields';
+    const XML_PATH_DICTIONARY_STORES = 'coveoconnector/store_sync_tab/dictionary_stores';
+    const CAT = 'cat_';
+
+    /**
+     * @var ScopeConfigInterface
+     */
+    protected $scopeConfig;
+
+    /**
+     * @var StoreManagerInterface
+     */
+    protected $storeManager;
+
+    /**
+     * Cached dictionary fields (config value doesn't change during request)
+     * @var array|null
+     */
+    private $cachedDictionaryFields = null;
+
+    /**
+     * @param ScopeConfigInterface $scopeConfig
+     * @param StoreManagerInterface $storeManager
+     */
+    public function __construct(
+        ScopeConfigInterface $scopeConfig,
+        StoreManagerInterface $storeManager
+    ) {
+        $this->scopeConfig = $scopeConfig;
+        $this->storeManager = $storeManager;
+    }
+
+    /**
+     * Get the CAT prefix constant value
+     *
+     * @return string
+     */
+    public function getCatPrefix()
+    {
+        return self::CAT;
+    }
+
+    /**
+     * Get Dictionary Fields - attributes that should include values from all stores
+     *
+     * @return array
+     */
+    public function getDictionaryFields()
+    {
+        // Use cached value if available (config doesn't change during request)
+        if ($this->cachedDictionaryFields !== null) {
+            return $this->cachedDictionaryFields;
+        }
+
+        $fields = $this->scopeConfig->getValue(
+            self::XML_PATH_DICTIONARY_FIELDS,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+        
+        if (empty($fields)) {
+            $this->cachedDictionaryFields = [];
+            return $this->cachedDictionaryFields;
+        }
+        
+        $this->cachedDictionaryFields = array_map('trim', explode(',', $fields));
+        return $this->cachedDictionaryFields;
+    }
+
+    /**
+     * Get Store Views to include in dictionary field values
+     *
+     * @param int|null $primaryStoreId Primary store ID (will be injected when called from parent helper)
+     * @return array Array of store IDs, empty means all stores
+     */
+    public function getDictionaryStores($primaryStoreId = null)
+    {
+        $stores = $this->scopeConfig->getValue(
+            self::XML_PATH_DICTIONARY_STORES,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+        
+        if (empty($stores)) {
+            // Return all store IDs if not configured
+            $allStoreIds = [];
+            foreach ($this->storeManager->getStores() as $store) {
+                $allStoreIds[] = $store->getId();
+            }
+            return $allStoreIds;
+        }
+        
+        return array_filter(array_map('trim', explode(',', $stores)));
+    }
+
+    /**
+     * Check if an attribute is configured as a dictionary field
+     * Dictionary fields are stored with cat_ prefix in config
+     *
+     * @param string $attributeCode The Magento attribute code (without cat_ prefix)
+     * @return bool
+     */
+    public function isDictionaryField($attributeCode)
+    {
+        // Dictionary fields are stored with cat_ prefix, so we need to check for cat_attributecode
+        return in_array(self::CAT . $attributeCode, $this->getDictionaryFields());
+    }
+
+    /**
+     * Build sorted store IDs with primary store first
+     * This is a common pattern used by field helpers
+     *
+     * @param int $primaryStoreId
+     * @return array Sorted store IDs with primary store first, unique values
+     */
+    public function getSortedStoreIds($primaryStoreId)
+    {
+        $dictionaryStoreIds = $this->getDictionaryStores($primaryStoreId);
+        return array_unique(array_merge([$primaryStoreId], $dictionaryStoreIds));
+    }
+
+    /**
+     * Build store code map from store IDs
+     *
+     * @param array $storeIds Array of store IDs
+     * @return array Associative array [storeId => storeCode]
+     */
+    public function getStoreCodeMap(array $storeIds)
+    {
+        $storeCodeMap = [];
+        foreach ($storeIds as $storeId) {
+            try {
+                $store = $this->storeManager->getStore($storeId);
+                $storeCodeMap[$storeId] = $store->getCode();
+            } catch (\Exception $e) {
+                continue;
+            }
+        }
+        return $storeCodeMap;
+    }
+
+    /**
+     * Build store-to-website map from store IDs
+     *
+     * @param array $storeIds Array of store IDs
+     * @return array Associative array [storeId => websiteId]
+     */
+    public function getStoreWebsiteMap(array $storeIds)
+    {
+        $storeWebsiteMap = [];
+        foreach ($storeIds as $storeId) {
+            try {
+                $store = $this->storeManager->getStore($storeId);
+                $storeWebsiteMap[$storeId] = (int)$store->getWebsiteId();
+            } catch (\Exception $e) {
+                continue;
+            }
+        }
+        return $storeWebsiteMap;
+    }
+
+    /**
+     * Get store by ID (wrapper for storeManager)
+     *
+     * @param int $storeId
+     * @return \Magento\Store\Api\Data\StoreInterface
+     */
+    public function getStore($storeId)
+    {
+        return $this->storeManager->getStore($storeId);
+    }
+
+    /**
+     * Clear cached dictionary fields (for testing)
+     *
+     * @return void
+     */
+    public function clearCache()
+    {
+        $this->cachedDictionaryFields = null;
+    }
+}
