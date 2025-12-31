@@ -75,8 +75,8 @@ class StoreLevelDeltaSync
                 return true;
             }
             
-            // Lock acquisition is handled internally by getStoreLevelDeltaSync() for defense in depth
-            $this->productSync->getStoreLevelDeltaSync();
+            // Lock acquisition is handled internally by runStoreLevelDeltaSync() for defense in depth
+            $this->productSync->runStoreLevelDeltaSync();
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

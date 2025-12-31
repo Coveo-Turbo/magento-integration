@@ -497,7 +497,7 @@ class ProductSync extends AbstractModel
                                                         $batchTimings['get_upload_uri'] = round((microtime(true) - $sectionStart) * 1000);
                                                         $sectionStart = microtime(true);
                                                         
-                                                        $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
+                                                        $this->coveoSyncUploader->uploadToStream($productDataArray, $uploadUri, $apiKey);
                                                         $batchTimings['coveo_upload'] = round((microtime(true) - $sectionStart) * 1000);
                                                         
                                                         // Log batch timing breakdown
@@ -673,9 +673,6 @@ class ProductSync extends AbstractModel
                         }
                         $productDataArray = $this->parentChildProcessor->getMergeParentChildData($parentProductArray[Constants::PARENT_PRODUCT_ARRAY], $childProductArray[Constants::CHILD_PRODUCT_ARRAY], $tableName);
                         if (!$cronRun) {
-                            /*if (count($productDataArray) > 0) {
-                                $this->getSyncToCoveoSource($productDataArray, $apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                            }*/
                             $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
                             $totalRecord = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING);
                             if (!empty($totalRecord)) {
@@ -718,7 +715,7 @@ class ProductSync extends AbstractModel
                                                     $uploadUri = $responseChunkArray->uploadUri;
                                                 }
                                             }
-                                            $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
+                                            $this->coveoSyncUploader->uploadToStream($productDataArray, $uploadUri, $apiKey);
                                             foreach ($updateRecordIds as $recordId) {
                                                 $this->syncTableHelper->deleteSyncedRecords($tableName, $recordId);
                                             }
@@ -1024,7 +1021,7 @@ class ProductSync extends AbstractModel
      * @param string $sync 'U' for updates, 'D' for deletes
      * @return void
      */
-    public function deltaSyncToCoveo($sync)
+    public function runDeltaSync($sync)
     {
         try {
             $debugMode = $this->configHelper->getDebugMode();
@@ -1046,21 +1043,22 @@ class ProductSync extends AbstractModel
             if (!empty($apiKey) && !empty($sourceId)) {
                 if ($sync == 'U') {
                     if ($debugMode == 1) {
-                        $this->coveoLogger->info("Calling getDeltaSyncToCoveoSource for table: {$tableName}");
+                        $this->coveoLogger->info("Calling deltaSyncToFileContainer for table: {$tableName}");
                     }
-                    $this->getDeltaSyncToCoveoSource(
+                    $this->coveoSyncUploader->deltaSyncToFileContainer(
                         $apiUrl,
                         $apiKey,
                         $organizationId,
                         $sourceId,
-                        $tableName
+                        $tableName,
+                        $this->syncProgress
                     );
                 }
                 if ($sync == 'D') {
                     if ($debugMode == 1) {
-                        $this->coveoLogger->info("Calling disableProductToCoveo for table: {$tableName}");
+                        $this->coveoLogger->info("Calling deleteProductsViaFileContainer for table: {$tableName}");
                     }
-                    $this->disableProductToCoveo(
+                    $this->coveoSyncUploader->deleteProductsViaFileContainer(
                         $apiUrl,
                         $apiKey,
                         $organizationId,
@@ -1091,16 +1089,17 @@ class ProductSync extends AbstractModel
                         
                         if (!empty($scApiKey) && !empty($scSourceId)) {
                             if ($sync == 'U') {
-                                $this->getDeltaSyncToCoveoSource(
+                                $this->coveoSyncUploader->deltaSyncToFileContainer(
                                     $apiUrl,
                                     $scApiKey,
                                     $organizationId,
                                     $scSourceId,
-                                    $scTableName
+                                    $scTableName,
+                                    $this->syncProgress
                                 );
                             }
                             if ($sync == 'D') {
-                                $this->disableProductToCoveo(
+                                $this->coveoSyncUploader->deleteProductsViaFileContainer(
                                     $apiUrl,
                                     $scApiKey,
                                     $organizationId,
@@ -1238,7 +1237,7 @@ class ProductSync extends AbstractModel
                                             $uploadUri = $responseChunkArray->uploadUri;
                                         }
                                     }
-                                    $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
+                                    $this->coveoSyncUploader->uploadToStream($productDataArray, $uploadUri, $apiKey);
                                     // Batch delete all synced records in one query
                                     if (!empty($updateRecordIds)) {
                                         $this->syncTableHelper->deleteSyncedRecords($tableName, $updateRecordIds);
@@ -1378,7 +1377,7 @@ class ProductSync extends AbstractModel
                                                             $uploadUri = $responseChunkArray->uploadUri;
                                                         }
                                                     }
-                                                    $this->getSyncToCoveoSource($productDataArray, $uploadUri, $apiKey);
+                                                    $this->coveoSyncUploader->uploadToStream($productDataArray, $uploadUri, $apiKey);
                                                     // Batch delete all synced records in one query
                                                     if (!empty($updateRecordIds)) {
                                                         $this->syncTableHelper->deleteSyncedRecords($tableName, $updateRecordIds);
@@ -1419,7 +1418,7 @@ class ProductSync extends AbstractModel
      *
      * @return bool
      */
-    public function getStoreLevelDeltaSync()
+    public function runStoreLevelDeltaSync()
     {
         // Check if a full sync is running - don't proceed if so
         if ($this->syncProgress->isFullSyncRunning()) {
@@ -1446,8 +1445,21 @@ class ProductSync extends AbstractModel
                 $tableName = Constants::COVEO_RECORD_TABLE;
                 
                 if (!empty($apiKey) && !empty($sourceId)) {
-                    $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                    $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                    $this->coveoSyncUploader->deltaSyncToFileContainer(
+                        $apiUrl,
+                        $apiKey,
+                        $organizationId,
+                        $sourceId,
+                        $tableName,
+                        $this->syncProgress
+                    );
+                    $this->coveoSyncUploader->deleteProductsViaFileContainer(
+                        $apiUrl,
+                        $apiKey,
+                        $organizationId,
+                        $sourceId,
+                        $tableName
+                    );
                 } else {
                     $message = __('Please add credential to Coveo fields');
                     $this->coveoLogger->info($message);
@@ -1477,7 +1489,7 @@ class ProductSync extends AbstractModel
      *
      * @return bool
      */
-    public function getSharedcatalogLevelDeltaSync()
+    public function runSharedCatalogDeltaSync()
     {
         // Check if a full sync is running - don't proceed if so
         if ($this->syncProgress->isFullSyncRunning()) {
@@ -1511,8 +1523,21 @@ class ProductSync extends AbstractModel
                             $organizationId = $this->configHelper->getOrganizationId();
                             $tableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
                             if (!empty($apiKey) && !empty($sourceId)) {
-                                $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
-                                $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
+                                $this->coveoSyncUploader->deltaSyncToFileContainer(
+                                    $apiUrl,
+                                    $apiKey,
+                                    $organizationId,
+                                    $sourceId,
+                                    $tableName,
+                                    $this->syncProgress
+                                );
+                                $this->coveoSyncUploader->deleteProductsViaFileContainer(
+                                    $apiUrl,
+                                    $apiKey,
+                                    $organizationId,
+                                    $sourceId,
+                                    $tableName
+                                );
                             } else {
                                 $message = __('Please add credential to Coveo fields for Shared Catalog : ') . $sharedCatalog[Constants::NAME];
                                 $this->coveoLogger->info($message);

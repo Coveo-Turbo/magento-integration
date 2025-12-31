@@ -252,10 +252,10 @@ class ProcessChangelogCommand extends Command
                     $output->writeln('<info>Running delta sync to Coveo...</info>');
                     
                     // Run updates
-                    $this->productSync->deltaSyncToCoveo('U');
+                    $this->productSync->runDeltaSync('U');
                     
                     // Run deletes
-                    $this->productSync->deltaSyncToCoveo('D');
+                    $this->productSync->runDeltaSync('D');
                     
                     $output->writeln('<info>✓ Delta sync completed</info>');
                 } else {

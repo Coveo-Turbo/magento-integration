@@ -75,8 +75,8 @@ class SharedcatalogLevelDeltaSync
                 return true;
             }
             
-            // Lock acquisition is handled internally by getSharedcatalogLevelDeltaSync() for defense in depth
-            $this->productSync->getSharedcatalogLevelDeltaSync();
+            // Lock acquisition is handled internally by runSharedCatalogDeltaSync() for defense in depth
+            $this->productSync->runSharedCatalogDeltaSync();
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

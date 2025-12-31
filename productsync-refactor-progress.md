@@ -85,6 +85,58 @@ Refactoring `Model/ProductSync.php` by extracting database operations into dedic
 
 ---
 
+## Phase 6: Method Renaming ✅ COMPLETED
+
+**Branch:** `release_2.4.7` (Pushed directly)
+
+### Methods Renamed (7 total)
+
+| Old Method | New Method | Purpose |
+|------------|------------|---------|
+| `getFullSync()` | `stageFullSyncData()` | Prepare data in sync table |
+| `getStoreLevelFullSync()` | `runStoreLevelFullSync()` | Execute full sync (stage + upload) |
+| `getSharedCatalogFullSync()` | `stageSharedCatalogFullSyncData()` | Prepare shared catalog data |
+| `getSharedCatalogLevelFullSync()` | `runSharedCatalogFullSync()` | Execute shared catalog full sync |
+| `deltaSyncToCoveo()` | `runDeltaSync()` | Orchestrate delta sync (U/D) |
+| `getStoreLevelDeltaSync()` | `runStoreLevelDeltaSync()` | Execute store-level delta sync |
+| `getSharedcatalogLevelDeltaSync()` | `runSharedCatalogDeltaSync()` | Execute shared catalog delta sync |
+
+### Internal Cleanup
+
+- Replaced internal calls to deprecated delegating methods (`getSyncToCoveoSource`, `getDeltaSyncToCoveoSource`, `disableProductToCoveo`) with direct calls to `CoveoSyncUploader` helper.
+- Updated all call sites in Cron jobs, CLI commands, and Controllers.
+- Updated `README.md` programmatic examples.
+
+---
+
+## Summary of Changes
+
+- **Total Lines Extracted:** ~1,500+
+- **Total Methods Extracted:** 22
+- **Total Methods Renamed:** 7
+- **Files Created:** 5 Helpers
+- **Files Modified:** 15+ (Cron, CLI, Controllers, Tests, README)
+
+Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear method names and separated concerns.
+| `getStoreLevelDeltaSync()` | `runStoreLevelDeltaSync()` | Execute store level delta sync |
+| `getSharedcatalogLevelDeltaSync()` | `runSharedCatalogDeltaSync()` | Execute shared catalog delta sync |
+
+### Call Sites Updated
+- `Cron/StoreLevelFullSync.php`
+- `Cron/SharedcatalogLevelFullSync.php`
+- `Cron/ProductDataSync.php`
+- `Cron/ProductDisableSync.php`
+- `Cron/StoreLevelDeltaSync.php`
+- `Cron/SharedcatalogLevelDeltaSync.php`
+- `Console/Command/FullSyncCommand.php`
+- `Console/Command/DeltaSyncCommand.php`
+- `Console/Command/ProcessChangelogCommand.php`
+- `Controller/Adminhtml/Fullsync/Index.php`
+- `Controller/Adminhtml/Fullsync/SharedCatalog.php`
+- `README.md`
+
+---
+
 ## Changes to ProductSync.php
 
 - Constructor now accepts 3 new dependencies:
