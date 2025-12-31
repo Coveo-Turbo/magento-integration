@@ -249,6 +249,21 @@ When submitting refactoring PRs for review:
    - **DO NOT automatically fix comments** - wait for explicit user confirmation
    - User may want to discuss, disagree with, or prioritize certain feedback
 
+6. **After implementing fixes:**
+   - Run `make sync && make test-quick` to verify changes
+   - Commit and push fixes to PR branch
+   - **Update refactor progress file** with:
+     - New commit details
+     - Review round number and comments addressed
+     - Checklist updates
+   - **REPEAT the review process** (go back to step 1)
+   - **Continue iterating** until user explicitly says to stop
+
+7. **Stop conditions:**
+   - User says "stop", "done", "that's enough", or similar
+   - No new comments from Copilot review
+   - All comments are cosmetic/documentation only and user declines to fix
+
 ## Safety Checklist
 
 Before removing ANY code:
