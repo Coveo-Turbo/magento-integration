@@ -13,7 +13,10 @@
 namespace Coveo\CoveoConnector\Model;
 
 use Magento\Framework\HTTP\Client\Curl;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Filesystem;
@@ -25,9 +28,14 @@ use Magento\Framework\Filesystem;
 class CoveoStreamApi
 {
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
 
     /**
      * @var Curl
@@ -45,27 +53,38 @@ class CoveoStreamApi
     protected $filesystem;
 
     /**
+     * @var ProductCollectionHelper
+     */
+    protected $productCollectionHelper;
+
+    /**
      * @var int
      */
     private static $requestCounter = 0;
 
     /**
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
+     * @param ConfigHelper $configHelper
      * @param Curl $curl
      * @param CoveoLogger $coveoLogger
      * @param Filesystem $filesystem
+     * @param ProductCollectionHelper $productCollectionHelper
      */
     public function __construct(
-        Data $dataHelper,
+        EmailHelper $emailHelper,
+        ConfigHelper $configHelper,
         Curl $curl,
         CoveoLogger $coveoLogger,
-        Filesystem $filesystem
+        Filesystem $filesystem,
+        ProductCollectionHelper $productCollectionHelper
     )
     {
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
+        $this->configHelper = $configHelper;
         $this->curl = $curl;
         $this->coveoLogger = $coveoLogger;
         $this->filesystem = $filesystem;
+        $this->productCollectionHelper = $productCollectionHelper;
     }
 
     /**
@@ -149,7 +168,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             // Construct the full URL for opening the stream
             $openUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/open';
@@ -187,7 +206,7 @@ class CoveoStreamApi
             return false;
         } catch (\Exception $e) {
             $this->coveoLogger->error('Open Stream - Exception: ' . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return false;
     }
@@ -204,7 +223,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             if ($debugMode == 1) {
                 $this->coveoLogger->info('Add Update Stream - Request URL: ' . $apiUrl);
@@ -261,7 +280,7 @@ class CoveoStreamApi
             } catch (\Exception $saveException) {
                 // Ignore save errors
             }
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return false;
     }
@@ -280,7 +299,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             // Construct the full URL for closing the stream
             $closeUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/close';
@@ -320,7 +339,7 @@ class CoveoStreamApi
             
         } catch (\Exception $e) {
             $this->coveoLogger->error('Close Stream - Exception: ' . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         
         return false;
@@ -340,7 +359,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             // Construct the full URL for getting chunk for stream
             $chunkUrl = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/' . $streamId . '/chunk';
@@ -389,7 +408,7 @@ class CoveoStreamApi
             return false;
         } catch (\Exception $e) {
             $this->coveoLogger->error('Chunk Stream - Exception: ' . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return false;
     }
@@ -406,8 +425,8 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
-            $EnableEmailDeltaSync = $this->dataHelper->getEnableEmailDelta();
+            $debugMode = $this->configHelper->getDebugMode();
+            $EnableEmailDeltaSync = $this->configHelper->getEnableEmailDelta();
             $data = array();
             $url = $apiUrl . 'organizations/' . $organizationId . '/files?useVirtualHostedStyleUrl=true';
             
@@ -428,12 +447,12 @@ class CoveoStreamApi
                 $this->coveoLogger->info("getOpenFileContainer - URL: $url, HTTP Status: $httpStatus, Response: " . substr($responseBody, 0, 500));
             }
             if ($EnableEmailDeltaSync == 1) {
-                $this->dataHelper->getSendEmail('Open File Container : ' . $responseBody,Data::SUCCESS, null);
+                $this->emailHelper->sendEmail('Open File Container : ' . $responseBody, Constants::SUCCESS, null);
             }
             return $responseBody;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -448,7 +467,7 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             $this->curl->setHeaders([
                 'Content-Type' => 'application/octet-stream',
@@ -496,7 +515,7 @@ class CoveoStreamApi
             } catch (\Exception $saveException) {
                 // Ignore save errors
             }
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return false;
     }
@@ -515,8 +534,8 @@ class CoveoStreamApi
     {
         $this->resetCurlState();
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
-            $EnableEmailDeltaSync = $this->dataHelper->getEnableEmailDelta();
+            $debugMode = $this->configHelper->getDebugMode();
+            $EnableEmailDeltaSync = $this->configHelper->getEnableEmailDelta();
             $data = array();
             $url = $apiUrl . 'organizations/' . $organizationId . '/sources/' . $sourceId . '/stream/update?fileId=' . $fieldId;
             
@@ -537,12 +556,12 @@ class CoveoStreamApi
                 $this->coveoLogger->info('Close File Container : ' . $responseBody);
             }
             if ($EnableEmailDeltaSync == 1) {
-                $this->dataHelper->getSendEmail('Delta sync done successfully.',Data::SUCCESS, null);
+                $this->emailHelper->sendEmail('Delta sync done successfully.', Constants::SUCCESS, null);
             }
             return $responseBody;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 }

@@ -20,7 +20,9 @@
 namespace Coveo\CoveoConnector\Cron;
 
 use Magento\Framework\Indexer\IndexerRegistry;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -37,9 +39,14 @@ class ProcessChangelog
     protected $indexerRegistry;
 
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
 
     /**
      * @var ProductSync
@@ -58,20 +65,23 @@ class ProcessChangelog
 
     /**
      * @param IndexerRegistry $indexerRegistry
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
+     * @param ConfigHelper $configHelper
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
      */
     public function __construct(
         IndexerRegistry $indexerRegistry,
-        Data $dataHelper,
+        EmailHelper $emailHelper,
+        ConfigHelper $configHelper,
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
     ) {
         $this->indexerRegistry = $indexerRegistry;
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
+        $this->configHelper = $configHelper;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;
@@ -93,7 +103,7 @@ class ProcessChangelog
     public function execute(): bool
     {
         try {
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             
             if (!$isEnabled) {
                 return false;
@@ -180,7 +190,7 @@ class ProcessChangelog
             
         } catch (\Exception $e) {
             $this->coveoLogger->error("Cron ProcessChangelog error: " . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             return false;
         }
     }

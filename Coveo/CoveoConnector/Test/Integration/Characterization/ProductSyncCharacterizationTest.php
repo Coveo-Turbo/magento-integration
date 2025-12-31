@@ -17,11 +17,11 @@ use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Magento\Framework\App\ResourceConnection;
 use Coveo\CoveoConnector\Model\ProductSync;
-use Coveo\CoveoConnector\Helper\Data as DataHelper;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\ProductFactory;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Registry;
 
 class ProductSyncCharacterizationTest extends TestCase
 {
@@ -29,11 +29,6 @@ class ProductSyncCharacterizationTest extends TestCase
      * @var ProductSync
      */
     private $productSync;
-
-    /**
-     * @var DataHelper
-     */
-    private $dataHelper;
 
     /**
      * @var ResourceConnection
@@ -61,6 +56,11 @@ class ProductSyncCharacterizationTest extends TestCase
     private $storeManager;
 
     /**
+     * @var Registry
+     */
+    private $registry;
+
+    /**
      * @var array Test product entity IDs for cleanup
      */
     private $testProductIds = [];
@@ -74,12 +74,12 @@ class ProductSyncCharacterizationTest extends TestCase
     {
         $objectManager = Bootstrap::getObjectManager();
         $this->productSync = $objectManager->get(ProductSync::class);
-        $this->dataHelper = $objectManager->get(DataHelper::class);
         $this->resourceConnection = $objectManager->get(ResourceConnection::class);
         $this->connection = $this->resourceConnection->getConnection();
         $this->productRepository = $objectManager->get(ProductRepositoryInterface::class);
         $this->productFactory = $objectManager->get(ProductFactory::class);
         $this->storeManager = $objectManager->get(StoreManagerInterface::class);
+        $this->registry = $objectManager->get(Registry::class);
     }
 
     protected function tearDown(): void
@@ -95,17 +95,31 @@ class ProductSyncCharacterizationTest extends TestCase
             error_log(__CLASS__ . ' sync table cleanup failed: ' . $e->getMessage());
         }
 
+        // Enable secure area for product deletion (required for Magento Commerce with staging)
+        $this->registry->unregister('isSecureArea');
+        $this->registry->register('isSecureArea', true);
+
         // Clean up all test products created during tests
         foreach ($this->testProductIds as $productId) {
             try {
                 $product = $this->productRepository->getById($productId);
                 $this->productRepository->delete($product);
             } catch (NoSuchEntityException $e) {
-                // Product already deleted
+                // Product already deleted - this is fine
             } catch (\Exception $e) {
-                error_log(__CLASS__ . ' product cleanup failed for ID ' . $productId . ': ' . $e->getMessage());
+                // Log with root cause for debugging
+                $message = $e->getMessage();
+                $previous = $e->getPrevious();
+                if ($previous) {
+                    $message .= ' (Cause: ' . $previous->getMessage() . ')';
+                }
+                error_log(__CLASS__ . ' product cleanup failed for ID ' . $productId . ': ' . $message);
             }
         }
+
+        // Reset secure area
+        $this->registry->unregister('isSecureArea');
+        $this->testProductIds = [];
     }
 
     /**

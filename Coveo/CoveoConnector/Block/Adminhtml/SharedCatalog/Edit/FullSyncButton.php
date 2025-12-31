@@ -17,7 +17,8 @@ use Magento\Backend\Block\Widget\Context;
 use Magento\Framework\App\Request\Http;
 use Coveo\CoveoConnector\Block\Adminhtml\GenericButton;
 use Coveo\CoveoConnector\Model\ProductSync;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 
 /**
  * Class FullSyncButton
@@ -40,9 +41,9 @@ class FullSyncButton extends GenericButton implements ButtonProviderInterface
     protected $productSync;
 
     /**
-     * @var Data
+     * @var ConfigHelper
      */
-    protected $dataHelper;
+    protected $configHelper;
 
     /**
      * Constructor
@@ -50,18 +51,18 @@ class FullSyncButton extends GenericButton implements ButtonProviderInterface
      * @param Context $context
      * @param Http $request
      * @param ProductSync $productSync
-     * @param Data $dataHelper
+     * @param ConfigHelper $configHelper
      */
     public function __construct(
         Context $context,
         Http $request,
         ProductSync $productSync,
-        Data $dataHelper
+        ConfigHelper $configHelper
     )
     {
         $this->authorization = $context->getAuthorization();
         $this->productSync = $productSync;
-        $this->dataHelper = $dataHelper;
+        $this->configHelper = $configHelper;
         parent::__construct($context, $request);
     }
 
@@ -74,15 +75,15 @@ class FullSyncButton extends GenericButton implements ButtonProviderInterface
         $data = [];
         if ($sharedCatalogId) {
             $message = __('Do you want full sync to Coveo for this Shared Catalog ?');
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 $sharedCatalog = $this->productSync->getSharedCatalog($sharedCatalogId);
-                $getCredential = $sharedCatalog[Data::CREDENTIAL];
+                $getCredential = $sharedCatalog[Constants::CREDENTIAL];
                 $apiKey = '';
                 $sourceId = '';
                 if (!empty($getCredential)) {
-                    $apiKey = $getCredential[Data::COVEO_API_KEY];
-                    $sourceId = $getCredential[Data::COVEO_SOURCE_ID];
+                    $apiKey = $getCredential[Constants::COVEO_API_KEY];
+                    $sourceId = $getCredential[Constants::COVEO_SOURCE_ID];
                 }
                 $data = [
                     'label' => __('Full Sync to Coveo'),

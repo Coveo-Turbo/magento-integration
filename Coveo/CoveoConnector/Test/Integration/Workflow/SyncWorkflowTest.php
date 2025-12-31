@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Magento\Framework\App\ResourceConnection;
 use Coveo\CoveoConnector\Model\Indexer\Product as ProductIndexer;
 use Coveo\CoveoConnector\Cron\ProcessChangelog;
-use Coveo\CoveoConnector\Helper\Data as DataHelper;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\ProductFactory;
 use Magento\Store\Model\StoreManagerInterface;
@@ -38,9 +38,9 @@ class SyncWorkflowTest extends TestCase
     private $processChangelog;
 
     /**
-     * @var DataHelper
+     * @var ConfigHelper
      */
-    private $dataHelper;
+    private $configHelper;
 
     /**
      * @var ProductRepositoryInterface
@@ -69,7 +69,7 @@ class SyncWorkflowTest extends TestCase
         $this->connection = $this->resourceConnection->getConnection();
         $this->productIndexer = $objectManager->get(ProductIndexer::class);
         $this->processChangelog = $objectManager->get(ProcessChangelog::class);
-        $this->dataHelper = $objectManager->get(DataHelper::class);
+        $this->configHelper = $objectManager->get(ConfigHelper::class);
         $this->productRepository = $objectManager->get(ProductRepositoryInterface::class);
         $this->productFactory = $objectManager->get(ProductFactory::class);
         $this->storeManager = $objectManager->get(StoreManagerInterface::class);
@@ -122,7 +122,7 @@ class SyncWorkflowTest extends TestCase
     public function testFullSyncFlowIndexerToSyncTable()
     {
         // Skip if module is disabled
-        if (!$this->dataHelper->isActive()) {
+        if (!$this->configHelper->isActive()) {
             $this->markTestSkipped('Coveo module is disabled in configuration');
         }
 
@@ -176,7 +176,7 @@ class SyncWorkflowTest extends TestCase
     public function testDeltaSyncFlowChangelogToCron()
     {
         // Skip if module is disabled
-        if (!$this->dataHelper->isActive()) {
+        if (!$this->configHelper->isActive()) {
             $this->markTestSkipped('Coveo module is disabled in configuration');
         }
 
@@ -255,7 +255,7 @@ class SyncWorkflowTest extends TestCase
     public function testMViewToSyncCompleteWorkflow()
     {
         // Skip if module is disabled
-        if (!$this->dataHelper->isActive()) {
+        if (!$this->configHelper->isActive()) {
             $this->markTestSkipped('Coveo module is disabled in configuration');
         }
 
@@ -443,7 +443,7 @@ class SyncWorkflowTest extends TestCase
     public function testProductUpdateTriggersDeltaSync()
     {
         // Skip if module is disabled
-        if (!$this->dataHelper->isActive()) {
+        if (!$this->configHelper->isActive()) {
             $this->markTestSkipped('Coveo module is disabled in configuration');
         }
 

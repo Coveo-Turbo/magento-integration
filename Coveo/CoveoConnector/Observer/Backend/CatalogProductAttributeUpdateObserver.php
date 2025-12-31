@@ -17,16 +17,24 @@ namespace Coveo\CoveoConnector\Observer\Backend;
 
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Store\Model\StoreManagerInterface;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 class CatalogProductAttributeUpdateObserver implements ObserverInterface
 {
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
 
     /**
      * @var StoreManagerInterface
@@ -44,22 +52,33 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
     protected $coveoLogger;
 
     /**
-     * @param Data $dataHelper
+     * @var ProductCollectionHelper
+     */
+    protected $productCollectionHelper;
+
+    /**
+     * @param EmailHelper $emailHelper
+     * @param ConfigHelper $configHelper
      * @param StoreManagerInterface $storeManager
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
+     * @param ProductCollectionHelper $productCollectionHelper
      */
     public function __construct(
-        Data $dataHelper,
+        EmailHelper $emailHelper,
+        ConfigHelper $configHelper,
         StoreManagerInterface $storeManager,
         ProductSync $productSync,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        ProductCollectionHelper $productCollectionHelper
     )
     {
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
+        $this->configHelper = $configHelper;
         $this->storeManager = $storeManager;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
+        $this->productCollectionHelper = $productCollectionHelper;
     }
 
     /**
@@ -74,7 +93,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
      */
     public function execute(\Magento\Framework\Event\Observer $observer)
     {
-        $isEnabled = $this->dataHelper->isActive();
+        $isEnabled = $this->configHelper->isActive();
         if (!$isEnabled) {
             return;
         }
@@ -91,17 +110,17 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
             $this->coveoLogger->info("Bulk attribute update detected for " . count($productIds) . " products");
             
             // Use single table for all products (dictionary fields handle per-store values)
-            $apiKey = $this->dataHelper->getApiKey();
-            $sourceId = $this->dataHelper->getSourceId();
-            $tableName = Data::COVEO_RECORD_TABLE;
-            $dataIndex = $this->dataHelper->getDataIndex();
+            $apiKey = $this->configHelper->getApiKey();
+            $sourceId = $this->configHelper->getSourceId();
+            $tableName = Constants::COVEO_RECORD_TABLE;
+            $dataIndex = $this->configHelper->getDataIndex();
             
             if (!$dataIndex || empty($apiKey) || empty($sourceId)) {
                 return;
             }
 
             // Get primary store for dictionary field support
-            $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+            $primaryStoreId = $this->configHelper->getPrimaryStoreId();
             $primaryStore = $this->storeManager->getStore($primaryStoreId);
             
             // Queue each product for Coveo sync
@@ -117,8 +136,8 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
                     $sku = $product->getSku();
                     
                     // Get product collection for this SKU
-                    $productCollection = $this->dataHelper->getProductsBySku($sku, $primaryStore->getCode());
-                    $productCollectionArray = $this->productSync->getParentChildData($productCollection);
+                    $productCollection = $this->productCollectionHelper->getProductsBySku($sku, $primaryStore->getCode());
+                    $productCollectionArray = $this->productSync->getParentChildData($productCollection, $primaryStoreId);
                     
                     // Queue product for sync
                     $this->productSync->manageProductCollection(
@@ -141,7 +160,7 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
             
         } catch (\Exception $e) {
             $this->coveoLogger->error("Error in bulk attribute update observer: " . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 }

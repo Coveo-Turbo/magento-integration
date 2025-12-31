@@ -12,7 +12,8 @@
 
 namespace Coveo\CoveoConnector\Cron;
 
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -24,9 +25,9 @@ use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 class SharedcatalogLevelDeltaSync
 {
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
 
     /**
      * @var ProductSync
@@ -44,19 +45,19 @@ class SharedcatalogLevelDeltaSync
     protected $syncProgress;
 
     /**
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
      */
     public function __construct(
-        Data $dataHelper,
+        EmailHelper $emailHelper,
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
     )
     {
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;
@@ -79,7 +80,7 @@ class SharedcatalogLevelDeltaSync
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 }

@@ -18,7 +18,17 @@ use Magento\Bundle\Api\ProductLinkManagementInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Catalog\Model\ProductRepository;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductDataBuilder;
+use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
+use Coveo\CoveoConnector\Helper\Product\ParentProductHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryStoreHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
+use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
+use Coveo\CoveoConnector\Helper\Stock\StockHelper;
+use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -44,9 +54,19 @@ class ProductSync extends AbstractModel
     protected $productRepository;
 
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
+
+    /**
+     * @var ProductDataBuilder
+     */
+    protected $productDataBuilder;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
 
     /**
      * @var CoveoStreamApi
@@ -74,37 +94,99 @@ class ProductSync extends AbstractModel
     protected $syncProgress;
 
     /**
+     * @var ProductCollectionHelper
+     */
+    protected $productCollectionHelper;
+
+    /**
+     * @var ParentProductHelper
+     */
+    protected $parentProductHelper;
+
+    /**
+     * @var DictionaryStoreHelper
+     */
+    protected $dictionaryStoreHelper;
+
+    /**
+     * @var DictionaryFieldHelper
+     */
+    protected $dictionaryFieldHelper;
+
+    /**
+     * @var CategoryCacheHelper
+     */
+    protected $categoryCacheHelper;
+
+    /**
+     * @var StockHelper
+     */
+    protected $stockHelper;
+
+    /**
+     * @var AttributeCacheHelper
+     */
+    protected $attributeCacheHelper;
+
+    /**
      * @param ProductLinkManagementInterface $productLinkManagement
      * @param StoreRepositoryInterface $storeRepository
      * @param ProductRepository $productRepository
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
+     * @param ProductDataBuilder $productDataBuilder
+     * @param ConfigHelper $configHelper
      * @param CoveoStreamApi $coveoStreamApi
      * @param DateTime $dateTime
      * @param CoveoLogger $coveoLogger
      * @param ResourceConnection $resourceConnection
      * @param SyncProgress $syncProgress
+     * @param ProductCollectionHelper $productCollectionHelper
+     * @param ParentProductHelper $parentProductHelper
+     * @param DictionaryStoreHelper $dictionaryStoreHelper
+     * @param DictionaryFieldHelper $dictionaryFieldHelper
+     * @param CategoryCacheHelper $categoryCacheHelper
+     * @param StockHelper $stockHelper
+     * @param AttributeCacheHelper $attributeCacheHelper
      */
     public function __construct(
         ProductLinkManagementInterface $productLinkManagement,
         StoreRepositoryInterface $storeRepository,
         ProductRepository $productRepository,
-        Data $dataHelper,
+        EmailHelper $emailHelper,
+        ProductDataBuilder $productDataBuilder,
+        ConfigHelper $configHelper,
         CoveoStreamApi $coveoStreamApi,
         DateTime $dateTime,
         CoveoLogger $coveoLogger,
         ResourceConnection $resourceConnection,
-        SyncProgress $syncProgress
+        SyncProgress $syncProgress,
+        ProductCollectionHelper $productCollectionHelper,
+        ParentProductHelper $parentProductHelper,
+        DictionaryStoreHelper $dictionaryStoreHelper,
+        DictionaryFieldHelper $dictionaryFieldHelper,
+        CategoryCacheHelper $categoryCacheHelper,
+        StockHelper $stockHelper,
+        AttributeCacheHelper $attributeCacheHelper
     )
     {
         $this->productLinkManagement = $productLinkManagement;
         $this->storeRepository = $storeRepository;
         $this->productRepository = $productRepository;
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
+        $this->productDataBuilder = $productDataBuilder;
+        $this->configHelper = $configHelper;
         $this->coveoStreamApi = $coveoStreamApi;
         $this->syncProgress = $syncProgress;
         $this->dateTime = $dateTime;
         $this->coveoLogger = $coveoLogger;
         $this->resourceConnection = $resourceConnection;
+        $this->productCollectionHelper = $productCollectionHelper;
+        $this->parentProductHelper = $parentProductHelper;
+        $this->dictionaryStoreHelper = $dictionaryStoreHelper;
+        $this->dictionaryFieldHelper = $dictionaryFieldHelper;
+        $this->categoryCacheHelper = $categoryCacheHelper;
+        $this->stockHelper = $stockHelper;
+        $this->attributeCacheHelper = $attributeCacheHelper;
     }
 
     /**
@@ -131,17 +213,17 @@ class ProductSync extends AbstractModel
                 $this->syncProgress->clearStopRequest();
             }
             
-            $debugMode = $this->dataHelper->getDebugMode();
-            $isEnabled = $this->dataHelper->isActive();
+            $debugMode = $this->configHelper->getDebugMode();
+            $isEnabled = $this->configHelper->isActive();
             
             if ($isEnabled) {
                 // Purge delta sync table at the START of full sync
                 // Full sync will push everything to Coveo, so existing delta records are redundant
                 // Any changes made DURING the sync will be captured by observers
-                $tableName = Data::COVEO_RECORD_TABLE;
+                $tableName = Constants::COVEO_RECORD_TABLE;
                 $this->purgeSyncTableBeforeFullSync($tableName);
                 // Get the primary store ID from configuration
-                $primaryStoreId = $this->dataHelper->getPrimaryStoreId();
+                $primaryStoreId = $this->configHelper->getPrimaryStoreId();
                 
                 if (empty($primaryStoreId)) {
                     $this->coveoLogger->error("No primary store configured for Coveo sync. Please configure 'Primary Store View for Sync' in admin.");
@@ -157,23 +239,23 @@ class ProductSync extends AbstractModel
                 
                 $this->coveoLogger->info("Using primary store '{$store->getCode()}' (ID: {$store->getId()}) for full sync with dictionary fields");
                 
-                $dataIndex = $this->dataHelper->getDataIndex($store->getId());
+                $dataIndex = $this->configHelper->getDataIndex($store->getId());
                 if ($dataIndex) {
-                    $apiKey = $this->dataHelper->getApiKey();
-                    $apiUrl = $this->dataHelper->getCategoryApiUrl($store->getId());
-                    $sourceId = $this->dataHelper->getSourceId();
-                    $organizationId = $this->dataHelper->getOrganizationId($store->getId());
-                    $tableName = Data::COVEO_RECORD_TABLE;
+                    $apiKey = $this->configHelper->getApiKey();
+                    $apiUrl = $this->configHelper->getCategoryApiUrl($store->getId());
+                    $sourceId = $this->configHelper->getSourceId();
+                    $organizationId = $this->configHelper->getOrganizationId($store->getId());
+                    $tableName = Constants::COVEO_RECORD_TABLE;
                         
                         if (!empty($apiKey) && !empty($sourceId)) {
                             // IMPROVEMENT: Get batch size from configuration (default 500)
-                            $batchSize = $this->dataHelper->getFullSyncStoreLevelBatch($store->getId());
+                            $batchSize = $this->configHelper->getFullSyncStoreLevelBatch($store->getId());
                             if (empty($batchSize)) {
                                 $batchSize = 500; // Default batch size
                             }
                             
                             // Get total count first WITHOUT loading all products
-                            $productCollection = $this->dataHelper->getProducts($store->getId());
+                            $productCollection = $this->productCollectionHelper->getProducts($store->getId());
                             $totalProducts = $productCollection->getSize();
                                                 
                             if ($totalProducts > 0) {
@@ -192,7 +274,7 @@ class ProductSync extends AbstractModel
                                     
                                     // PERFORMANCE: Pre-load attribute options once per store
                                     // This caches select/multiselect option labels to avoid repeated lookups
-                                    $this->dataHelper->preloadAttributeOptions($store->getId());
+                                    $this->attributeCacheHelper->preloadAttributeOptions($store->getId());
                                     
                                     // Initialize progress tracking
                                     if (!$cronRun) {
@@ -214,7 +296,7 @@ class ProductSync extends AbstractModel
                                         }
                                         
                                         // Create fresh collection for each batch to avoid memory issues
-                                        $batchCollection = $this->dataHelper->getProducts($store->getId());
+                                        $batchCollection = $this->productCollectionHelper->getProducts($store->getId());
                                         $batchCollection->setPageSize($batchSize);
                                         $batchCollection->setCurPage($page);
                                         $batchCollection->clear(); // Clear previous data
@@ -246,24 +328,24 @@ class ProductSync extends AbstractModel
                                             foreach ($batchCollection as $product) {
                                                 $batchProductIds[] = $product->getEntityId();
                                             }
-                                            $this->dataHelper->preloadDictionaryValues($batchProductIds);
+                                            $this->dictionaryFieldHelper->preloadDictionaryValues($batchProductIds, $store->getId());
                                             $batchTimings['preload_dictionary'] = round((microtime(true) - $batchStart) * 1000);
                                             $sectionStart = microtime(true);
                                             
                                             // PERFORMANCE: Pre-load all categories for this batch in bulk
                                             // This eliminates N+1 queries by loading all categories once instead of per-product
-                                            $this->dataHelper->preloadCategoriesForProducts($batchCollection, $store->getId());
+                                            $this->categoryCacheHelper->preloadCategoriesForProducts($batchCollection, $store->getId());
                                             $batchTimings['preload_categories'] = round((microtime(true) - $sectionStart) * 1000);
                                             $sectionStart = microtime(true);
                                             
                                             // PERFORMANCE: Pre-load stock status for all products in batch
                                             // This eliminates N individual stockRegistry calls
-                                            $this->dataHelper->preloadStockStatus($batchProductIds);
+                                            $this->stockHelper->preloadStockStatus($batchProductIds);
                                             $batchTimings['preload_stock'] = round((microtime(true) - $sectionStart) * 1000);
                                             $sectionStart = microtime(true);
                                             
                                             try {
-                                                $productCollectionArray = $this->getParentChildData($batchCollection);
+                                                $productCollectionArray = $this->getParentChildData($batchCollection, $store->getId());
                                             } catch (\Exception $e) {
                                                 $this->coveoLogger->error("Error processing batch {$page}: " . $e->getMessage() . " - skipping to next batch");
                                                 if (!$cronRun) {
@@ -275,7 +357,7 @@ class ProductSync extends AbstractModel
                                             }
                                             $batchTimings['get_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
                                             $sectionStart = microtime(true);
-                                            if (!$productCollectionArray || !isset($productCollectionArray[Data::UNSET_CHILD_ARRAY])) {
+                                            if (!$productCollectionArray || !isset($productCollectionArray[Constants::UNSET_CHILD_ARRAY])) {
                                                 $this->coveoLogger->error("Failed to get parent/child data for batch {$page} - marking as failed");
                                                 if (!$cronRun) {
                                                     // When entire batch fails, count all products in batch as failed
@@ -291,12 +373,12 @@ class ProductSync extends AbstractModel
                                                 $this->coveoLogger->warning("Batch {$page}/{$totalPages}: {$failedProductsInBatch} product(s) failed to process");
                                             }
                                             
-                                            foreach ($productCollectionArray[Data::UNSET_CHILD_ARRAY] as $child) {
-                                                unset($productCollectionArray[Data::PARENT_PRODUCT_ARRAY][$child]);
+                                            foreach ($productCollectionArray[Constants::UNSET_CHILD_ARRAY] as $child) {
+                                                unset($productCollectionArray[Constants::PARENT_PRODUCT_ARRAY][$child]);
                                             }
                                             $productDataArray = $this->getMergeParentChildData(
-                                                $productCollectionArray[Data::PARENT_PRODUCT_ARRAY], 
-                                                $productCollectionArray[Data::CHILD_PRODUCT_ARRAY], 
+                                                $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY], 
+                                                $productCollectionArray[Constants::CHILD_PRODUCT_ARRAY], 
                                                 $tableName
                                             );
                                             $batchTimings['merge_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
@@ -409,9 +491,9 @@ class ProductSync extends AbstractModel
                                         unset($batchCollection, $productCollectionArray, $productDataArray);
                                         
                                         // Clear dictionary, category, and stock caches to free memory
-                                        $this->dataHelper->clearDictionaryCache();
-                                        $this->dataHelper->clearCategoryCache();
-                                        $this->dataHelper->clearStockCache();
+                                        $this->dictionaryFieldHelper->clearDictionaryCache();
+                                        $this->categoryCacheHelper->clearCategoryCache();
+                                        $this->stockHelper->clearStockCache();
                                         
                                         // Force garbage collection to free memory
                                         if (function_exists('gc_collect_cycles')) {
@@ -425,7 +507,7 @@ class ProductSync extends AbstractModel
                                     );
                                     
                                     // Clear attribute cache before moving to next store
-                                    $this->dataHelper->clearAttributeCache();
+                                    $this->attributeCacheHelper->clearAttributeCache();
                                     
                                     // Mark sync as completed
                                     $this->syncProgress->completeSync(true);
@@ -455,7 +537,7 @@ class ProductSync extends AbstractModel
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             return false;
         } finally {
             if ($lockAcquired) {
@@ -491,66 +573,66 @@ class ProductSync extends AbstractModel
             }
             $lockAcquired = true;
             
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 $sharedCatalog = $this->getSharedCatalog($sharedCatalogId);
-                $sharedCatalogProductData = $sharedCatalog[Data::SHAREDCATALOGDATA];
-                $getCredential = $sharedCatalog[Data::CREDENTIAL];
-                $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
+                $sharedCatalogProductData = $sharedCatalog[Constants::SHAREDCATALOGDATA];
+                $getCredential = $sharedCatalog[Constants::CREDENTIAL];
+                $tableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
                 if (!empty($sharedCatalogProductData)) {
                     $parentProductArray = array();
                     $childProductArray = array();
                     $unsetChildArray = array();
-                    $coveoSourceId = $getCredential[Data::COVEO_SOURCE_ID];
-                    $apiKey = $getCredential[Data::COVEO_API_KEY];
-                    $sourceId = $getCredential[Data::COVEO_SOURCE_ID];
-                    $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                    $organizationId = $this->dataHelper->getOrganizationId();
+                    $coveoSourceId = $getCredential[Constants::COVEO_SOURCE_ID];
+                    $apiKey = $getCredential[Constants::COVEO_API_KEY];
+                    $sourceId = $getCredential[Constants::COVEO_SOURCE_ID];
+                    $apiUrl = $this->configHelper->getCategoryApiUrl();
+                    $organizationId = $this->configHelper->getOrganizationId();
                     if (!empty($apiKey) && !empty($coveoSourceId)) {
                         foreach ($sharedCatalogProductData as $productSku) {
-                            $productCollection = $this->dataHelper->getProductsBySku($productSku);
+                            $productCollection = $this->productCollectionHelper->getProductsBySku($productSku);
                             $productCollectionArray = $this->getParentChildData($productCollection);
                             foreach ($productCollectionArray as $key => $productdata) {
-                                if ($key == Data::PARENT_PRODUCT_ARRAY) {
+                                if ($key == Constants::PARENT_PRODUCT_ARRAY) {
                                     foreach ($productdata as $key => $product) {
                                         if (count($product) > 2) {
-                                            $parentProductArray[Data::PARENT_PRODUCT_ARRAY][$key] = $product;
+                                            $parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$key] = $product;
                                         }
                                     }
                                 }
-                                if ($key == Data::CHILD_PRODUCT_ARRAY) {
+                                if ($key == Constants::CHILD_PRODUCT_ARRAY) {
                                     foreach ($productdata as $key => $product) {
-                                        $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key] = $product;
+                                        $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key] = $product;
                                     }
                                 }
-                                if ($key == Data::UNSET_CHILD_ARRAY) {
+                                if ($key == Constants::UNSET_CHILD_ARRAY) {
                                     foreach ($productdata as $key => $product) {
-                                        $unsetChildArray[Data::UNSET_CHILD_ARRAY][$key] = $product;
+                                        $unsetChildArray[Constants::UNSET_CHILD_ARRAY][$key] = $product;
                                     }
                                 }
                             }
                         }
-                        if (count($childProductArray[Data::CHILD_PRODUCT_ARRAY]) > 0) {
-                            foreach ($childProductArray[Data::CHILD_PRODUCT_ARRAY] as $key => $productCollection) {
+                        if (count($childProductArray[Constants::CHILD_PRODUCT_ARRAY]) > 0) {
+                            foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $productCollection) {
                                 $keyArray = explode('_', $key);
-                                if (array_key_exists($keyArray[0], $parentProductArray[Data::PARENT_PRODUCT_ARRAY])) {
-                                    $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key] = $parentProductArray[Data::PARENT_PRODUCT_ARRAY][$keyArray[0]];
-                                    $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::OBJECTTYPE] = Data::VARIANT;
-                                    $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_PARENT_ID] = $keyArray[1];
-                                    $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_VARIANT_ID] = $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_SKUS] . '_' . $keyArray[1];
+                                if (array_key_exists($keyArray[0], $parentProductArray[Constants::PARENT_PRODUCT_ARRAY])) {
+                                    $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key] = $parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$keyArray[0]];
+                                    $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::OBJECTTYPE] = Constants::VARIANT;
+                                    $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_PARENT_ID] = $keyArray[1];
+                                    $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_VARIANT_ID] = $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_SKUS] . '_' . $keyArray[1];
                                 }
                             }
                         }
-                        foreach ($unsetChildArray[Data::UNSET_CHILD_ARRAY] as $child) {
-                            unset($parentProductArray[Data::PARENT_PRODUCT_ARRAY][$child]);
+                        foreach ($unsetChildArray[Constants::UNSET_CHILD_ARRAY] as $child) {
+                            unset($parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$child]);
                         }
-                        $productDataArray = $this->getMergeParentChildData($parentProductArray[Data::PARENT_PRODUCT_ARRAY], $childProductArray[Data::CHILD_PRODUCT_ARRAY], $tableName);
+                        $productDataArray = $this->getMergeParentChildData($parentProductArray[Constants::PARENT_PRODUCT_ARRAY], $childProductArray[Constants::CHILD_PRODUCT_ARRAY], $tableName);
                         if (!$cronRun) {
                             /*if (count($productDataArray) > 0) {
                                 $this->getSyncToCoveoSource($productDataArray, $apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
                             }*/
-                            $limitBatch = $this->dataHelper->getFullSyncSharedCatalogLevelBatch();
-                            $totalRecord = $this->getTableRecords($tableName, Data::PENDING);
+                            $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
+                            $totalRecord = $this->getTableRecords($tableName, Constants::PENDING);
                             if (!empty($totalRecord)) {
                                 $totalRecordCount = count($totalRecord);
                                 $totalBatch = 1;
@@ -568,15 +650,15 @@ class ProductSync extends AbstractModel
                                     $openStreamArray = json_decode($openStream);
                                     for ($i = 1; $i <= $totalBatch; $i++) {
                                         $recordArray = $this->getTableRecords(
-                                            $tableName, Data::PENDING, null, $limitBatch
+                                            $tableName, Constants::PENDING, null, $limitBatch
                                         );
                                         if (!empty($recordArray)) {
                                             $productDataArray = array();
                                             $updateRecordIds = array();
                                             $uploadUri = null;
                                             foreach ($recordArray as $record) {
-                                                $productDataArray[] = json_decode($record[Data::JSON_STRING]);
-                                                $updateRecordIds[] = $record[Data::RECORD_ID];
+                                                $productDataArray[] = json_decode($record[Constants::JSON_STRING]);
+                                                $updateRecordIds[] = $record[Constants::RECORD_ID];
                                             }
                                             if ($i == 1) {
                                                 $uploadUri = $openStreamArray->uploadUri;
@@ -604,7 +686,7 @@ class ProductSync extends AbstractModel
                             }
                         }
                     } else {
-                        $message = __('Please add credential to Coveo fields for Shared Catalog : ') . $getCredential[Data::NAME];
+                        $message = __('Please add credential to Coveo fields for Shared Catalog : ') . $getCredential[Constants::NAME];
                         $this->coveoLogger->info($message);
                     }
                 }
@@ -615,7 +697,7 @@ class ProductSync extends AbstractModel
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             return false;
         } finally {
             if ($lockAcquired) {
@@ -632,10 +714,15 @@ class ProductSync extends AbstractModel
      * create array of parent child product
      *
      * @param array $productCollection
+     * @param int|null $storeId Store ID for dictionary fields (defaults to primary store)
      * @return array
      */
-    public function getParentChildData($productCollection)
+    public function getParentChildData($productCollection, $storeId = null)
     {
+        // Default to primary store if not specified
+        if ($storeId === null) {
+            $storeId = $this->configHelper->getPrimaryStoreId();
+        }
         $parentProductArray = array();
         $childProductArray = array();
         $unsetChildArray = array();
@@ -651,7 +738,7 @@ class ProductSync extends AbstractModel
         // Track bundle children IDs that need price lookup (for fallback case)
         $bundleChildIdsForPriceLookup = array();
         // Check if price is a dictionary field (determines how we process variant prices)
-        $isPriceDictionary = $this->dataHelper->isDictionaryField(Data::PRICE);
+        $isPriceDictionary = $this->dictionaryStoreHelper->isDictionaryField(Constants::PRICE);
         
         // Granular timing for getParentChildData
         $timing = [
@@ -677,7 +764,7 @@ class ProductSync extends AbstractModel
                 
                 // Time getParentProducts
                 $t1 = microtime(true);
-                $parentProductArray[$product->getEntityId()] = $this->dataHelper->getParentProducts($product, Data::PRODUCT);
+                $parentProductArray[$product->getEntityId()] = $this->productDataBuilder->build($product);
                 $timing['getParentProducts'] += (microtime(true) - $t1);
                 
                 // Time getAssociatedProducts (always called for grouped check)
@@ -685,12 +772,12 @@ class ProductSync extends AbstractModel
                 $groupChildren = $product->getTypeInstance(true)->getAssociatedProducts($product);
                 $timing['getAssociatedProducts'] += (microtime(true) - $t2);
                 
-                $parentProductArray[$product->getEntityId()][Data::EC_PARENT_ID] = $product->getEntityId();
+                $parentProductArray[$product->getEntityId()][Constants::EC_PARENT_ID] = $product->getEntityId();
                 if (count($groupChildren) > 0) {
                     $counts['grouped']++;
                     foreach ($groupChildren as $child) {
-                        $parentProductArray[$child->getId()][Data::OBJECTTYPE] = Data::VARIANT;
-                        $parentProductArray[$child->getId()][Data::EC_PARENT_ID] = $product->getEntityId();
+                        $parentProductArray[$child->getId()][Constants::OBJECTTYPE] = Constants::VARIANT;
+                        $parentProductArray[$child->getId()][Constants::EC_PARENT_ID] = $product->getEntityId();
                         $childProductArray[$child->getId() . '_' . $product->getEntityId()] = $parentProductArray[$child->getId()];
                         $unsetChildArray[$child->getId()] = $child->getId();
                         // Collect child SKU for this parent
@@ -706,7 +793,7 @@ class ProductSync extends AbstractModel
                         }
                     }
                 }
-                if ($product->getTypeId() == Data::CONFIGURABLE) {
+                if ($product->getTypeId() == Constants::CONFIGURABLE) {
                     $counts['configurable']++;
                     // Time getUsedProducts
                     $t3 = microtime(true);
@@ -715,8 +802,8 @@ class ProductSync extends AbstractModel
                     
                     if (count($configurableChildren) > 0) {
                         foreach ($configurableChildren as $child) {
-                            $parentProductArray[$child->getId()][Data::OBJECTTYPE] = Data::VARIANT;
-                            $parentProductArray[$child->getId()][Data::EC_PARENT_ID] = $product->getEntityId();
+                            $parentProductArray[$child->getId()][Constants::OBJECTTYPE] = Constants::VARIANT;
+                            $parentProductArray[$child->getId()][Constants::EC_PARENT_ID] = $product->getEntityId();
                             $childProductArray[$child->getId() . '_' . $product->getEntityId()] = $parentProductArray[$child->getId()];
                             $unsetChildArray[$child->getId()] = $child->getId();
                             // Collect child SKU for this parent
@@ -733,7 +820,7 @@ class ProductSync extends AbstractModel
                         }
                     }
                 }
-                if ($product->getTypeId() == Data::BUNDLE) {
+                if ($product->getTypeId() == Constants::BUNDLE) {
                     // Time bundle getChildren API
                     $t4 = microtime(true);
                     $bundleChildren = $this->productLinkManagement->getChildren($product->getSku());
@@ -742,8 +829,8 @@ class ProductSync extends AbstractModel
                     if (count($bundleChildren) > 0) {
                         $counts['bundleApi']++;
                         foreach ($bundleChildren as $child) {
-                            $parentProductArray[$child->getEntityId()][Data::OBJECTTYPE] = Data::VARIANT;
-                            $parentProductArray[$child->getEntityId()][Data::EC_PARENT_ID] = $product->getEntityId();
+                            $parentProductArray[$child->getEntityId()][Constants::OBJECTTYPE] = Constants::VARIANT;
+                            $parentProductArray[$child->getEntityId()][Constants::EC_PARENT_ID] = $product->getEntityId();
                             $childProductArray[$child->getEntityId() . '_' . $product->getEntityId()] = $parentProductArray[$child->getEntityId()];
                             $unsetChildArray[$child->getEntityId()] = $child->getEntityId();
                             // Collect child SKU for this parent
@@ -763,8 +850,8 @@ class ProductSync extends AbstractModel
                         
                         foreach ($requiredChildrenIds as $Childrenkey => $Childrenvalue) {
                             foreach ($Childrenvalue as $key => $value) {
-                                $parentProductArray[$value][Data::OBJECTTYPE] = Data::VARIANT;
-                                $parentProductArray[$value][Data::EC_PARENT_ID] = $product->getEntityId();
+                                $parentProductArray[$value][Constants::OBJECTTYPE] = Constants::VARIANT;
+                                $parentProductArray[$value][Constants::EC_PARENT_ID] = $product->getEntityId();
                                 $childProductArray[$value . '_' . $product->getEntityId()] = $parentProductArray[$value];
                                 $unsetChildArray[$value] = $value;
                                 // Track this child ID for batch SKU lookup later
@@ -829,26 +916,26 @@ class ProductSync extends AbstractModel
         // Add child SKUs to parent products as comma-separated string
         foreach ($parentChildSkus as $parentId => $childSkus) {
             if (isset($parentProductArray[$parentId]) && !empty($childSkus)) {
-                $parentProductArray[$parentId][Data::EC_VARIANT_SKUS] = implode(',', array_unique($childSkus));
+                $parentProductArray[$parentId][Constants::EC_VARIANT_SKUS] = implode(',', array_unique($childSkus));
             }
         }
         
         // Add variant price min/max to parent products
         if ($isPriceDictionary && !empty($parentChildIds)) {
             // Dictionary mode: compute min/max per store, returns dictionary objects with store codes as keys
-            $variantPriceDictionaries = $this->dataHelper->getVariantPriceDictionaries($parentChildIds);
+            $variantPriceDictionaries = $this->dictionaryFieldHelper->getVariantPriceDictionaries($parentChildIds, $storeId);
             foreach ($variantPriceDictionaries as $parentId => $priceData) {
                 if (isset($parentProductArray[$parentId])) {
                     // Set ec_price to lowest variant price as dictionary: {"": 19.99, "default": 19.99, "french": 21.99}
                     if (!empty($priceData['price'])) {
-                        $parentProductArray[$parentId][Data::EC_PRICE] = $priceData['price'];
+                        $parentProductArray[$parentId][Constants::EC_PRICE] = $priceData['price'];
                     }
                     // Only set min/max dictionaries if there's a price range across variants
                     if (!empty($priceData['min'])) {
-                        $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MIN] = $priceData['min'];
+                        $parentProductArray[$parentId][Constants::EC_VARIANT_PRICE_MIN] = $priceData['min'];
                     }
                     if (!empty($priceData['max'])) {
-                        $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MAX] = $priceData['max'];
+                        $parentProductArray[$parentId][Constants::EC_VARIANT_PRICE_MAX] = $priceData['max'];
                     }
                 }
             }
@@ -859,12 +946,12 @@ class ProductSync extends AbstractModel
                     $minPrice = min($prices);
                     $maxPrice = max($prices);
                     // Set ec_price to the lowest variant price (single numeric value)
-                    $parentProductArray[$parentId][Data::EC_PRICE] = round($minPrice, 2);
+                    $parentProductArray[$parentId][Constants::EC_PRICE] = round($minPrice, 2);
                     // Only set the min/max fields if there's a price range (different min/max)
                     // Use epsilon comparison for floating-point safety
                     if (abs($minPrice - $maxPrice) > 0.001) {
-                        $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MIN] = round($minPrice, 2);
-                        $parentProductArray[$parentId][Data::EC_VARIANT_PRICE_MAX] = round($maxPrice, 2);
+                        $parentProductArray[$parentId][Constants::EC_VARIANT_PRICE_MIN] = round($minPrice, 2);
+                        $parentProductArray[$parentId][Constants::EC_VARIANT_PRICE_MAX] = round($maxPrice, 2);
                     }
                 }
             }
@@ -889,9 +976,9 @@ class ProductSync extends AbstractModel
             $counts['grouped']
         ));
         
-        $productCollectionArray[Data::PARENT_PRODUCT_ARRAY] = $parentProductArray;
-        $productCollectionArray[Data::CHILD_PRODUCT_ARRAY] = $childProductArray;
-        $productCollectionArray[Data::UNSET_CHILD_ARRAY] = $unsetChildArray;
+        $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY] = $parentProductArray;
+        $productCollectionArray[Constants::CHILD_PRODUCT_ARRAY] = $childProductArray;
+        $productCollectionArray[Constants::UNSET_CHILD_ARRAY] = $unsetChildArray;
         $productCollectionArray['failed_product_count'] = $failedProductCount;
         return $productCollectionArray;
     }
@@ -910,7 +997,7 @@ class ProductSync extends AbstractModel
     {
         try {
             // Check if variants should be used - when false, treat all products as independent products
-            $useProductVariants = $this->dataHelper->getUseProductVariants();
+            $useProductVariants = $this->configHelper->getUseProductVariants();
             
             if ($deltaSync) {
                 $parentChildArray = $parentProductArray;
@@ -926,8 +1013,8 @@ class ProductSync extends AbstractModel
                 $connection->truncateTable($tableName);
             }
             if ($deltaSync) {
-                if (array_key_exists(Data::CHILD_PRODUCT_ARRAY, $childProductArray)) {
-                    foreach ($childProductArray[Data::CHILD_PRODUCT_ARRAY] as $key => $productData) {
+                if (array_key_exists(Constants::CHILD_PRODUCT_ARRAY, $childProductArray)) {
+                    foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $productData) {
                         $keyArray = explode('_', $key);
                         $productData = $this->getProductsById($keyArray[0]);
                         $availableChildDataArray[$productData->getSku()] = $keyArray[1];
@@ -938,65 +1025,65 @@ class ProductSync extends AbstractModel
                         }
                         $tableRecord = $this->checkDataExist($tableName, $productData->getSku(), null);
                         if (!empty($tableRecord)) {
-                            $productDataDecodeArray = (array)json_decode($tableRecord[Data::JSON_STRING]);
-                            $variantId = $productDataDecodeArray[Data::EC_SKUS] . '_' . $keyArray[1];
-                            $productDataDecodeArray[Data::OBJECTTYPE] = Data::VARIANT;
-                            $productDataDecodeArray[Data::EC_PARENT_ID] = $keyArray[1];
-                            $productDataDecodeArray[Data::EC_VARIANT_ID] = $variantId;
+                            $productDataDecodeArray = (array)json_decode($tableRecord[Constants::JSON_STRING]);
+                            $variantId = $productDataDecodeArray[Constants::EC_SKUS] . '_' . $keyArray[1];
+                            $productDataDecodeArray[Constants::OBJECTTYPE] = Constants::VARIANT;
+                            $productDataDecodeArray[Constants::EC_PARENT_ID] = $keyArray[1];
+                            $productDataDecodeArray[Constants::EC_VARIANT_ID] = $variantId;
                             if ($sharedCatalogPrice) {
-                                $productDataDecodeArray[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
+                                $productDataDecodeArray[Constants::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                             }
                             // Remove cat_ container before saving to sync table
-                            unset($productDataDecodeArray[Data::CAT]);
+                            unset($productDataDecodeArray[Constants::CAT]);
                             $data = [
-                                Data::PRODUCT_SKU => $productDataDecodeArray[Data::EC_SKUS],
-                                Data::SYNC_STATUS => Data::PENDING,
-                                Data::TIMESTAMP => $this->dateTime->gmtDate(),
-                                Data::ACTION => 'U',
-                                Data::JSON_STRING => json_encode($productDataDecodeArray),
-                                Data::PARENT_ID => $keyArray[1],
+                                Constants::PRODUCT_SKU => $productDataDecodeArray[Constants::EC_SKUS],
+                                Constants::SYNC_STATUS => Constants::PENDING,
+                                Constants::TIMESTAMP => $this->dateTime->gmtDate(),
+                                Constants::ACTION => 'U',
+                                Constants::JSON_STRING => json_encode($productDataDecodeArray),
+                                Constants::PARENT_ID => $keyArray[1],
                             ];
                             if ($productType == 'grouped' || $productType == 'bundle') {
                                 if (empty($ParentChildTableRecord)) {
-                                    $checkChildTableRecord = $this->checkDataExist($tableName, $productDataDecodeArray[Data::EC_SKUS], $keyArray[1]);
+                                    $checkChildTableRecord = $this->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
                                     if (empty($checkChildTableRecord)) {
-                                        $data[Data::JSON_STRING] = json_encode($productDataDecodeArray);
+                                        $data[Constants::JSON_STRING] = json_encode($productDataDecodeArray);
                                         $connection->insert($tableName, $data);
                                     }
                                 }
                             } else {
-                                if ($tableRecord[Data::PARENT_ID] == null) {
-                                    $connection->update($connection->getTableName($tableName), $data, [Data::RECORD_ID . ' = ?' => $tableRecord[Data::RECORD_ID]]);
+                                if ($tableRecord[Constants::PARENT_ID] == null) {
+                                    $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                                 } else {
-                                    $checkTableRecord = $this->checkDataExist($tableName, $productDataDecodeArray[Data::EC_SKUS], $keyArray[1]);
+                                    $checkTableRecord = $this->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
                                     if (empty($checkTableRecord)) {
-                                        $data[Data::JSON_STRING] = json_encode($productDataDecodeArray);
+                                        $data[Constants::JSON_STRING] = json_encode($productDataDecodeArray);
                                         $connection->insert($tableName, $data);
                                     } else {
-                                        $connection->update($connection->getTableName($tableName), $data, [Data::RECORD_ID . ' = ?' => $checkTableRecord[Data::RECORD_ID]]);
+                                        $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $checkTableRecord[Constants::RECORD_ID]]);
                                     }
                                 }
                             }
 
                         } else {
-                            $childProductData = $this->dataHelper->getParentProducts($productData);
-                            $variantId = $childProductData[Data::EC_SKUS] . '_' . $keyArray[1];
-                            $childProductData[Data::OBJECTTYPE] = Data::VARIANT;
-                            $childProductData[Data::EC_PARENT_ID] = $keyArray[1];
-                            $childProductData[Data::EC_VARIANT_ID] = $variantId;
+                            $childProductData = $this->productDataBuilder->build($productData);
+                            $variantId = $childProductData[Constants::EC_SKUS] . '_' . $keyArray[1];
+                            $childProductData[Constants::OBJECTTYPE] = Constants::VARIANT;
+                            $childProductData[Constants::EC_PARENT_ID] = $keyArray[1];
+                            $childProductData[Constants::EC_VARIANT_ID] = $variantId;
                             if ($sharedCatalogPrice) {
-                                $childProductData[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
+                                $childProductData[Constants::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                             }
                             // Remove cat_ container before saving to sync table
-                            unset($childProductData[Data::CAT]);
-                            $data[Data::JSON_STRING] = json_encode($childProductData);
+                            unset($childProductData[Constants::CAT]);
+                            $data[Constants::JSON_STRING] = json_encode($childProductData);
                             $data = [
-                                Data::PRODUCT_SKU => $childProductData[Data::EC_SKUS],
-                                Data::SYNC_STATUS => Data::PENDING,
-                                Data::TIMESTAMP => $this->dateTime->gmtDate(),
-                                Data::ACTION => 'U',
-                                Data::JSON_STRING => json_encode($childProductData),
-                                Data::PARENT_ID => $keyArray[1],
+                                Constants::PRODUCT_SKU => $childProductData[Constants::EC_SKUS],
+                                Constants::SYNC_STATUS => Constants::PENDING,
+                                Constants::TIMESTAMP => $this->dateTime->gmtDate(),
+                                Constants::ACTION => 'U',
+                                Constants::JSON_STRING => json_encode($childProductData),
+                                Constants::PARENT_ID => $keyArray[1],
                             ];
                             $connection->insert($tableName, $data);
                         }
@@ -1008,15 +1095,15 @@ class ProductSync extends AbstractModel
                 
                 // If useProductVariants is false, force all products to be treated as Product (not Variant)
                 if (!$useProductVariants) {
-                    $productData[Data::OBJECTTYPE] = Data::PRODUCT;
+                    $productData[Constants::OBJECTTYPE] = Constants::PRODUCT;
                 }
                 
-                if ($productData[Data::OBJECTTYPE] == Data::VARIANT) {
-                    $variantId = $productData[Data::EC_SKUS] . '_' . $productData[Data::EC_PARENT_ID];
-                    $productData[Data::EC_VARIANT_ID] = $variantId;
+                if ($productData[Constants::OBJECTTYPE] == Constants::VARIANT) {
+                    $variantId = $productData[Constants::EC_SKUS] . '_' . $productData[Constants::EC_PARENT_ID];
+                    $productData[Constants::EC_VARIANT_ID] = $variantId;
                 }
                 if ($sharedCatalogPrice) {
-                    $productData[Data::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
+                    $productData[Constants::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                 }
                 $productDataArray[] = $productData;
                 
@@ -1026,37 +1113,37 @@ class ProductSync extends AbstractModel
                     try {
                         $connection->getTableName($tableName);
                         // Remove cat_ container before saving to sync table
-                        unset($productData[Data::CAT]);
+                        unset($productData[Constants::CAT]);
                         $data = [
-                            Data::PRODUCT_SKU => $productData[Data::EC_SKUS],
-                            Data::SYNC_STATUS => Data::PENDING,
-                            Data::TIMESTAMP => $this->dateTime->gmtDate(),
-                            Data::ACTION => 'U',
-                            Data::JSON_STRING => json_encode($productData),
+                            Constants::PRODUCT_SKU => $productData[Constants::EC_SKUS],
+                            Constants::SYNC_STATUS => Constants::PENDING,
+                            Constants::TIMESTAMP => $this->dateTime->gmtDate(),
+                            Constants::ACTION => 'U',
+                            Constants::JSON_STRING => json_encode($productData),
                         ];
-                        if ($productData[Data::OBJECTTYPE] == Data::VARIANT) {
-                            $data[Data::PARENT_ID] = $productData[Data::EC_PARENT_ID];
-                            $parentId = $productData[Data::EC_PARENT_ID];
+                        if ($productData[Constants::OBJECTTYPE] == Constants::VARIANT) {
+                            $data[Constants::PARENT_ID] = $productData[Constants::EC_PARENT_ID];
+                            $parentId = $productData[Constants::EC_PARENT_ID];
                         }
-                        $tableRecord = $this->checkDataExist($tableName, $data[Data::PRODUCT_SKU], $parentId);
+                        $tableRecord = $this->checkDataExist($tableName, $data[Constants::PRODUCT_SKU], $parentId);
                         if (!empty($tableRecord)) {
-                            $data[Data::JSON_STRING] = json_encode($productData);
-                            $connection->update($connection->getTableName($tableName), $data, [Data::RECORD_ID . ' = ?' => $tableRecord[Data::RECORD_ID]]);
+                            $data[Constants::JSON_STRING] = json_encode($productData);
+                            $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                         } else {
-                            $data[Data::JSON_STRING] = json_encode($productData);
+                            $data[Constants::JSON_STRING] = json_encode($productData);
                             $connection->insert($tableName, $data);
                         }
-                        $this->unsetChildFromParent($tableName, $productData[Data::EC_PARENT_ID], $availableChildDataArray);
+                        $this->unsetChildFromParent($tableName, $productData[Constants::EC_PARENT_ID], $availableChildDataArray);
                     } catch (\Exception $e) {
                         $this->coveoLogger->error($e->getMessage());
-                        $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+                        $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
                     }
                 }
             }
             return $productDataArray;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -1077,23 +1164,23 @@ class ProductSync extends AbstractModel
         try {
             // Remove cat_ container object from each product before sending to Coveo
             foreach ($productDataArray as &$product) {
-                unset($product[Data::CAT]);
+                unset($product[Constants::CAT]);
             }                        
             // Data.php now handles empty value filtering at source
-            $addOrUpdateArray[Data::ADDORUPDATE] = $productDataArray;
+            $addOrUpdateArray[Constants::ADDORUPDATE] = $productDataArray;
             $addOrUpdateJson = json_encode($addOrUpdateArray);
             $jsonSizeInMb = round(((mb_strlen($addOrUpdateJson)/1024)/1024), 2);
-            if ($jsonSizeInMb <= Data::MAX_JSON_PAYLOAD_SIZE_IN_MB) {
+            if ($jsonSizeInMb <= Constants::MAX_JSON_PAYLOAD_SIZE_IN_MB) {
                 $this->coveoStreamApi->getAddUpdateStream($apiUrl, $apiKey, $addOrUpdateJson);
 
             } else {
-                $msg = __('Json payload size for Coveo is more than ' . Data::MAX_JSON_PAYLOAD_SIZE_IN_MB . ' MB');
+                $msg = __('Json payload size for Coveo is more than ' . Constants::MAX_JSON_PAYLOAD_SIZE_IN_MB . ' MB');
                 $this->coveoLogger->error($msg);
-                $this->dataHelper->getSendEmail($msg, Data::ERROR, null);
+                $this->emailHelper->sendEmail($msg, Constants::ERROR, null);
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return true;
     }
@@ -1119,7 +1206,7 @@ class ProductSync extends AbstractModel
             return $responseChunk;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return null;
     }*/
@@ -1147,11 +1234,11 @@ class ProductSync extends AbstractModel
                 return false;
             }
             
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             if ($debugMode == 1) {
-                $this->coveoLogger->info("getDeltaSyncToCoveoSource (File Container) called for table: $tableName, status: " . Data::PENDING . ", action: U");
+                $this->coveoLogger->info("getDeltaSyncToCoveoSource (File Container) called for table: $tableName, status: " . Constants::PENDING . ", action: U");
             }
-            $allProductDataArray = $this->getTableRecords($tableName, Data::PENDING, 'U');
+            $allProductDataArray = $this->getTableRecords($tableName, Constants::PENDING, 'U');
             if ($debugMode == 1) {
                 $this->coveoLogger->info("Found " . count($allProductDataArray) . " pending records in $tableName");
             }
@@ -1165,23 +1252,23 @@ class ProductSync extends AbstractModel
                 // are inserted with null json_string, and those are filtered out by the getTableRecords() 
                 // query above which specifies action='U'.
                 foreach ($allProductDataArray as $productData) {
-                    $productDataDecodeArray = (array)json_decode($productData[Data::JSON_STRING]);
-                    $updateProducts[] = $productData[Data::RECORD_ID];
+                    $productDataDecodeArray = (array)json_decode($productData[Constants::JSON_STRING]);
+                    $updateProducts[] = $productData[Constants::RECORD_ID];
                     // cat_ container already removed before saving to sync table
                     $addOrUpdateProducts[] = $productDataDecodeArray;
                 }
                 
                 // Build the payload with addOrUpdate format for File Container API
                 $addOrUpdateArray = array();
-                $addOrUpdateArray[Data::ADDORUPDATE] = $addOrUpdateProducts;
+                $addOrUpdateArray[Constants::ADDORUPDATE] = $addOrUpdateProducts;
                 $jsonArray = json_encode($addOrUpdateArray, JSON_UNESCAPED_SLASHES);
                 $jsonSizeInMb = round(((mb_strlen($jsonArray)/1024)/1024), 2);
                 
                 if ($debugMode == 1) {
-                    $this->coveoLogger->info("Delta sync: " . count($addOrUpdateProducts) . " products, JSON payload size: {$jsonSizeInMb}MB, max allowed: " . Data::MAX_JSON_PAYLOAD_SIZE_IN_MB . "MB");
+                    $this->coveoLogger->info("Delta sync: " . count($addOrUpdateProducts) . " products, JSON payload size: {$jsonSizeInMb}MB, max allowed: " . Constants::MAX_JSON_PAYLOAD_SIZE_IN_MB . "MB");
                 }
                 
-                if ($jsonSizeInMb <= Data::MAX_JSON_PAYLOAD_SIZE_IN_MB) {
+                if ($jsonSizeInMb <= Constants::MAX_JSON_PAYLOAD_SIZE_IN_MB) {
                     // Use File Container API for delta updates (partial update, doesn't replace entire catalog)
                     if ($debugMode == 1) {
                         $this->coveoLogger->info("Opening File Container for delta sync...");
@@ -1243,9 +1330,9 @@ class ProductSync extends AbstractModel
                         $this->coveoLogger->error("Failed to open File Container for delta sync");
                     }
                 } else {
-                    $msg = __('Json payload size for Coveo is more than ' . Data::MAX_JSON_PAYLOAD_SIZE_IN_MB . ' MB');
+                    $msg = __('Json payload size for Coveo is more than ' . Constants::MAX_JSON_PAYLOAD_SIZE_IN_MB . ' MB');
                     $this->coveoLogger->error($msg);
-                    $this->dataHelper->getSendEmail($msg, Data::ERROR, null);
+                    $this->emailHelper->sendEmail($msg, Constants::ERROR, null);
                 }
             } else {
                 if ($debugMode == 1) {
@@ -1254,7 +1341,7 @@ class ProductSync extends AbstractModel
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error("Delta sync exception: " . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return true;
     }
@@ -1269,33 +1356,33 @@ class ProductSync extends AbstractModel
     {
         try {
             $connection = $this->resourceConnection->getConnection();
-            $isTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
-            $sharedCatalogArray[Data::SHAREDCATALOGDATA] = array();
-            $sharedCatalogArray[Data::CREDENTIAL] = array();
+            $isTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
+            $sharedCatalogArray[Constants::SHAREDCATALOGDATA] = array();
+            $sharedCatalogArray[Constants::CREDENTIAL] = array();
             
             if ($isTableExist) {
                 // B2B Commerce - use original logic
                 $select = $connection->select()
-                    ->from(['SD' => Data::SHARED_CATALOG_TABLE], ['SD.' . Data::COVEO_API_KEY, 'SD.' . Data::COVEO_SOURCE_ID, 'SD.' . Data::NAME])
-                    ->join(['SDP' => Data::SHARED_CATALOG_PRODUCT_ITEM_TABLE], 'SDP.' . Data::CUSTOMER_GROUP_ID . ' = SD.' . Data::CUSTOMER_GROUP_ID, ['SDP.' . Data::SKU])
-                    ->where('SD.' . Data::ENTITY_ID . ' = ?', $sharedCatalogId);
-                $sharedCatalogArray[Data::SHAREDCATALOGDATA] = $connection->fetchAll($select);
-                $sharedCatalogArray[Data::CREDENTIAL] = $connection->fetchRow($select);
+                    ->from(['SD' => Constants::SHARED_CATALOG_TABLE], ['SD.' . Constants::COVEO_API_KEY, 'SD.' . Constants::COVEO_SOURCE_ID, 'SD.' . Constants::NAME])
+                    ->join(['SDP' => Constants::SHARED_CATALOG_PRODUCT_ITEM_TABLE], 'SDP.' . Constants::CUSTOMER_GROUP_ID . ' = SD.' . Constants::CUSTOMER_GROUP_ID, ['SDP.' . Constants::SKU])
+                    ->where('SD.' . Constants::ENTITY_ID . ' = ?', $sharedCatalogId);
+                $sharedCatalogArray[Constants::SHAREDCATALOGDATA] = $connection->fetchAll($select);
+                $sharedCatalogArray[Constants::CREDENTIAL] = $connection->fetchRow($select);
             } else {
                 // Community Edition - use store configuration fallback
                 $this->coveoLogger->info(__('Community Edition detected - SharedCatalog functionality not available'));
                 // Return empty arrays to prevent fatal errors
-                $sharedCatalogArray[Data::SHAREDCATALOGDATA] = array();
-                $sharedCatalogArray[Data::CREDENTIAL] = array(
-                    Data::NAME => 'Community Store',
-                    Data::COVEO_API_KEY => null,
-                    Data::COVEO_SOURCE_ID => null
+                $sharedCatalogArray[Constants::SHAREDCATALOGDATA] = array();
+                $sharedCatalogArray[Constants::CREDENTIAL] = array(
+                    Constants::NAME => 'Community Store',
+                    Constants::COVEO_API_KEY => null,
+                    Constants::COVEO_SOURCE_ID => null
                 );
             }
             return $sharedCatalogArray;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -1308,13 +1395,13 @@ class ProductSync extends AbstractModel
     {
         try {
             $connection = $this->resourceConnection->getConnection();
-            $isTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
+            $isTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
             $sharedCatalogArray = array();
             
             if ($isTableExist) {
                 // B2B Commerce - use original logic
                 $select = $connection->select()
-                    ->from(Data::SHARED_CATALOG_TABLE);
+                    ->from(Constants::SHARED_CATALOG_TABLE);
                 $sharedCatalogArray = $connection->fetchAll($select);
             } else {
                 // Community Edition - return empty array (no shared catalogs)
@@ -1324,7 +1411,7 @@ class ProductSync extends AbstractModel
             return $sharedCatalogArray;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -1347,25 +1434,25 @@ class ProductSync extends AbstractModel
             if ($recordId) {
                 if (is_array($recordId)) {
                     // Batch delete multiple records
-                    $deletedCount = $connection->delete($table, [Data::RECORD_ID . ' IN (?)' => $recordId]);
-                    if ($this->dataHelper->getDebugMode() == 1) {
+                    $deletedCount = $connection->delete($table, [Constants::RECORD_ID . ' IN (?)' => $recordId]);
+                    if ($this->configHelper->getDebugMode() == 1) {
                         $this->coveoLogger->info("Deleted {$deletedCount} record(s) from sync table after successful sync");
                     }
                 } else {
                     // Delete specific record after successful sync
-                    $deletedCount = $connection->delete($table, [Data::RECORD_ID . ' = ?' => $recordId]);
-                    if ($this->dataHelper->getDebugMode() == 1) {
+                    $deletedCount = $connection->delete($table, [Constants::RECORD_ID . ' = ?' => $recordId]);
+                    if ($this->configHelper->getDebugMode() == 1) {
                         $this->coveoLogger->info("Deleted {$deletedCount} record(s) with record_id {$recordId} from sync table after successful sync");
                     }
                 }
             } else {
                 // Delete all pending records (they were just synced)
-                $deletedCount = $connection->delete($table, [Data::SYNC_STATUS . ' = ?' => Data::PENDING]);
+                $deletedCount = $connection->delete($table, [Constants::SYNC_STATUS . ' = ?' => Constants::PENDING]);
                 $this->coveoLogger->info("Deleted {$deletedCount} synced records from {$tableName}");
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return true;
     }
@@ -1404,7 +1491,7 @@ class ProductSync extends AbstractModel
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error("Error purging sync table before full sync: " . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             return 0;
         }
     }
@@ -1424,15 +1511,15 @@ class ProductSync extends AbstractModel
         try {
             $connection = $this->resourceConnection->getConnection();
             $select = $connection->select()
-                ->from($tableName, [Data::PRODUCT_SKU, Data::PARENT_ID, Data::JSON_STRING, Data::RECORD_ID]);
+                ->from($tableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID, Constants::JSON_STRING, Constants::RECORD_ID]);
             if ($sku) {
-                $select->where(Data::PRODUCT_SKU . ' = ?', $sku);
+                $select->where(Constants::PRODUCT_SKU . ' = ?', $sku);
             }
             if ($parentId) {
-                $select->where(Data::PARENT_ID . ' = ?', $parentId);
+                $select->where(Constants::PARENT_ID . ' = ?', $parentId);
             }
             if ($recordId) {
-                $select->where(Data::RECORD_ID . ' = ?', $recordId);
+                $select->where(Constants::RECORD_ID . ' = ?', $recordId);
             }
             if ($AllRow) {
                 $recordArray = $connection->fetchAll($select);
@@ -1442,7 +1529,7 @@ class ProductSync extends AbstractModel
             return $recordArray;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -1459,20 +1546,20 @@ class ProductSync extends AbstractModel
         try {
             $tableRecord = $this->checkDataExist($tableName, $sku, $parentId);
             if (!empty($tableRecord)) {
-                $productData = (array)json_decode($tableRecord[Data::JSON_STRING]);
-                if (array_key_exists(Data::CAT . Data::STATUS, $productData)) {
-                    $productData[Data::CAT . Data::STATUS] = 0;
+                $productData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
+                if (array_key_exists(Constants::CAT . Constants::STATUS, $productData)) {
+                    $productData[Constants::CAT . Constants::STATUS] = 0;
                     $connection = $this->resourceConnection->getConnection();
-                    $connection->update($connection->getTableName($tableName), [Data::SYNC_STATUS => Data::PENDING, Data::ACTION => 'D', Data::TIMESTAMP => $this->dateTime->gmtDate(), Data::JSON_STRING => json_encode($productData)], [Data::RECORD_ID . ' = ?' => $tableRecord[Data::RECORD_ID]]);
-                    if ($productData[Data::OBJECTTYPE] == Data::PRODUCT) {
-                        $productId = $productData[Data::PERMANENTID];
+                    $connection->update($connection->getTableName($tableName), [Constants::SYNC_STATUS => Constants::PENDING, Constants::ACTION => 'D', Constants::TIMESTAMP => $this->dateTime->gmtDate(), Constants::JSON_STRING => json_encode($productData)], [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
+                    if ($productData[Constants::OBJECTTYPE] == Constants::PRODUCT) {
+                        $productId = $productData[Constants::PERMANENTID];
                         $tableChildRecordArray = $this->checkDataExist($tableName, null, $productId, 'All');
                         if (!empty($tableChildRecordArray)) {
                             foreach ($tableChildRecordArray as $tableChildRecord) {
-                                $productChildData = (array)json_decode($tableChildRecord[Data::JSON_STRING]);
-                                if (array_key_exists(Data::CAT . Data::STATUS, $productChildData)) {
-                                    $productChildData[Data::CAT . Data::STATUS] = 0;
-                                    $connection->update($connection->getTableName($tableName), [Data::SYNC_STATUS => Data::PENDING, Data::ACTION => 'D', Data::TIMESTAMP => $this->dateTime->gmtDate(), Data::JSON_STRING => json_encode($productChildData)], [Data::RECORD_ID . ' = ?' => $tableChildRecord[Data::RECORD_ID]]);
+                                $productChildData = (array)json_decode($tableChildRecord[Constants::JSON_STRING]);
+                                if (array_key_exists(Constants::CAT . Constants::STATUS, $productChildData)) {
+                                    $productChildData[Constants::CAT . Constants::STATUS] = 0;
+                                    $connection->update($connection->getTableName($tableName), [Constants::SYNC_STATUS => Constants::PENDING, Constants::ACTION => 'D', Constants::TIMESTAMP => $this->dateTime->gmtDate(), Constants::JSON_STRING => json_encode($productChildData)], [Constants::RECORD_ID . ' = ?' => $tableChildRecord[Constants::RECORD_ID]]);
                                 }
                             }
                         }
@@ -1482,7 +1569,7 @@ class ProductSync extends AbstractModel
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -1500,57 +1587,57 @@ class ProductSync extends AbstractModel
                 $this->coveoLogger->info("Creating sync table: {$tableName}");
                 $table = $connection->newTable($tableName)
                     ->addColumn(
-                        Data::RECORD_ID,
+                        Constants::RECORD_ID,
                         \Magento\Framework\DB\Ddl\Table::TYPE_INTEGER,
                         null,
                         ['identity' => true, 'nullable' => false, 'primary' => true],
                         'Coveo Record Sync Id'
                     )
                     ->addColumn(
-                        Data::PRODUCT_SKU,
+                        Constants::PRODUCT_SKU,
                         \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
                         100,
                         ['nullable' => true, 'default' => null],
                         'Product SKU'
                     )
                     ->addColumn(
-                        Data::PARENT_ID,
+                        Constants::PARENT_ID,
                         \Magento\Framework\DB\Ddl\Table::TYPE_INTEGER,
                         null,
                         ['nullable' => true, 'default' => null],
                         'Parent Id'
                     )
                     ->addColumn(
-                        Data::SYNC_STATUS,
+                        Constants::SYNC_STATUS,
                         \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
                         10,
                         ['nullable' => true, 'default' => null],
                         'Sync Status'
                     )
                     ->addColumn(
-                        Data::JSON_STRING,
+                        Constants::JSON_STRING,
                         \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
                         '2M',
                         ['nullable' => true, 'default' => null],
                         'Product JSON String'
                     )
                     ->addColumn(
-                        Data::ACTION,
+                        Constants::ACTION,
                         \Magento\Framework\DB\Ddl\Table::TYPE_TEXT,
                         2,
                         ['nullable' => true, 'default' => null],
                         'Sync Action'
                     )
                     ->addColumn(
-                        Data::TIMESTAMP,
+                        Constants::TIMESTAMP,
                         \Magento\Framework\DB\Ddl\Table::TYPE_TIMESTAMP,
                         null,
                         ['nullable' => false, 'default' => \Magento\Framework\DB\Ddl\Table::TIMESTAMP_INIT],
                         'Timestamp'
                     )
                     ->addIndex(
-                        $connection->getIndexName($tableName, [Data::PRODUCT_SKU, Data::PARENT_ID], \Magento\Framework\DB\Adapter\AdapterInterface::INDEX_TYPE_UNIQUE),
-                        [Data::PRODUCT_SKU, Data::PARENT_ID],
+                        $connection->getIndexName($tableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID], \Magento\Framework\DB\Adapter\AdapterInterface::INDEX_TYPE_UNIQUE),
+                        [Constants::PRODUCT_SKU, Constants::PARENT_ID],
                         ['type' => \Magento\Framework\DB\Adapter\AdapterInterface::INDEX_TYPE_UNIQUE]
                     );
                 $connection->createTable($table);
@@ -1579,10 +1666,10 @@ class ProductSync extends AbstractModel
                 $select = $connection->select()
                     ->from($tableName);
                 if ($status) {
-                    $select->where(Data::SYNC_STATUS . ' = ?', $status);
+                    $select->where(Constants::SYNC_STATUS . ' = ?', $status);
                 }
                 if ($action) {
-                    $select->where(Data::ACTION . ' = ?', $action);
+                    $select->where(Constants::ACTION . ' = ?', $action);
                 }
                 if ($limit) {
                     $select->limit($limit);
@@ -1593,7 +1680,7 @@ class ProductSync extends AbstractModel
             return $recordArray;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -1609,7 +1696,7 @@ class ProductSync extends AbstractModel
             return $collection;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -1727,11 +1814,11 @@ class ProductSync extends AbstractModel
     public function disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName)
     {
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             if ($debugMode == 1) {
                 $this->coveoLogger->info("disableProductToCoveo (File Container) called for table: $tableName");
             }
-            $productDataArray = $this->getTableRecords($tableName, Data::PENDING, 'D');
+            $productDataArray = $this->getTableRecords($tableName, Constants::PENDING, 'D');
             if ($debugMode == 1) {
                 $this->coveoLogger->info("Found " . count($productDataArray) . " pending deletion records in $tableName");
             }
@@ -1739,21 +1826,21 @@ class ProductSync extends AbstractModel
                 $getProductDataArray = array();
                 $updateProducts = array();
                 foreach ($productDataArray as $productData) {
-                    $jsonString = $productData[Data::JSON_STRING] ?? '{}';
+                    $jsonString = $productData[Constants::JSON_STRING] ?? '{}';
                     $productDataDecodeArray = (array)json_decode($jsonString);
-                    $updateProducts[] = $productData[Data::RECORD_ID];
+                    $updateProducts[] = $productData[Constants::RECORD_ID];
                     $setProductDataArray = array();
                     // Use documentId from JSON, or construct from product_id if missing
-                    if (isset($productDataDecodeArray[Data::DOCUMENTID])) {
-                        $setProductDataArray[Data::DOCUMENTID] = $productDataDecodeArray[Data::DOCUMENTID];
+                    if (isset($productDataDecodeArray[Constants::DOCUMENTID])) {
+                        $setProductDataArray[Constants::DOCUMENTID] = $productDataDecodeArray[Constants::DOCUMENTID];
                     } else {
-                        $this->coveoLogger->warning("Missing documentId in deletion for SKU {$productData[Data::PRODUCT_SKU]}, using SKU as fallback");
-                        $setProductDataArray[Data::DOCUMENTID] = $productData[Data::PRODUCT_SKU];
+                        $this->coveoLogger->warning("Missing documentId in deletion for SKU {$productData[Constants::PRODUCT_SKU]}, using SKU as fallback");
+                        $setProductDataArray[Constants::DOCUMENTID] = $productData[Constants::PRODUCT_SKU];
                     }
-                    $setProductDataArray[Data::OPERATOR] = Data::DELETE_OPERATOR;
+                    $setProductDataArray[Constants::OPERATOR] = Constants::DELETE_OPERATOR;
                     $getProductDataArray[] = $setProductDataArray;
                 }
-                $deleteArray[Data::DELETE] = $getProductDataArray;
+                $deleteArray[Constants::DELETE] = $getProductDataArray;
                 $jsonArray = json_encode($deleteArray, JSON_UNESCAPED_SLASHES);
                 
                 if ($debugMode == 1) {
@@ -1816,7 +1903,7 @@ class ProductSync extends AbstractModel
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error("Delete operation exception: " . $e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -1830,14 +1917,14 @@ class ProductSync extends AbstractModel
     public function deltaSyncToCoveo($sync)
     {
         try {
-            $debugMode = $this->dataHelper->getDebugMode();
+            $debugMode = $this->configHelper->getDebugMode();
             
             // Get API configuration (single source for all stores)
-            $apiKey = $this->dataHelper->getApiKey();
-            $sourceId = $this->dataHelper->getSourceId();
-            $apiUrl = $this->dataHelper->getCategoryApiUrl();
-            $organizationId = $this->dataHelper->getOrganizationId();
-            $tableName = Data::COVEO_RECORD_TABLE;
+            $apiKey = $this->configHelper->getApiKey();
+            $sourceId = $this->configHelper->getSourceId();
+            $apiUrl = $this->configHelper->getCategoryApiUrl();
+            $organizationId = $this->configHelper->getOrganizationId();
+            $tableName = Constants::COVEO_RECORD_TABLE;
             
             // Ensure sync table exists
             $this->ensureSyncTableExists($tableName);
@@ -1877,7 +1964,7 @@ class ProductSync extends AbstractModel
             
             // Check if SharedCatalog tables exist before processing (B2B Commerce only)
             $connection = $this->resourceConnection->getConnection();
-            $isSharedCatalogTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
+            $isSharedCatalogTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
             
             if ($isSharedCatalogTableExist) {
                 // B2B Commerce - process shared catalogs (each has its own API credentials)
@@ -1885,10 +1972,10 @@ class ProductSync extends AbstractModel
                 
                 if (!empty($sharedCatalogData)) {
                     foreach ($sharedCatalogData as $sharedCatalog) {
-                        $entityId = $sharedCatalog[Data::ENTITY_ID];
-                        $scApiKey = $sharedCatalog[Data::COVEO_API_KEY];
-                        $scSourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                        $scTableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $entityId;
+                        $entityId = $sharedCatalog[Constants::ENTITY_ID];
+                        $scApiKey = $sharedCatalog[Constants::COVEO_API_KEY];
+                        $scSourceId = $sharedCatalog[Constants::COVEO_SOURCE_ID];
+                        $scTableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $entityId;
                         
                         // Ensure the shared catalog sync table exists before processing
                         $this->ensureSyncTableExists($scTableName);
@@ -1923,7 +2010,7 @@ class ProductSync extends AbstractModel
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -1944,78 +2031,78 @@ class ProductSync extends AbstractModel
             $childProductArray = array();
             $unsetChildArray = array();
             foreach ($productCollectionArray as $key => $productdata) {
-                if ($key == Data::PARENT_PRODUCT_ARRAY) {
+                if ($key == Constants::PARENT_PRODUCT_ARRAY) {
                     foreach ($productdata as $key => $product) {
                         if (count($product) > 2) {
-                            $parentProductArray[Data::PARENT_PRODUCT_ARRAY][$key] = $product;
+                            $parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$key] = $product;
                         }
                     }
                 }
-                if ($key == Data::CHILD_PRODUCT_ARRAY) {
+                if ($key == Constants::CHILD_PRODUCT_ARRAY) {
                     foreach ($productdata as $key => $product) {
-                        $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key] = $product;
+                        $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key] = $product;
                     }
                 }
-                if ($key == Data::UNSET_CHILD_ARRAY) {
+                if ($key == Constants::UNSET_CHILD_ARRAY) {
                     foreach ($productdata as $key => $product) {
-                        $unsetChildArray[Data::UNSET_CHILD_ARRAY][$key] = $product;
+                        $unsetChildArray[Constants::UNSET_CHILD_ARRAY][$key] = $product;
                     }
                 }
             }
-            if (array_key_exists(Data::CHILD_PRODUCT_ARRAY, $childProductArray)) {
-                if (count($childProductArray[Data::CHILD_PRODUCT_ARRAY]) > 0) {
-                    foreach ($childProductArray[Data::CHILD_PRODUCT_ARRAY] as $key => $productCollection) {
+            if (array_key_exists(Constants::CHILD_PRODUCT_ARRAY, $childProductArray)) {
+                if (count($childProductArray[Constants::CHILD_PRODUCT_ARRAY]) > 0) {
+                    foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $productCollection) {
                         $keyArray = explode('_', $key);
-                        if (array_key_exists($keyArray[0], $parentProductArray[Data::PARENT_PRODUCT_ARRAY])) {
-                            $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key] = $parentProductArray[Data::PARENT_PRODUCT_ARRAY][$keyArray[0]];
-                            $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::OBJECTTYPE] = Data::VARIANT;
-                            $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_PARENT_ID] = $keyArray[1];
-                            $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_VARIANT_ID] = $childProductArray[Data::CHILD_PRODUCT_ARRAY][$key][Data::EC_SKUS] . '_' . $keyArray[1];
+                        if (array_key_exists($keyArray[0], $parentProductArray[Constants::PARENT_PRODUCT_ARRAY])) {
+                            $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key] = $parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$keyArray[0]];
+                            $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::OBJECTTYPE] = Constants::VARIANT;
+                            $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_PARENT_ID] = $keyArray[1];
+                            $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_VARIANT_ID] = $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_SKUS] . '_' . $keyArray[1];
                         }
                     }
                 }
             }
-            if (array_key_exists(Data::UNSET_CHILD_ARRAY, $unsetChildArray)) {
-                foreach ($unsetChildArray[Data::UNSET_CHILD_ARRAY] as $child) {
-                    unset($parentProductArray[Data::PARENT_PRODUCT_ARRAY][$child]);
+            if (array_key_exists(Constants::UNSET_CHILD_ARRAY, $unsetChildArray)) {
+                foreach ($unsetChildArray[Constants::UNSET_CHILD_ARRAY] as $child) {
+                    unset($parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$child]);
                 }
             }
-            if (!isset($parentProductArray[Data::PARENT_PRODUCT_ARRAY])) {
+            if (!isset($parentProductArray[Constants::PARENT_PRODUCT_ARRAY])) {
                 throw new \RuntimeException('Expected key "PARENT_PRODUCT_ARRAY" missing from parentProductArray.');
             }
-            $productDataArray = $parentProductArray[Data::PARENT_PRODUCT_ARRAY];
-            $productConfigurableIDS = $this->dataHelper->getConfigurableParentIds($productId);
+            $productDataArray = $parentProductArray[Constants::PARENT_PRODUCT_ARRAY];
+            $productConfigurableIDS = $this->parentProductHelper->getConfigurableParentIds($productId);
             $unsetArray = array();
             if (!empty($productConfigurableIDS)) {
                 foreach ($productConfigurableIDS as $parentId) {
                     $unsetArray[$productId] = $productId;
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
-                    $productDataArray[$sku . '_' . $parentId][Data::OBJECTTYPE] = Data::VARIANT;
-                    $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID] = $parentId;
-                    $variantId = $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
-                    $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
+                    $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;
+                    $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID] = $parentId;
+                    $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
+                    $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
                 }
             }
-            $productBundleIDS = $this->dataHelper->getBundleParentIds($productId);
+            $productBundleIDS = $this->parentProductHelper->getBundleParentIds($productId);
             if (!empty($productBundleIDS)) {
                 foreach ($productBundleIDS as $parentId) {
                     $unsetArray[$productId] = $productId;
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
-                    $productDataArray[$sku . '_' . $parentId][Data::OBJECTTYPE] = Data::VARIANT;
-                    $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID] = $parentId;
-                    $variantId = $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
-                    $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
+                    $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;
+                    $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID] = $parentId;
+                    $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
+                    $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
                 }
             }
-            $productGroupIDS = $this->dataHelper->getGroupedParentIds($productId);
+            $productGroupIDS = $this->parentProductHelper->getGroupedParentIds($productId);
             if (!empty($productGroupIDS)) {
                 foreach ($productGroupIDS as $parentId) {
                     $unsetArray[$productId] = $productId;
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
-                    $productDataArray[$sku . '_' . $parentId][Data::OBJECTTYPE] = Data::VARIANT;
-                    $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID] = $parentId;
-                    $variantId = $productDataArray[$sku . '_' . $parentId][Data::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Data::EC_PARENT_ID];
-                    $productDataArray[$sku . '_' . $parentId][Data::EC_VARIANT_ID] = $variantId;
+                    $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;
+                    $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID] = $parentId;
+                    $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
+                    $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
                 }
             }
             if (!empty($unsetArray)) {
@@ -2026,7 +2113,7 @@ class ProductSync extends AbstractModel
             $this->getMergeParentChildData($productDataArray, $childProductArray, $tableName, 'DeltaSync', $sharedCatalogPrice);
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             throw $e;
         }
     }
@@ -2041,15 +2128,15 @@ class ProductSync extends AbstractModel
     {
         try {
             $connection = $this->resourceConnection->getConnection();
-            $isTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
+            $isTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
             $sharedCatalogSkuData = array();
             
             if ($isTableExist) {
                 // B2B Commerce - use original logic
                 $select = $connection->select()
-                    ->from(['SD' => Data::SHARED_CATALOG_TABLE], ['SDP.' . Data::SKU])
-                    ->join(['SDP' => Data::SHARED_CATALOG_PRODUCT_ITEM_TABLE], 'SDP.' . Data::CUSTOMER_GROUP_ID . ' = SD.' . Data::CUSTOMER_GROUP_ID, ['SDP.' . Data::SKU])
-                    ->where('SD.' . Data::ENTITY_ID . ' = ?', $sharedCatalogId);
+                    ->from(['SD' => Constants::SHARED_CATALOG_TABLE], ['SDP.' . Constants::SKU])
+                    ->join(['SDP' => Constants::SHARED_CATALOG_PRODUCT_ITEM_TABLE], 'SDP.' . Constants::CUSTOMER_GROUP_ID . ' = SD.' . Constants::CUSTOMER_GROUP_ID, ['SDP.' . Constants::SKU])
+                    ->where('SD.' . Constants::ENTITY_ID . ' = ?', $sharedCatalogId);
                 $sharedCatalogSkuData = $connection->fetchAll($select);
             } else {
                 // Community Edition - return empty array (no shared catalog SKUs)
@@ -2059,7 +2146,7 @@ class ProductSync extends AbstractModel
             return $sharedCatalogSkuData;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -2076,34 +2163,34 @@ class ProductSync extends AbstractModel
         try {
             $connection = $this->resourceConnection->getConnection();
             $select = $connection->select()
-                ->from($tableName, [Data::PRODUCT_SKU, Data::PARENT_ID, Data::JSON_STRING, Data::RECORD_ID, Data::ACTION]);
+                ->from($tableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID, Constants::JSON_STRING, Constants::RECORD_ID, Constants::ACTION]);
             if ($parentId) {
-                $select->where(Data::PARENT_ID . ' = ?', $parentId);
+                $select->where(Constants::PARENT_ID . ' = ?', $parentId);
             }
             $tableRecordArray = $connection->fetchAll($select);
             if (!empty($tableRecordArray)) {
                 foreach ($tableRecordArray as $tableRecord) {
-                    $productCollection = $this->dataHelper->getProductsBySku($tableRecord[Data::PRODUCT_SKU]);
+                    $productCollection = $this->productCollectionHelper->getProductsBySku($tableRecord[Constants::PRODUCT_SKU]);
                     foreach ($productCollection as $product) {
-                        $productDataDecodeArray = (array)json_decode($tableRecord[Data::JSON_STRING]);
-                        if (array_key_exists(Data::CAT . Data::STATUS, $productDataDecodeArray)) {
+                        $productDataDecodeArray = (array)json_decode($tableRecord[Constants::JSON_STRING]);
+                        if (array_key_exists(Constants::CAT . Constants::STATUS, $productDataDecodeArray)) {
                             if ($product->getStatus() == 1) {
-                                $productDataDecodeArray[Data::CAT . Data::STATUS] = 1;
-                                $connection->update($connection->getTableName($tableName), [Data::SYNC_STATUS => Data::PENDING, Data::ACTION => 'U', Data::TIMESTAMP => $this->dateTime->gmtDate(), Data::JSON_STRING => json_encode($productDataDecodeArray)], [Data::RECORD_ID . ' = ?' => $tableRecord[Data::RECORD_ID]]);
+                                $productDataDecodeArray[Constants::CAT . Constants::STATUS] = 1;
+                                $connection->update($connection->getTableName($tableName), [Constants::SYNC_STATUS => Constants::PENDING, Constants::ACTION => 'U', Constants::TIMESTAMP => $this->dateTime->gmtDate(), Constants::JSON_STRING => json_encode($productDataDecodeArray)], [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                             }
-                            if ($product->getStatus() != 1 && $tableRecord[Data::ACTION] == 'U') {
-                                $this->setDisableProduct($tableName, $tableRecord[Data::PRODUCT_SKU], $parentId);
+                            if ($product->getStatus() != 1 && $tableRecord[Constants::ACTION] == 'U') {
+                                $this->setDisableProduct($tableName, $tableRecord[Constants::PRODUCT_SKU], $parentId);
                             }
                         }
                     }
-                    if (!array_key_exists($tableRecord[Data::PRODUCT_SKU], $childProductArray)) {
-                        $this->setDisableProduct($tableName, $tableRecord[Data::PRODUCT_SKU], $parentId);
+                    if (!array_key_exists($tableRecord[Constants::PRODUCT_SKU], $childProductArray)) {
+                        $this->setDisableProduct($tableName, $tableRecord[Constants::PRODUCT_SKU], $parentId);
                     }
                 }
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -2123,23 +2210,23 @@ class ProductSync extends AbstractModel
             }
             $lockAcquired = true;
             
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 $this->getFullSync('cronRun', true); // skipLock=true since we already hold the lock
                 
                 // Use single table (dictionary fields handle per-store values)
-                $apiKey = $this->dataHelper->getApiKey();
-                $sourceId = $this->dataHelper->getSourceId();
-                $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                $organizationId = $this->dataHelper->getOrganizationId();
-                $tableName = Data::COVEO_RECORD_TABLE;
+                $apiKey = $this->configHelper->getApiKey();
+                $sourceId = $this->configHelper->getSourceId();
+                $apiUrl = $this->configHelper->getCategoryApiUrl();
+                $organizationId = $this->configHelper->getOrganizationId();
+                $tableName = Constants::COVEO_RECORD_TABLE;
                 
                 if (!empty($apiKey) && !empty($sourceId)) {
-                    $limitBatch = $this->dataHelper->getFullSyncStoreLevelBatch();
+                    $limitBatch = $this->configHelper->getFullSyncStoreLevelBatch();
                     // Note: Per-store SKU validation removed as it's not applicable to single-table architecture.
                     // With dictionary fields, products are stored once for all stores. The getFullSync() call
                     // above populates the table, so we simply process all pending records.
-                    $totalRecord = $this->getTableRecords($tableName, Data::PENDING);
+                    $totalRecord = $this->getTableRecords($tableName, Constants::PENDING);
                     if (!empty($totalRecord)) {
                         $totalRecordCount = count($totalRecord);
                         $totalBatch = 1;
@@ -2157,15 +2244,15 @@ class ProductSync extends AbstractModel
                             $openStreamArray = json_decode($openStream);
                             for ($i = 1; $i <= $totalBatch; $i++) {
                                 $recordArray = $this->getTableRecords(
-                                    $tableName, Data::PENDING, null, $limitBatch
+                                    $tableName, Constants::PENDING, null, $limitBatch
                                 );
                                 if (!empty($recordArray)) {
                                     $productDataArray = array();
                                     $updateRecordIds = array();
                                     $uploadUri = null;
                                     foreach ($recordArray as $record) {
-                                        $productDataArray[] = json_decode($record[Data::JSON_STRING]);
-                                        $updateRecordIds[] = $record[Data::RECORD_ID];
+                                        $productDataArray[] = json_decode($record[Constants::JSON_STRING]);
+                                        $updateRecordIds[] = $record[Constants::RECORD_ID];
                                     }
                                     if ($i == 1) {
                                         $uploadUri = $openStreamArray->uploadUri;
@@ -2203,7 +2290,7 @@ class ProductSync extends AbstractModel
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             return false;
         } finally {
             if ($lockAcquired) {
@@ -2227,14 +2314,14 @@ class ProductSync extends AbstractModel
         try {
             $connection = $this->resourceConnection->getConnection();
             $select = $connection->select()
-                ->from(['CPE' => Data::CATALOG_PRODUCT_ENTITY], ['DISTINCT(CPE.' . Data::SKU . ')'])
-                ->join(['CPW' => Data::CATALOG_PRODUCT_WEBSITE], 'CPW.' . Data::PRODUCT_ID . ' = CPE.' . Data::ENTITY_ID, ['CPW.' . Data::PRODUCT_ID])
-                ->join(['SW' => Data::STORE_WEBSITE], 'SW.' . Data::WEBSITE_ID . ' = CPW.' . Data::WEBSITE_ID, ['SW.' . Data::WEBSITE_ID])
-                ->where('SW.' . Data::WEBSITE_ID . ' = ?', $storeId);
+                ->from(['CPE' => Constants::CATALOG_PRODUCT_ENTITY], ['DISTINCT(CPE.' . Constants::SKU . ')'])
+                ->join(['CPW' => Constants::CATALOG_PRODUCT_WEBSITE], 'CPW.' . Constants::PRODUCT_ID . ' = CPE.' . Constants::ENTITY_ID, ['CPW.' . Constants::PRODUCT_ID])
+                ->join(['SW' => Constants::STORE_WEBSITE], 'SW.' . Constants::WEBSITE_ID . ' = CPW.' . Constants::WEBSITE_ID, ['SW.' . Constants::WEBSITE_ID])
+                ->where('SW.' . Constants::WEBSITE_ID . ' = ?', $storeId);
             return $connection->fetchAll($select);
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -2249,11 +2336,11 @@ class ProductSync extends AbstractModel
         try {
             $connection = $this->resourceConnection->getConnection();
             $select = $connection->select()
-                ->from($tableName, ['DISTINCT(' . Data::PRODUCT_SKU . ')']);
+                ->from($tableName, ['DISTINCT(' . Constants::PRODUCT_SKU . ')']);
             return $connection->fetchAll($select);
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -2265,27 +2352,27 @@ class ProductSync extends AbstractModel
     public function getSharedCatalogLevelFullSync()
     {
         try {
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 // Check if SharedCatalog tables exist
                 $connection = $this->resourceConnection->getConnection();
-                $isSharedCatalogTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
+                $isSharedCatalogTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
                 
                 if ($isSharedCatalogTableExist) {
                     // B2B Commerce - use original logic
                     $sharedCatalogData = $this->getAllSharedCatalog();
                     if (!empty($sharedCatalogData)) {
                         foreach ($sharedCatalogData as $sharedCatalog) {
-                            $sharedCatalogId = $sharedCatalog[Data::ENTITY_ID];
-                            $sharedCatalogName = $sharedCatalog[Data::NAME];
-                            $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
-                            $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                            $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                            $organizationId = $this->dataHelper->getOrganizationId();
-                            $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
+                            $sharedCatalogId = $sharedCatalog[Constants::ENTITY_ID];
+                            $sharedCatalogName = $sharedCatalog[Constants::NAME];
+                            $apiKey = $sharedCatalog[Constants::COVEO_API_KEY];
+                            $sourceId = $sharedCatalog[Constants::COVEO_SOURCE_ID];
+                            $apiUrl = $this->configHelper->getCategoryApiUrl();
+                            $organizationId = $this->configHelper->getOrganizationId();
+                            $tableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
                             if (!empty($apiKey) && !empty($sourceId)) {
                                 $this->getSharedCatalogFullSync($sharedCatalogId, 'cronRun');
-                                $limitBatch = $this->dataHelper->getFullSyncSharedCatalogLevelBatch();
+                                $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
                                 $sharedCatalogSku = $this->getSharedCatalogSkus($sharedCatalogId);
                                 $sharedCatalogCustomTableSkus = $this->getCustomTableSku($tableName);
                                 $totalSharedCatalogSku = 0;
@@ -2297,7 +2384,7 @@ class ProductSync extends AbstractModel
                                     $totalCustomTableSku = count($sharedCatalogCustomTableSkus);
                                 }
                                 if ($totalSharedCatalogSku == $totalCustomTableSku) {
-                                    $totalRecord = $this->getTableRecords($tableName, Data::PENDING);
+                                    $totalRecord = $this->getTableRecords($tableName, Constants::PENDING);
                                     if (!empty($totalRecord)) {
                                         $totalRecordCount = count($totalRecord);
                                         $totalBatch = 1;
@@ -2315,15 +2402,15 @@ class ProductSync extends AbstractModel
                                             $openStreamArray = json_decode($openStream);
                                             for ($i = 1; $i <= $totalBatch; $i++) {
                                                 $recordArray = $this->getTableRecords(
-                                                    $tableName, Data::PENDING, null, $limitBatch
+                                                    $tableName, Constants::PENDING, null, $limitBatch
                                                 );
                                                 if (!empty($recordArray)) {
                                                     $productDataArray = array();
                                                     $updateRecordIds = array();
                                                     $uploadUri = null;
                                                     foreach ($recordArray as $record) {
-                                                        $productDataArray[] = json_decode($record[Data::JSON_STRING]);
-                                                        $updateRecordIds[] = $record[Data::RECORD_ID];
+                                                        $productDataArray[] = json_decode($record[Constants::JSON_STRING]);
+                                                        $updateRecordIds[] = $record[Constants::RECORD_ID];
                                                     }
                                                     if ($i == 1) {
                                                         $uploadUri = $openStreamArray->uploadUri;
@@ -2365,12 +2452,12 @@ class ProductSync extends AbstractModel
             } else {
                 $message = __('Please enable module from backend configuration.');
                 $this->coveoLogger->info($message);
-                $this->dataHelper->getSendEmail($message, Data::ERROR, null);
+                $this->emailHelper->sendEmail($message, Constants::ERROR, null);
             }
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 
@@ -2396,14 +2483,14 @@ class ProductSync extends AbstractModel
             }
             $lockAcquired = true;
             
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 // Use single table (dictionary fields handle per-store values)
-                $apiKey = $this->dataHelper->getApiKey();
-                $sourceId = $this->dataHelper->getSourceId();
-                $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                $organizationId = $this->dataHelper->getOrganizationId();
-                $tableName = Data::COVEO_RECORD_TABLE;
+                $apiKey = $this->configHelper->getApiKey();
+                $sourceId = $this->configHelper->getSourceId();
+                $apiUrl = $this->configHelper->getCategoryApiUrl();
+                $organizationId = $this->configHelper->getOrganizationId();
+                $tableName = Constants::COVEO_RECORD_TABLE;
                 
                 if (!empty($apiKey) && !empty($sourceId)) {
                     $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
@@ -2419,7 +2506,7 @@ class ProductSync extends AbstractModel
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             return false;
         } finally {
             if ($lockAcquired) {
@@ -2454,28 +2541,28 @@ class ProductSync extends AbstractModel
             }
             $lockAcquired = true;
             
-            $isEnabled = $this->dataHelper->isActive();
+            $isEnabled = $this->configHelper->isActive();
             if ($isEnabled) {
                 // Check if SharedCatalog tables exist
                 $connection = $this->resourceConnection->getConnection();
-                $isSharedCatalogTableExist = $connection->isTableExists(Data::SHARED_CATALOG_TABLE);
+                $isSharedCatalogTableExist = $connection->isTableExists(Constants::SHARED_CATALOG_TABLE);
                 
                 if ($isSharedCatalogTableExist) {
                     // B2B Commerce - use original logic
                     $sharedCatalogData = $this->getAllSharedCatalog();
                     if (!empty($sharedCatalogData)) {
                         foreach ($sharedCatalogData as $sharedCatalog) {
-                            $sharedCatalogId = $sharedCatalog[Data::ENTITY_ID];
-                            $apiKey = $sharedCatalog[Data::COVEO_API_KEY];
-                            $sourceId = $sharedCatalog[Data::COVEO_SOURCE_ID];
-                            $apiUrl = $this->dataHelper->getCategoryApiUrl();
-                            $organizationId = $this->dataHelper->getOrganizationId();
-                            $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
+                            $sharedCatalogId = $sharedCatalog[Constants::ENTITY_ID];
+                            $apiKey = $sharedCatalog[Constants::COVEO_API_KEY];
+                            $sourceId = $sharedCatalog[Constants::COVEO_SOURCE_ID];
+                            $apiUrl = $this->configHelper->getCategoryApiUrl();
+                            $organizationId = $this->configHelper->getOrganizationId();
+                            $tableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
                             if (!empty($apiKey) && !empty($sourceId)) {
                                 $this->getDeltaSyncToCoveoSource($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
                                 $this->disableProductToCoveo($apiUrl, $apiKey, $organizationId, $sourceId, $tableName);
                             } else {
-                                $message = __('Please add credential to Coveo fields for Shared Catalog : ') . $sharedCatalog[Data::NAME];
+                                $message = __('Please add credential to Coveo fields for Shared Catalog : ') . $sharedCatalog[Constants::NAME];
                                 $this->coveoLogger->info($message);
                             }
                         }
@@ -2492,7 +2579,7 @@ class ProductSync extends AbstractModel
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(), Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             return false;
         } finally {
             if ($lockAcquired) {

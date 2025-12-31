@@ -10,7 +10,11 @@
 
 namespace Coveo\CoveoConnector\Test\Unit\Model\Indexer;
 
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
+use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
+use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
+use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\Indexer\Product;
 use Coveo\CoveoConnector\Model\ProductSync;
@@ -59,9 +63,9 @@ class ProductTest extends TestCase
     protected $resourceConnectionMock;
 
     /**
-     * @var Data|\PHPUnit\Framework\MockObject\MockObject
+     * @var ConfigHelper|\PHPUnit\Framework\MockObject\MockObject
      */
-    protected $dataHelperMock;
+    protected $configHelperMock;
 
     /**
      * @var CoveoLogger|\PHPUnit\Framework\MockObject\MockObject
@@ -88,18 +92,24 @@ class ProductTest extends TestCase
      */
     protected $syncProgressMock;
 
+    /**
+     * @var ProductCollectionHelper|\PHPUnit\Framework\MockObject\MockObject
+     */
+    protected $productCollectionHelperMock;
+
     protected function setUp(): void
     {
         $this->indexerRegistryMock = $this->createMock(IndexerRegistry::class);
         $this->productRepositoryMock = $this->createMock(ProductRepositoryInterface::class);
         $this->storeManagerMock = $this->createMock(StoreManagerInterface::class);
         $this->resourceConnectionMock = $this->createMock(ResourceConnection::class);
-        $this->dataHelperMock = $this->createMock(Data::class);
+        $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
         $this->dateTimeMock = $this->createMock(DateTime::class);
         $this->productSyncMock = $this->createMock(ProductSync::class);
         $this->searchCriteriaBuilderFactoryMock = $this->createMock(SearchCriteriaBuilderFactory::class);
         $this->syncProgressMock = $this->createMock(SyncProgress::class);
+        $this->productCollectionHelperMock = $this->createMock(ProductCollectionHelper::class);
 
         $objectManager = new ObjectManager($this);
         $this->indexer = $objectManager->getObject(
@@ -109,12 +119,16 @@ class ProductTest extends TestCase
                 'productRepository' => $this->productRepositoryMock,
                 'storeManager' => $this->storeManagerMock,
                 'resourceConnection' => $this->resourceConnectionMock,
-                'dataHelper' => $this->dataHelperMock,
+                'configHelper' => $this->configHelperMock,
                 'coveoLogger' => $this->loggerMock,
                 'dateTime' => $this->dateTimeMock,
                 'productSync' => $this->productSyncMock,
                 'searchCriteriaBuilderFactory' => $this->searchCriteriaBuilderFactoryMock,
-                'syncProgress' => $this->syncProgressMock
+                'syncProgress' => $this->syncProgressMock,
+                'productCollectionHelper' => $this->productCollectionHelperMock,
+                'dictionaryFieldHelper' => $this->createMock(DictionaryFieldHelper::class),
+                'categoryCacheHelper' => $this->createMock(CategoryCacheHelper::class),
+                'stockHelper' => $this->createMock(StockHelper::class)
             ]
         );
     }
@@ -129,8 +143,8 @@ class ProductTest extends TestCase
      */
     protected function setupExecuteMocks($primaryStoreId = 1, $batchSize = 100, $products = [])
     {
-        $this->dataHelperMock->method('getDeltaSyncStoreLevelBatch')->willReturn($batchSize);
-        $this->dataHelperMock->method('getPrimaryStoreId')->willReturn($primaryStoreId);
+        $this->configHelperMock->method('getDeltaSyncStoreLevelBatch')->willReturn($batchSize);
+        $this->configHelperMock->method('getPrimaryStoreId')->willReturn($primaryStoreId);
         
         if ($primaryStoreId !== null) {
             $storeMock = $this->createMock(StoreInterface::class);
@@ -191,7 +205,7 @@ class ProductTest extends TestCase
         $ids = range(1, 250); // 250 IDs with batch size of 100 = 3 batches
         
         $this->setupExecuteMocks();
-        $this->dataHelperMock->method('getDebugMode')->willReturn(0);
+        $this->configHelperMock->method('getDebugMode')->willReturn(0);
 
         // Should call create 3 times (one per batch)
         $this->searchCriteriaBuilderFactoryMock->expects($this->exactly(3))
@@ -310,7 +324,7 @@ class ProductTest extends TestCase
         $productMock->method('getStatus')->willReturn(\Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_DISABLED);
 
         $this->setupExecuteMocks(1, 100, [$productMock]);
-        $this->dataHelperMock->method('getDebugMode')->willReturn(1);
+        $this->configHelperMock->method('getDebugMode')->willReturn(1);
 
         // Mock database connection for deletion check
         $connectionMock = $this->createMock(AdapterInterface::class);
