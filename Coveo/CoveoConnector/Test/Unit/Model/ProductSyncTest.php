@@ -21,6 +21,7 @@ use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
 use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
+use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Magento\Framework\TestFramework\Unit\Helper\ObjectManager;
@@ -92,6 +93,11 @@ class ProductSyncTest extends TestCase
      */
     private $productLookupHelperMock;
 
+    /**
+     * @var ParentChildProcessor|\PHPUnit\Framework\MockObject\MockObject
+     */
+    private $parentChildProcessorMock;
+
     protected function setUp(): void
     {
         $this->emailHelperMock = $this->createMock(EmailHelper::class);
@@ -105,6 +111,7 @@ class ProductSyncTest extends TestCase
         $this->productCollectionHelperMock = $this->createMock(ProductCollectionHelper::class);
         $this->syncTableHelperMock = $this->createMock(SyncTableHelper::class);
         $this->productLookupHelperMock = $this->createMock(ProductLookupHelper::class);
+        $this->parentChildProcessorMock = $this->createMock(ParentChildProcessor::class);
 
         $objectManager = new ObjectManager($this);
 
@@ -130,7 +137,8 @@ class ProductSyncTest extends TestCase
                 'stockHelper' => $this->createMock(StockHelper::class),
                 'attributeCacheHelper' => $this->createMock(AttributeCacheHelper::class),
                 'syncTableHelper' => $this->syncTableHelperMock,
-                'productLookupHelper' => $this->productLookupHelperMock
+                'productLookupHelper' => $this->productLookupHelperMock,
+                'parentChildProcessor' => $this->parentChildProcessorMock
             ]
         );
     }
@@ -383,7 +391,8 @@ class ProductSyncTest extends TestCase
                 $this->createMock(StockHelper::class),
                 $this->createMock(AttributeCacheHelper::class),
                 $this->syncTableHelperMock,
-                $this->productLookupHelperMock
+                $this->productLookupHelperMock,
+                $this->parentChildProcessorMock
             ])
             ->onlyMethods($methods)
             ->getMock();
