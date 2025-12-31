@@ -244,7 +244,7 @@ When submitting refactoring PRs for review:
 4. **Present only active comments** from the latest review
 5. **ALWAYS ASK FOR FEEDBACK** before proceeding:
    - Present each comment with file path, line number, and suggestion
-   - Asses if the comment is valid, then summarize in a table format for easy review
+   - Assess if the comment is valid, then summarize in a table format for easy review
    - Ask: "Would you like me to address these comments, skip any, or modify the approach?"
    - **DO NOT automatically fix comments** - wait for explicit user confirmation
    - User may want to discuss, disagree with, or prioritize certain feedback

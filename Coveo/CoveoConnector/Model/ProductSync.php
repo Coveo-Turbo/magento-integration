@@ -738,7 +738,7 @@ class ProductSync extends AbstractModel
     }
 
     /**
-     * Create array of parent child product
+     * Create array of parent child product.
      *
      * @deprecated Use ParentChildProcessor::getParentChildData() instead
      * @param array $productCollection

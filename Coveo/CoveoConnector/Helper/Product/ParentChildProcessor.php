@@ -430,7 +430,7 @@ class ParentChildProcessor
      * @param string $tableName
      * @param string|null $deltaSync
      * @param string|null $sharedCatalogPrice
-     * @return array Merged parent/child product data; returns an empty array on error.
+     * @return array|null Merged parent/child product data; returns null on error.
      */
     public function getMergeParentChildData($parentProductArray, $childProductArray, $tableName, $deltaSync = null, $sharedCatalogPrice = null)
     {
@@ -578,7 +578,7 @@ class ParentChildProcessor
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
-            return [];
+            return null;
         }
     }
 
