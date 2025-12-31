@@ -242,6 +242,12 @@ When submitting refactoring PRs for review:
        if any(c.CreatedAt >= latestReviewTime for c in t.Comments.Nodes)]
    ```
 4. **Present only active comments** from the latest review
+5. **ALWAYS ASK FOR FEEDBACK** before proceeding:
+   - Present each comment with file path, line number, and suggestion
+   - Summarize in a table format for easy review
+   - Ask: "Would you like me to address these comments, skip any, or modify the approach?"
+   - **DO NOT automatically fix comments** - wait for explicit user confirmation
+   - User may want to discuss, disagree with, or prioritize certain feedback
 
 ## Safety Checklist
 
