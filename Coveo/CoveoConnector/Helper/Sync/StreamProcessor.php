@@ -112,6 +112,17 @@ class StreamProcessor
         }
         
         $openStreamArray = json_decode($openStream);
+        
+        // Validate json_decode result before using
+        if ($openStreamArray === null || !is_object($openStreamArray) || !isset($openStreamArray->streamId)) {
+            $this->coveoLogger->error(sprintf(
+                'Invalid open stream response for table "%s": %s',
+                $tableName,
+                json_last_error() !== JSON_ERROR_NONE ? json_last_error_msg() : 'missing or invalid streamId'
+            ));
+            return false;
+        }
+        
         $failedBatches = 0;
         
         for ($i = 1; $i <= $totalBatches; $i++) {
@@ -316,7 +327,13 @@ class StreamProcessor
             
             if (!empty($responseChunk)) {
                 $responseChunkArray = json_decode($responseChunk);
-                if (isset($responseChunkArray->uploadUri)) {
+                
+                // Validate json_decode result
+                if ($responseChunkArray === null) {
+                    $this->coveoLogger->warning(
+                        "Batch {$batchNumber}/{$totalBatches}: Invalid JSON response from chunk stream"
+                    );
+                } elseif (isset($responseChunkArray->uploadUri)) {
                     $uploadUri = $responseChunkArray->uploadUri;
                 } elseif (isset($responseChunkArray->errorCode)) {
                     // Handle rate limiting (429) and burst limit errors

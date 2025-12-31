@@ -180,9 +180,8 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 | `executeWithRetry()` | Generic retry wrapper with exponential backoff | ~35 |
 | `handleBurstLimit()` | Extract wait time from rate limit messages | ~15 |
 | `calculateDelay()` | Calculate exponential backoff with jitter | ~20 |
-| `sleepWithBackoff()` | Sleep with backoff, respecting burst limits | ~15 |
 
-**Total:** ~180 lines
+**Total:** ~170 lines
 
 **Constants:**
 - `DEFAULT_MAX_RETRIES = 5`
@@ -217,25 +216,27 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 
 ### Unit Tests Added
 
-**RetryHelperTest.php (8 tests):**
-- `testCalculateDelayReturnsExponentialBackoff`
-- `testCalculateDelayRespectsMaxCap`
-- `testBurstLimitPatternMatching`
-- `testHandleBurstLimitReturnsNullForNoMatch`
-- `testExecuteWithRetryReturnsResultOnFirstSuccess`
-- `testExecuteWithRetryReturnsNullAfterMaxRetries`
-- `testExecuteWithRetryRetriesOnException`
-- `testConstantsAreCorrectlyDefined`
+**RetryHelperTest.php (9 tests):**
+- `calculateDelayReturnsExponentialBackoff`
+- `calculateDelayRespectsMaxCap`
+- `burstLimitPatternMatching`
+- `handleBurstLimitReturnsWaitTimeOnMatch`
+- `handleBurstLimitReturnsNullForNoMatch`
+- `executeWithRetryReturnsResultOnFirstSuccess`
+- `executeWithRetryReturnsNullAfterMaxRetries`
+- `executeWithRetryRetriesOnException`
+- `constantsAreCorrectlyDefined`
 
-**StreamProcessorTest.php (8 tests):**
-- `testCalculateTotalBatchesReturnsCorrectValue`
-- `testCalculateTotalBatchesHandlesZeroBatchSize`
-- `testProcessPendingRecordsViaStreamReturnsTrueForEmptyRecords`
-- `testProcessPendingRecordsViaStreamReturnsFalseOnOpenStreamFailure`
-- `testGetUploadUriWithRetryReturnsFirstBatchUri`
-- `testGetUploadUriWithRetryGetsChunkForSubsequentBatches`
-- `testGetUploadUriWithRetryHandlesBurstLimit`
-- `testGetUploadUriWithRetryReturnsNullAfterMaxRetries`
+**StreamProcessorTest.php (9 tests):**
+- `calculateTotalBatchesReturnsCorrectValue`
+- `calculateTotalBatchesHandlesZeroBatchSize`
+- `processPendingRecordsViaStreamReturnsTrueForEmptyRecords`
+- `processPendingRecordsViaStreamReturnsFalseOnOpenStreamFailure`
+- `processBatchLogsErrorWhenUploadUriFails`
+- `getUploadUriWithRetryReturnsFirstBatchUri`
+- `getUploadUriWithRetryGetsChunkForSubsequentBatches`
+- `getUploadUriWithRetryHandlesBurstLimit`
+- `getUploadUriWithRetryReturnsNullAfterMaxRetries`
 
 ---
 

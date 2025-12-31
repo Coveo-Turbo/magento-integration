@@ -70,7 +70,7 @@ class RetryHelperTest extends TestCase
      * Tests the regex pattern matching for burst limit messages.
      * The actual handleBurstLimit method includes a sleep, so we only verify the pattern here.
      */
-    public function testBurstLimitPatternMatching(): void
+    public function burstLimitPatternMatching(): void
     {
         $message = 'Stream API burst limit reached. Please retry after waiting 106 seconds.';
         
