@@ -145,6 +145,62 @@ class StreamProcessorTest extends TestCase
 
     /**
      * @test
+     * Tests that an error is logged when getUploadUri returns null during batch processing.
+     * This would catch bugs like using $this->logger instead of $this->coveoLogger.
+     */
+    public function processBatchLogsErrorWhenUploadUriFails(): void
+    {
+        // Prepare mock data - enough for one batch
+        $records = [
+            [
+                'id' => 1,
+                Constants::RECORD_ID => 101,
+                Constants::JSON_STRING => '{"sku":"TEST-001"}'
+            ]
+        ];
+
+        // Call sequence:
+        // 1. First call to count total records (returns records)
+        // 2. Second call in processBatchFromTable for batch 1 (returns records)
+        $this->mockSyncTableHelper->expects($this->exactly(2))
+            ->method('getTableRecords')
+            ->willReturn($records);
+
+        // Stream opens successfully but with null uploadUri (simulating first batch failure)
+        $openStreamResponse = (object)[
+            'uploadUri' => null,  // This is the key - null uploadUri for first batch
+            'streamId' => 'stream-123'
+        ];
+
+        $this->mockCoveoStreamApi->expects($this->once())
+            ->method('getOpenStream')
+            ->willReturn(json_encode($openStreamResponse));
+
+        // Key assertion: error should be logged when uploadUri is null
+        $this->mockLogger->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains('Failed to obtain upload URI for batch'));
+
+        // Close stream should still be called
+        $this->mockCoveoStreamApi->expects($this->once())
+            ->method('getCloseStream')
+            ->willReturn(true);
+
+        $result = $this->streamProcessor->processPendingRecordsViaStream(
+            'https://api.test.com',
+            'test-api-key',
+            'test-org',
+            'test-source',
+            'test_table',
+            100
+        );
+
+        // Method should return true (stream closed successfully) but batch was skipped
+        $this->assertTrue($result);
+    }
+
+    /**
+     * @test
      */
     public function getUploadUriWithRetryReturnsFirstBatchUri(): void
     {
