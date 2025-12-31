@@ -6,7 +6,7 @@
  *
  * @category: Magento
  * @package: Coveo/CoveoConnector
- * @copyright: Copyright © 2022-2025 Magento, Inc. All rights reserved.
+ * @copyright: Copyright © 2025 Magento, Inc. All rights reserved.
  * See COPYING.txt for license details.
  * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
@@ -287,8 +287,8 @@ class ParentChildProcessor
                         $requiredChildrenIds = $typeInstance->getChildrenIds($product->getEntityId(), false);
                         $timing['bundleGetChildrenIds'] += (microtime(true) - $t5);
                         
-                        foreach ($requiredChildrenIds as $Childrenkey => $Childrenvalue) {
-                            foreach ($Childrenvalue as $key => $value) {
+                        foreach ($requiredChildrenIds as $childrenKey => $childrenValue) {
+                            foreach ($childrenValue as $key => $value) {
                                 $parentProductArray[$value][Constants::OBJECTTYPE] = Constants::VARIANT;
                                 $parentProductArray[$value][Constants::EC_PARENT_ID] = $product->getEntityId();
                                 $childProductArray[$value . '_' . $product->getEntityId()] = $parentProductArray[$value];
@@ -460,7 +460,7 @@ class ParentChildProcessor
                         $parentProductData = $this->productLookupHelper->getProductsById($keyArray[1]);
                         $productType = $parentProductData->getTypeId();
                         if ($productType == 'grouped' || $productType == 'bundled') {
-                            $ParentChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productData->getSku(), $keyArray[1]);
+                            $parentChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productData->getSku(), $keyArray[1]);
                         }
                         $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $productData->getSku(), null);
                         if (!empty($tableRecord)) {
@@ -483,10 +483,9 @@ class ParentChildProcessor
                                 Constants::PARENT_ID => $keyArray[1],
                             ];
                             if ($productType == 'grouped' || $productType == 'bundle') {
-                                if (empty($ParentChildTableRecord)) {
+                                if (empty($parentChildTableRecord)) {
                                     $checkChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
                                     if (empty($checkChildTableRecord)) {
-                                        $data[Constants::JSON_STRING] = json_encode($productDataDecodeArray);
                                         $connection->insert($tableName, $data);
                                     }
                                 }
@@ -496,7 +495,6 @@ class ParentChildProcessor
                                 } else {
                                     $checkTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
                                     if (empty($checkTableRecord)) {
-                                        $data[Constants::JSON_STRING] = json_encode($productDataDecodeArray);
                                         $connection->insert($tableName, $data);
                                     } else {
                                         $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $checkTableRecord[Constants::RECORD_ID]]);
@@ -515,7 +513,6 @@ class ParentChildProcessor
                             }
                             // Remove cat_ container before saving to sync table
                             unset($childProductData[Constants::CAT]);
-                            $data[Constants::JSON_STRING] = json_encode($childProductData);
                             $data = [
                                 Constants::PRODUCT_SKU => $childProductData[Constants::EC_SKUS],
                                 Constants::SYNC_STATUS => Constants::PENDING,
@@ -566,7 +563,6 @@ class ParentChildProcessor
                         }
                         $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $data[Constants::PRODUCT_SKU], $parentId);
                         if (!empty($tableRecord)) {
-                            $data[Constants::JSON_STRING] = json_encode($productData);
                             $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                         } else {
                             $data[Constants::JSON_STRING] = json_encode($productData);
