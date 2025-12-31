@@ -930,58 +930,20 @@ class ProductSync extends AbstractModel
                                     $totalCustomTableSku = count($sharedCatalogCustomTableSkus);
                                 }
                                 if ($totalSharedCatalogSku == $totalCustomTableSku) {
-                                    $totalRecord = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING);
-                                    if (!empty($totalRecord)) {
-                                        $totalRecordCount = count($totalRecord);
-                                        $totalBatch = 1;
-                                        if ($limitBatch) {
-                                            $getTotalBatch = $totalRecordCount / $limitBatch;
-                                            if (is_float($getTotalBatch)) {
-                                                $totalBatchArray = explode('.', $getTotalBatch);
-                                                $totalBatch = $totalBatchArray[0] + 1;
-                                            }
-                                        }
-                                        $openStream = $this->coveoStreamApi->getOpenStream(
-                                            $apiUrl, $apiKey, $organizationId, $sourceId
-                                        );
-                                        if ($openStream != null) {
-                                            $openStreamArray = json_decode($openStream);
-                                            for ($i = 1; $i <= $totalBatch; $i++) {
-                                                $recordArray = $this->syncTableHelper->getTableRecords(
-                                                    $tableName, Constants::PENDING, null, $limitBatch
-                                                );
-                                                if (!empty($recordArray)) {
-                                                    $productDataArray = array();
-                                                    $updateRecordIds = array();
-                                                    $uploadUri = null;
-                                                    foreach ($recordArray as $record) {
-                                                        $productDataArray[] = json_decode($record[Constants::JSON_STRING]);
-                                                        $updateRecordIds[] = $record[Constants::RECORD_ID];
-                                                    }
-                                                    if ($i == 1) {
-                                                        $uploadUri = $openStreamArray->uploadUri;
-                                                    }
-                                                    if ($i > 1) {
-                                                        $responseChunk = $this->coveoStreamApi->getChunkForStream(
-                                                            $apiUrl, $apiKey, $organizationId, $sourceId,
-                                                            $openStreamArray->streamId
-                                                        );
-                                                        if (!empty($responseChunk)) {
-                                                            $responseChunkArray = json_decode($responseChunk);
-                                                            $uploadUri = $responseChunkArray->uploadUri;
-                                                        }
-                                                    }
-                                                    $this->coveoSyncUploader->uploadToStream($productDataArray, $uploadUri, $apiKey);
-                                                    // Batch delete all synced records in one query
-                                                    if (!empty($updateRecordIds)) {
-                                                        $this->syncTableHelper->deleteSyncedRecords($tableName, $updateRecordIds);
-                                                    }
-                                                }
-                                            }
-                                            $this->coveoStreamApi->getCloseStream(
-                                                $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
-                                            );
-                                        }
+                                    // Delegate stream processing to StreamProcessor
+                                    $streamResult = $this->streamProcessor->processPendingRecordsViaStream(
+                                        $apiUrl,
+                                        $apiKey,
+                                        $organizationId,
+                                        $sourceId,
+                                        $tableName,
+                                        $limitBatch
+                                    );
+                                    if (!$streamResult) {
+                                        $this->coveoLogger->warning(sprintf(
+                                            'Stream processing failed for shared catalog: %s',
+                                            $sharedCatalogName
+                                        ));
                                     }
                                 } else {
                                     $message = __('Custom table record not match with Adobe Commerce store sku : ') . $sharedCatalogName;
