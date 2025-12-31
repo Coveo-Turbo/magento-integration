@@ -176,10 +176,15 @@ class StreamProcessorTest extends TestCase
             ->method('getOpenStream')
             ->willReturn(json_encode($openStreamResponse));
 
-        // Key assertion: error should be logged when uploadUri is null
+        // Error should be logged when uploadUri is null for batch
         $this->mockLogger->expects($this->once())
             ->method('error')
             ->with($this->stringContains('Failed to obtain upload URI for batch'));
+        
+        // Warning should be logged about failed batches at end
+        $this->mockLogger->expects($this->once())
+            ->method('warning')
+            ->with($this->stringContains('failed batch'));
 
         // Close stream should still be called
         $this->mockCoveoStreamApi->expects($this->once())
@@ -195,8 +200,8 @@ class StreamProcessorTest extends TestCase
             100
         );
 
-        // Method should return true (stream closed successfully) but batch was skipped
-        $this->assertTrue($result);
+        // Method should return false when batches fail (changed behavior - now tracks failures)
+        $this->assertFalse($result);
     }
 
     /**

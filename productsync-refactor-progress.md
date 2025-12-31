@@ -220,7 +220,7 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 **RetryHelperTest.php (8 tests):**
 - `testCalculateDelayReturnsExponentialBackoff`
 - `testCalculateDelayRespectsMaxCap`
-- `testHandleBurstLimitExtractsWaitTime`
+- `testBurstLimitPatternMatching`
 - `testHandleBurstLimitReturnsNullForNoMatch`
 - `testExecuteWithRetryReturnsResultOnFirstSuccess`
 - `testExecuteWithRetryReturnsNullAfterMaxRetries`
@@ -263,8 +263,8 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 | ParentChildProcessor.php | N/A | ~730 lines | ~730 lines |
 | SharedCatalogProcessor.php | N/A | ~189 lines | ~189 lines |
 | CoveoSyncUploader.php | N/A | ~367 lines | ~367 lines |
-| RetryHelper.php | N/A | N/A | ~180 lines |
-| StreamProcessor.php | N/A | N/A | ~320 lines |
+| RetryHelper.php | N/A | N/A | ~170 lines |
+| StreamProcessor.php | N/A | N/A | ~380 lines |
 
 **Net reduction in ProductSync.php:** ~1,347 lines (~54% reduction)
 

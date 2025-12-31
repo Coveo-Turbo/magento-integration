@@ -85,6 +85,32 @@ class RetryHelperTest extends TestCase
 
     /**
      * @test
+     * Tests that handleBurstLimit correctly extracts wait time and returns it.
+     * Note: This test uses a 1-second wait to verify the full method behavior
+     * including the actual sleep. For faster CI, pattern matching is tested separately above.
+     */
+    public function handleBurstLimitReturnsWaitTimeOnMatch(): void
+    {
+        $message = 'Stream API burst limit reached. Please retry after waiting 1 seconds.';
+        
+        // Logger should log a warning
+        $this->mockLogger->expects($this->once())
+            ->method('warning')
+            ->with($this->stringContains('burst limit reached'));
+        
+        $startTime = time();
+        $result = $this->retryHelper->handleBurstLimit($message, 'Test operation');
+        $elapsed = time() - $startTime;
+        
+        // Should return the wait time
+        $this->assertEquals(1, $result);
+        
+        // Should have actually slept (at least 1 second elapsed)
+        $this->assertGreaterThanOrEqual(1, $elapsed);
+    }
+
+    /**
+     * @test
      */
     public function handleBurstLimitReturnsNullForNoMatch(): void
     {

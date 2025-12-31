@@ -112,9 +112,10 @@ class StreamProcessor
         }
         
         $openStreamArray = json_decode($openStream);
+        $failedBatches = 0;
         
         for ($i = 1; $i <= $totalBatches; $i++) {
-            $this->processBatchFromTable(
+            $batchResult = $this->processBatchFromTable(
                 $tableName,
                 $batchSize,
                 $i,
@@ -124,6 +125,10 @@ class StreamProcessor
                 $organizationId,
                 $sourceId
             );
+            
+            if (!$batchResult) {
+                $failedBatches++;
+            }
         }
         
         $this->coveoStreamApi->getCloseStream(
@@ -133,6 +138,17 @@ class StreamProcessor
             $sourceId,
             $openStreamArray->streamId
         );
+        
+        // Return false if any batches failed to process
+        if ($failedBatches > 0) {
+            $this->coveoLogger->warning(sprintf(
+                'Stream processing completed with %d failed batch(es) out of %d total for table "%s"',
+                $failedBatches,
+                $totalBatches,
+                $tableName
+            ));
+            return false;
+        }
         
         return true;
     }

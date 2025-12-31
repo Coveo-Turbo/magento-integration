@@ -167,18 +167,4 @@ class RetryHelper
         
         return (int)($delay + $jitter);
     }
-
-    /**
-     * Sleep for the calculated delay duration.
-     *
-     * @param int $retryCount Current retry attempt number.
-     * @param int $baseDelay Base delay in seconds.
-     * @return int The actual delay that was applied.
-     */
-    public function sleepWithBackoff(int $retryCount, int $baseDelay = self::DEFAULT_BASE_DELAY): int
-    {
-        $delay = $this->calculateDelay($retryCount, $baseDelay);
-        sleep($delay);
-        return $delay;
-    }
 }
