@@ -941,7 +941,7 @@ class ProductSync extends AbstractModel
                                         $organizationId,
                                         $sourceId,
                                         $tableName,
-                                        $limitBatch
+                                        (int) $limitBatch
                                     );
                                     if (!$streamResult) {
                                         $this->coveoLogger->warning(sprintf(

@@ -247,58 +247,6 @@ class StreamProcessor
     }
 
     /**
-     * Get upload URI for a batch.
-     *
-     * First batch uses the uploadUri from the initial open stream response.
-     * Subsequent batches request a new chunk URL.
-     *
-     * @param int $batchNumber Current batch number (1-based).
-     * @param \stdClass $openStreamArray The decoded open stream response.
-     * @param string $apiUrl The Coveo API URL.
-     * @param string $apiKey The Coveo API key.
-     * @param string $organizationId The Coveo organization ID.
-     * @param string $sourceId The Coveo source ID.
-     * @return string|null The upload URI or null on failure.
-     */
-    protected function getUploadUri(
-        int $batchNumber,
-        \stdClass $openStreamArray,
-        string $apiUrl,
-        string $apiKey,
-        string $organizationId,
-        string $sourceId
-    ): ?string {
-        if ($batchNumber === 1) {
-            if (isset($openStreamArray->uploadUri)) {
-                return $openStreamArray->uploadUri;
-            }
-            return null;
-        }
-        
-        $responseChunk = $this->coveoStreamApi->getChunkForStream(
-            $apiUrl,
-            $apiKey,
-            $organizationId,
-            $sourceId,
-            $openStreamArray->streamId
-        );
-        
-        if (!empty($responseChunk)) {
-            $responseChunkArray = json_decode($responseChunk);
-            if (
-                $responseChunkArray !== null
-                && json_last_error() === JSON_ERROR_NONE
-                && is_object($responseChunkArray)
-                && isset($responseChunkArray->uploadUri)
-            ) {
-                return $responseChunkArray->uploadUri;
-            }
-        }
-        
-        return null;
-    }
-
-    /**
      * Get upload URI with exponential backoff retry logic.
      *
      * Used during full sync batch processing where rate limiting may occur.
