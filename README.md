@@ -123,22 +123,22 @@ The easiest way to manually trigger a full synchronization is through the admin 
 You can also trigger synchronization programmatically:
 
 ```php
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
 
 // Inject ProductSync via dependency injection
 $productSync = $objectManager->create(ProductSync::class);
 
 // Full sync (all stores)
-$productSync->runStoreLevelFullSync();
-
-// Shared catalog full sync
-$productSync->runSharedCatalogFullSync();
+$productSync->runFullSync();
 
 // Delta sync for updates
-$productSync->runDeltaSync('U');
+$productSync->processDeltaSync('U');
 
 // Delta sync for deletes
-$productSync->runDeltaSync('D');
+$productSync->processDeltaSync('D');
+
+// Execute delta sync
+$productSync->runDeltaSync();
 ```
 
 ### Database Tables

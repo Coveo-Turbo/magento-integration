@@ -158,7 +158,7 @@ Access the Sync Monitor at **Coveo > Sync Monitor** to:
 You can also trigger synchronization programmatically:
 
 ```php
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
 
 // Inject ProductSync via dependency injection
 $productSync = $objectManager->create(ProductSync::class);
@@ -166,22 +166,21 @@ $productSync = $objectManager->create(ProductSync::class);
 // Full sync (Staging phase)
 $productSync->stageFullSyncData();
 
-// Store level full sync (Execution phase)
-$productSync->runStoreLevelFullSync();
+// Full sync (Execution phase)
+$productSync->runFullSync();
 
 // Delta sync (Orchestrated)
 $productSync->processDeltaSync('U'); // Updates
 $productSync->processDeltaSync('D'); // Deletes
 
-// Store level delta sync (Execution)
-$productSync->runStoreLevelDeltaSync();
+// Delta sync (Execution)
+$productSync->runDeltaSync();
 ```
 
 ### Database Tables
 
 The extension creates dedicated sync tables for each store:
 - `coveo_record_sync_{store_code}` - Store-level product sync data
-- `coveo_record_sync_sharedcatalog_{catalog_id}` - B2B shared catalog sync data
 
 ## API Integration
 
