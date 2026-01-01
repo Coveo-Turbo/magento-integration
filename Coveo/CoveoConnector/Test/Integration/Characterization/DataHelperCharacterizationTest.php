@@ -304,19 +304,18 @@ class DataHelperCharacterizationTest extends TestCase
     }
 
     /**
-     * Characterization: Batch size configuration methods return numeric values
+     * Characterization: Batch size configuration methods return positive integers with defaults
      * Methods in: ConfigHelper
      */
-    public function testBatchSizeConfigurationMethodsReturnNumeric()
+    public function testBatchSizeConfigurationMethodsReturnPositiveIntegers()
     {
-        $fullSyncBatch = $this->configHelper->getFullSyncStoreLevelBatch();
-        $this->assertIsNumeric($fullSyncBatch, 'getFullSyncStoreLevelBatch should return numeric value');
+        $fullSyncBatch = $this->configHelper->getFullSyncBatch();
+        $this->assertIsInt($fullSyncBatch, 'getFullSyncBatch should return int');
+        $this->assertGreaterThan(0, $fullSyncBatch, 'Full sync batch should be positive');
 
-        $deltaSyncBatch = $this->configHelper->getDeltaSyncStoreLevelBatch();
-        $this->assertIsNumeric($deltaSyncBatch, 'getDeltaSyncStoreLevelBatch should return numeric value');
-
-        $sharedCatalogBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
-        $this->assertIsNumeric($sharedCatalogBatch, 'getFullSyncSharedCatalogLevelBatch should return numeric value');
+        $deltaSyncBatch = $this->configHelper->getDeltaSyncBatch();
+        $this->assertIsInt($deltaSyncBatch, 'getDeltaSyncBatch should return int');
+        $this->assertGreaterThan(0, $deltaSyncBatch, 'Delta sync batch should be positive');
     }
 
     /**

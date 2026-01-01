@@ -33,9 +33,8 @@ class ConfigHelper
     const XML_PATH_PRODUCT_ATTRIBUTE_CODE = 'coveoconnector/field_configuration_tab/fields_to_map';
     const XML_PATH_DEBUG_MODE = 'coveoconnector/debug_tab/debug_mode';
     const XML_PATH_DATA_INDEX = 'coveoconnector/data_index_tab/enable_product_data_index';
-    const XML_PATH_FULL_SYNC_STORE_LEVEL_BATCH = 'coveoconnector/data_index_tab/full_sync_store_level_batch';
-    const XML_PATH_FULL_SYNC_SHAREDCATALOG_LEVEL_BATCH = 'coveoconnector/data_index_tab/full_sync_sharedcatalog_level_batch';
-    const XML_PATH_DELTA_SYNC_STORE_LEVEL_BATCH = 'coveoconnector/data_index_tab/delta_sync_store_level_batch';
+    const XML_PATH_FULL_SYNC_BATCH = 'coveoconnector/data_index_tab/full_sync_batch';
+    const XML_PATH_DELTA_SYNC_BATCH = 'coveoconnector/data_index_tab/delta_sync_batch';
     const XML_PATH_ENABLE_EMAIL_DELTA = 'coveoconnector/debug_tab/enable_email_delta';
     const XML_PATH_EMAIL_TEMPLATE = 'coveoconnector/debug_tab/email_template';
     const XML_PATH_EMAIL_SENDER_NAME = 'coveoconnector/debug_tab/sender_name';
@@ -190,48 +189,35 @@ class ConfigHelper
     }
 
     /**
-     * Full Sync Store Level Batch.
+     * Full Sync Batch Size.
      *
      * @param int|null $storeId
      * @return int
      */
-    public function getFullSyncStoreLevelBatch($storeId = null)
+    public function getFullSyncBatch($storeId = null): int
     {
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_FULL_SYNC_STORE_LEVEL_BATCH,
+        $value = $this->scopeConfig->getValue(
+            self::XML_PATH_FULL_SYNC_BATCH,
             ScopeInterface::SCOPE_STORE,
             $storeId
         );
+        return ($value !== null && $value > 0) ? (int)$value : 500;
     }
 
     /**
-     * Full Sync Shared Catalog Level Batch.
+     * Delta Sync Batch Size.
      *
      * @param int|null $storeId
      * @return int
      */
-    public function getFullSyncSharedCatalogLevelBatch($storeId = null)
+    public function getDeltaSyncBatch($storeId = null): int
     {
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_FULL_SYNC_SHAREDCATALOG_LEVEL_BATCH,
+        $value = $this->scopeConfig->getValue(
+            self::XML_PATH_DELTA_SYNC_BATCH,
             ScopeInterface::SCOPE_STORE,
             $storeId
         );
-    }
-
-    /**
-     * Delta Sync Store Level Batch.
-     *
-     * @param int|null $storeId
-     * @return int
-     */
-    public function getDeltaSyncStoreLevelBatch($storeId = null)
-    {
-        return $this->scopeConfig->getValue(
-            self::XML_PATH_DELTA_SYNC_STORE_LEVEL_BATCH,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
-        );
+        return ($value !== null && $value > 0) ? (int)$value : 500;
     }
 
     /**

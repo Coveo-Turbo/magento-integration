@@ -14,7 +14,7 @@ namespace Coveo\CoveoConnector\Controller\Adminhtml\Fullsync;
 
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
-use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Magento\Framework\Shell;
@@ -22,7 +22,7 @@ use Magento\Framework\Shell;
 class Index extends Action
 {
     /**
-     * @var StoreLevelProductSync
+     * @var ProductSync
      */
     protected $storeLevelSync;
 
@@ -43,14 +43,14 @@ class Index extends Action
 
     /**
      * @param Context $context
-     * @param StoreLevelProductSync $storeLevelSync
+     * @param ProductSync $storeLevelSync
      * @param CoveoLogger $coveoLogger
      * @param Shell $shell
      * @param SyncProgress $syncProgress
      */
     public function __construct(
         Context $context,
-        StoreLevelProductSync $storeLevelSync,
+        ProductSync $storeLevelSync,
         CoveoLogger $coveoLogger,
         Shell $shell,
         SyncProgress $syncProgress

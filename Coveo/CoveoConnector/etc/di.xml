@@ -28,13 +28,6 @@
         </arguments>
     </type>
     
-    <!-- Conditional SharedCatalog support - uses our factory that works with both Community and Commerce -->
-    <type name="Coveo\CoveoConnector\Ui\DataProvider\SharedCatalog">
-        <arguments>
-            <argument name="collectionFactory" xsi:type="object">Coveo\CoveoConnector\Model\SharedCatalogCollectionFactory</argument>
-        </arguments>
-    </type>
-    
     <!-- Register CLI Commands -->
     <type name="Magento\Framework\Console\CommandListInterface">
         <arguments>

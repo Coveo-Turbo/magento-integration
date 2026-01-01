@@ -24,7 +24,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Magento\Framework\Indexer\IndexerRegistry;
 use Magento\Framework\Mview\ViewInterface;
 use Magento\Framework\Mview\View\CollectionFactory as ViewCollectionFactory;
-use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Model\Indexer\Product as ProductIndexer;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -47,7 +47,7 @@ class ProcessChangelogCommand extends Command
     protected $indexerRegistry;
 
     /**
-     * @var StoreLevelProductSync
+     * @var ProductSync
      */
     protected $storeLevelSync;
 
@@ -78,7 +78,7 @@ class ProcessChangelogCommand extends Command
 
     /**
      * @param IndexerRegistry $indexerRegistry
-     * @param StoreLevelProductSync $storeLevelSync
+     * @param ProductSync $storeLevelSync
      * @param CoveoLogger $coveoLogger
      * @param State $state
      * @param ViewCollectionFactory $viewCollectionFactory
@@ -88,7 +88,7 @@ class ProcessChangelogCommand extends Command
      */
     public function __construct(
         IndexerRegistry $indexerRegistry,
-        StoreLevelProductSync $storeLevelSync,
+        ProductSync $storeLevelSync,
         CoveoLogger $coveoLogger,
         State $state,
         ViewCollectionFactory $viewCollectionFactory,
@@ -252,10 +252,10 @@ class ProcessChangelogCommand extends Command
                     $output->writeln('<info>Running delta sync to Coveo...</info>');
                     
                     // Run updates
-                    $this->storeLevelSync->runDeltaSync('U');
+                    $this->storeLevelSync->processDeltaSync('U');
                     
                     // Run deletes
-                    $this->storeLevelSync->runDeltaSync('D');
+                    $this->storeLevelSync->processDeltaSync('D');
                     
                     $output->writeln('<info>✓ Delta sync completed</info>');
                 } else {

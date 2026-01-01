@@ -49,16 +49,6 @@ class GenericButton
     }
 
     /**
-     * Get shared catalog id from url
-     *
-     * @return int
-     */
-    public function getSharedCatalogId()
-    {
-        return $this->request->getParam('shared_catalog_id');
-    }
-
-    /**
      * Generate url by route and parameters
      *
      * @param   string $route

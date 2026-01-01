@@ -76,18 +76,12 @@ class CatalogProductSaveBeforeObserver implements ObserverInterface
         $product = $observer->getEvent()->getProduct();
         $productId = $product->getId();
         $productStatus = $product->getStatus();
-        $sharedCatalogIds = $product->getSharedCatalog();
         $productStoreId = $product->getStoreId();
         try {
             if ($product->getWebsiteIds()) {
                 $product->setCustomAttribute('coveo_store_website', implode(',',$product->getWebsiteIds()),$productStoreId);
             } else {
                 $product->setCustomAttribute('coveo_store_website', '',$productStoreId);
-            }
-            if ($sharedCatalogIds) {
-                $product->setCustomAttribute('coveo_shared_catalog', implode(',',$sharedCatalogIds),$productStoreId);
-            } else {
-                $product->setCustomAttribute('coveo_shared_catalog', '',$productStoreId);
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

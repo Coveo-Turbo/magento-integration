@@ -15,7 +15,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputOption;
-use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
@@ -32,7 +32,7 @@ class FullSyncCommand extends Command
     const OPTION_STORE = 'store';
 
     /**
-     * @var StoreLevelProductSync
+     * @var ProductSync
      */
     protected $storeLevelSync;
 
@@ -57,7 +57,7 @@ class FullSyncCommand extends Command
     protected $syncProgress;
 
     /**
-     * @param StoreLevelProductSync $storeLevelSync
+     * @param ProductSync $storeLevelSync
      * @param CoveoLogger $coveoLogger
      * @param ConfigHelper $configHelper
      * @param State $state
@@ -65,7 +65,7 @@ class FullSyncCommand extends Command
      * @param string|null $name
      */
     public function __construct(
-        StoreLevelProductSync $storeLevelSync,
+        ProductSync $storeLevelSync,
         CoveoLogger $coveoLogger,
         ConfigHelper $configHelper,
         State $state,

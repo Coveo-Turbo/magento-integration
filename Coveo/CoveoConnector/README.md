@@ -170,8 +170,8 @@ $productSync->stageFullSyncData();
 $productSync->runStoreLevelFullSync();
 
 // Delta sync (Orchestrated)
-$productSync->runDeltaSync('U'); // Updates
-$productSync->runDeltaSync('D'); // Deletes
+$productSync->processDeltaSync('U'); // Updates
+$productSync->processDeltaSync('D'); // Deletes
 
 // Store level delta sync (Execution)
 $productSync->runStoreLevelDeltaSync();

@@ -48,25 +48,18 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
     protected $syncTableHelper;
 
     /**
-     * @var \Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor
-     */
-    protected $sharedCatalogProcessor;
-
-    /**
      * @param StoreRepositoryInterface $storeRepository
      * @param EmailHelper $emailHelper
      * @param ConfigHelper $configHelper
      * @param CoveoLogger $coveoLogger
      * @param \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper $syncTableHelper
-     * @param \Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor $sharedCatalogProcessor
      */
     public function __construct(
         StoreRepositoryInterface $storeRepository,
         EmailHelper $emailHelper,
         ConfigHelper $configHelper,
         CoveoLogger $coveoLogger,
-        \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper $syncTableHelper,
-        \Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor $sharedCatalogProcessor
+        \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper $syncTableHelper
     )
     {
         $this->storeRepository = $storeRepository;
@@ -74,7 +67,6 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
         $this->configHelper = $configHelper;
         $this->coveoLogger = $coveoLogger;
         $this->syncTableHelper = $syncTableHelper;
-        $this->sharedCatalogProcessor = $sharedCatalogProcessor;
     }
 
     /**
@@ -97,19 +89,6 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
                     $tableName = Constants::COVEO_RECORD_TABLE;
                     if (!empty($apiKey) && !empty($sourceId)) {
                         $this->syncTableHelper->setDisableProduct($tableName, $sku);
-                    }
-                    
-                    // B2B Commerce: Shared catalogs still use separate tables
-                    $sharedCatalogData = $this->sharedCatalogProcessor->getAllSharedCatalog();
-                    if (!empty($sharedCatalogData)) {
-                        foreach ($sharedCatalogData as $sharedCatalog) {
-                            $scApiKey = $sharedCatalog[Constants::COVEO_API_KEY];
-                            $scSourceId = $sharedCatalog[Constants::COVEO_SOURCE_ID];
-                            $scTableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalog[Constants::ENTITY_ID];
-                            if (!empty($scApiKey) && !empty($scSourceId)) {
-                                $this->syncTableHelper->setDisableProduct($scTableName, $sku);
-                            }
-                        }
                     }
                 }
             } catch (\Exception $e) {

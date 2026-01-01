@@ -201,8 +201,7 @@ class Product implements ActionInterface, MviewActionInterface
         );
         
         // Process in batches to avoid memory issues
-        // Use configured delta batch size, default to 100 if not set
-        $batchSize = $this->configHelper->getDeltaSyncStoreLevelBatch() ?: 100;
+        $batchSize = $this->configHelper->getDeltaSyncBatch();
         $chunks = array_chunk($ids, $batchSize);
 
         $totalQueued = 0;

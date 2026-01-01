@@ -188,28 +188,48 @@ class ConfigHelperTest extends TestCase
         $this->assertEquals($apiUrl, $this->configHelper->getCategoryApiUrl());
     }
 
-    public function testGetFullSyncStoreLevelBatch(): void
+    public function testGetFullSyncBatch(): void
     {
         $batchSize = '500';
 
         $this->scopeConfigMock->expects($this->once())
             ->method('getValue')
-            ->with(ConfigHelper::XML_PATH_FULL_SYNC_STORE_LEVEL_BATCH, ScopeInterface::SCOPE_STORE, null)
+            ->with(ConfigHelper::XML_PATH_FULL_SYNC_BATCH, ScopeInterface::SCOPE_STORE, null)
             ->willReturn($batchSize);
 
-        $this->assertEquals($batchSize, $this->configHelper->getFullSyncStoreLevelBatch());
+        $this->assertSame(500, $this->configHelper->getFullSyncBatch());
     }
 
-    public function testGetDeltaSyncStoreLevelBatch(): void
+    public function testGetFullSyncBatchDefaultsTo500WhenNull(): void
     {
-        $batchSize = '100';
+        $this->scopeConfigMock->expects($this->once())
+            ->method('getValue')
+            ->with(ConfigHelper::XML_PATH_FULL_SYNC_BATCH, ScopeInterface::SCOPE_STORE, null)
+            ->willReturn(null);
+
+        $this->assertSame(500, $this->configHelper->getFullSyncBatch());
+    }
+
+    public function testGetDeltaSyncBatch(): void
+    {
+        $batchSize = '500';
 
         $this->scopeConfigMock->expects($this->once())
             ->method('getValue')
-            ->with(ConfigHelper::XML_PATH_DELTA_SYNC_STORE_LEVEL_BATCH, ScopeInterface::SCOPE_STORE, null)
+            ->with(ConfigHelper::XML_PATH_DELTA_SYNC_BATCH, ScopeInterface::SCOPE_STORE, null)
             ->willReturn($batchSize);
 
-        $this->assertEquals($batchSize, $this->configHelper->getDeltaSyncStoreLevelBatch());
+        $this->assertSame(500, $this->configHelper->getDeltaSyncBatch());
+    }
+
+    public function testGetDeltaSyncBatchDefaultsTo500WhenNull(): void
+    {
+        $this->scopeConfigMock->expects($this->once())
+            ->method('getValue')
+            ->with(ConfigHelper::XML_PATH_DELTA_SYNC_BATCH, ScopeInterface::SCOPE_STORE, null)
+            ->willReturn(null);
+
+        $this->assertSame(500, $this->configHelper->getDeltaSyncBatch());
     }
 
     public function testGetUseProductVariantsReturnsTrue(): void

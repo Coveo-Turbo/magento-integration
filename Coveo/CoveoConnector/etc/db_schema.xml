@@ -9,13 +9,13 @@
  * See COPYING.txt for license details.
  * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
+ * 
+ * NOTE: SharedCatalog sync functionality has been removed.
+ * The shared_catalog column additions have been removed as part of the
+ * architecture decision to use dictionary fields for B2B visibility instead.
  */
 -->
 <schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
-    <!-- Add new field in Shared Catalog Table -->
-    <table name="shared_catalog" resource="default" engine="innodb" comment="Shared Catalog Table">
-        <column xsi:type="varchar" name="coveo_api_key" nullable="true" length="100" comment="Coveo API Key"/>
-        <column xsi:type="varchar" name="coveo_source_id" nullable="true" length="100" comment="Coveo Source Id"/>
-    </table>
+    <!-- Schema left empty - SharedCatalog sync removed -->
 </schema>

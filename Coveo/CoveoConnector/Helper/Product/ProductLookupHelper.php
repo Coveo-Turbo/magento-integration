@@ -196,7 +196,7 @@ class ProductLookupHelper
      * @param int $storeId
      * @return array
      */
-    public function getStoreLevelProductSku($storeId)
+    public function getProductSku($storeId)
     {
         try {
             $connection = $this->resourceConnection->getConnection();

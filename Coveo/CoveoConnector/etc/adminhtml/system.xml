@@ -187,57 +187,35 @@
                     <label>Enable product data index</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
-                <field id="full_sync_store_level_batch" translate="label" type="text" sortOrder="2" showInDefault="1" showInWebsite="0"
+                <field id="full_sync_batch" translate="label" type="text" sortOrder="2" showInDefault="1" showInWebsite="0"
                        showInStore="0">
                     <label>Full Sync Batch Size</label>
-                    <comment>Number of products to send in a batch</comment>
+                    <comment>Number of products to send in a batch (default: 500)</comment>
+                    <frontend_class>validate-number</frontend_class>
+                    <validate>validate-number</validate>
                 </field>
-                <field id="full_sync_store_level_frequency" translate="label" type="select" sortOrder="3" showInDefault="1" showInWebsite="0" showInStore="0">
+                <field id="full_sync_frequency" translate="label" type="select" sortOrder="3" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Full Sync Frequency</label>
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
                     <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
                 </field>
-                <field id="full_sync_store_level_time" translate="label comment" sortOrder="4" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
+                <field id="full_sync_time" translate="label comment" sortOrder="4" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Full Sync Start Time</label>
                 </field>
-                <field id="full_sync_sharedcatalog_level_batch" translate="label" type="text" sortOrder="5" showInDefault="1" showInWebsite="0"
-                       showInStore="0">
-                    <label>Full Sync Shared Catalog Level Batch</label>
-                    <comment>Number of products to send in a batch</comment>
-                </field>
-                <field id="full_sync_sharedcatalog_level_frequency" translate="label" type="select" sortOrder="6" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Full Sync Shared Catalog Level Frequency</label>
-                    <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
-                    <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
-                </field>
-                <field id="full_sync_sharedcatalog_level_time" translate="label comment" sortOrder="7" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Full Sync Shared Catalog Level Start Time</label>
-                </field>
-                <field id="delta_sync_store_level_batch" translate="label" type="text" sortOrder="8" showInDefault="1" showInWebsite="0"
+                <field id="delta_sync_batch" translate="label" type="text" sortOrder="8" showInDefault="1" showInWebsite="0"
                        showInStore="0">
                     <label>Delta Sync Batch Size</label>
-                    <comment>Number of products to send in a batch</comment>
+                    <comment>Number of products to send in a batch (default: 500)</comment>
+                    <frontend_class>validate-number</frontend_class>
+                    <validate>validate-number</validate>
                 </field>
-                <field id="delta_sync_store_level_frequency" translate="label" type="select" sortOrder="9" showInDefault="1" showInWebsite="0" showInStore="0">
+                <field id="delta_sync_frequency" translate="label" type="select" sortOrder="9" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Delta Sync Frequency</label>
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
                     <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
                 </field>
-                <field id="delta_sync_store_level_time" translate="label comment" sortOrder="10" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
+                <field id="delta_sync_time" translate="label comment" sortOrder="10" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Delta Sync Start Time</label>
-                </field>
-                <field id="delta_sync_sharedcatalog_level_batch" translate="label" type="text" sortOrder="11" showInDefault="1" showInWebsite="0"
-                       showInStore="0">
-                    <label>Delta Sync Shared Catalog Level Batch</label>
-                    <comment>Number of products to send in a batch</comment>
-                </field>
-                <field id="delta_sync_sharedcatalog_level_frequency" translate="label" type="select" sortOrder="12" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Delta Sync Shared Catalog Level Frequency</label>
-                    <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
-                    <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
-                </field>
-                <field id="delta_sync_sharedcatalog_level_time" translate="label comment" sortOrder="13" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Delta Sync Shared Catalog Level Start Time</label>
                 </field>
             </group>
             <!--<group id="enable_stock_index_tab" translate="label" type="text" sortOrder="10" showInDefault="1"

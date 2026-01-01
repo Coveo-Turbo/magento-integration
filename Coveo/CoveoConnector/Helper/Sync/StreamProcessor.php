@@ -72,7 +72,7 @@ class StreamProcessor
      * Process pending records from sync table and upload to Coveo via Stream API.
      *
      * This method handles the common open → batch → close stream pattern used
-     * in runStoreLevelFullSync and runSharedCatalogFullSync.
+     * in runFullSync for syncing products to Coveo.
      *
      * @param string $apiUrl The Coveo API URL.
      * @param string $apiKey The Coveo API key.
