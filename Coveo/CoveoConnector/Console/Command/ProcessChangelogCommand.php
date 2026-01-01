@@ -49,7 +49,7 @@ class ProcessChangelogCommand extends Command
     /**
      * @var ProductSync
      */
-    protected $storeLevelSync;
+    protected $productSync;
 
     /**
      * @var CoveoLogger
@@ -78,7 +78,7 @@ class ProcessChangelogCommand extends Command
 
     /**
      * @param IndexerRegistry $indexerRegistry
-     * @param ProductSync $storeLevelSync
+     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param State $state
      * @param ViewCollectionFactory $viewCollectionFactory
@@ -88,7 +88,7 @@ class ProcessChangelogCommand extends Command
      */
     public function __construct(
         IndexerRegistry $indexerRegistry,
-        ProductSync $storeLevelSync,
+        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         State $state,
         ViewCollectionFactory $viewCollectionFactory,
@@ -97,7 +97,7 @@ class ProcessChangelogCommand extends Command
         $name = null
     ) {
         $this->indexerRegistry = $indexerRegistry;
-        $this->storeLevelSync = $storeLevelSync;
+        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->state = $state;
         $this->viewCollectionFactory = $viewCollectionFactory;
@@ -252,10 +252,10 @@ class ProcessChangelogCommand extends Command
                     $output->writeln('<info>Running delta sync to Coveo...</info>');
                     
                     // Run updates
-                    $this->storeLevelSync->processDeltaSync('U');
+                    $this->productSync->processDeltaSync('U');
                     
                     // Run deletes
-                    $this->storeLevelSync->processDeltaSync('D');
+                    $this->productSync->processDeltaSync('D');
                     
                     $output->writeln('<info>✓ Delta sync completed</info>');
                 } else {

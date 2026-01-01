@@ -24,7 +24,7 @@ class Index extends Action
     /**
      * @var ProductSync
      */
-    protected $storeLevelSync;
+    protected $productSync;
 
     /**
      * @var CoveoLogger
@@ -43,19 +43,19 @@ class Index extends Action
 
     /**
      * @param Context $context
-     * @param ProductSync $storeLevelSync
+     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param Shell $shell
      * @param SyncProgress $syncProgress
      */
     public function __construct(
         Context $context,
-        ProductSync $storeLevelSync,
+        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         Shell $shell,
         SyncProgress $syncProgress
     ) {
-        $this->storeLevelSync = $storeLevelSync;
+        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->shell = $shell;
         $this->syncProgress = $syncProgress;
@@ -107,7 +107,7 @@ class Index extends Action
                 
                 try {
                     $this->coveoLogger->info('About to call stageFullSyncData()');
-                    $result = $this->storeLevelSync->stageFullSyncData();
+                    $result = $this->productSync->stageFullSyncData();
                     $this->coveoLogger->info('stageFullSyncData() completed with result: ' . ($result ? 'true' : 'false'));
                 } catch (\Exception $e) {
                     $this->coveoLogger->error('Background sync failed: ' . $e->getMessage());

@@ -32,7 +32,7 @@ class FullSync
     /**
      * @var ProductSync
      */
-    protected $storeLevelSync;
+    protected $productSync;
 
     /**
      * @var CoveoLogger
@@ -46,18 +46,18 @@ class FullSync
 
     /**
      * @param EmailHelper $emailHelper
-     * @param ProductSync $storeLevelSync
+     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
      */
     public function __construct(
         EmailHelper $emailHelper,
-        ProductSync $storeLevelSync,
+        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
     ) {
         $this->emailHelper = $emailHelper;
-        $this->storeLevelSync = $storeLevelSync;
+        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;
     }
@@ -76,7 +76,7 @@ class FullSync
                 return true;
             }
             
-            $this->storeLevelSync->runFullSync();
+            $this->productSync->runFullSync();
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

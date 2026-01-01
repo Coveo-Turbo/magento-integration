@@ -34,7 +34,7 @@ class FullSyncCommand extends Command
     /**
      * @var ProductSync
      */
-    protected $storeLevelSync;
+    protected $productSync;
 
     /**
      * @var CoveoLogger
@@ -57,7 +57,7 @@ class FullSyncCommand extends Command
     protected $syncProgress;
 
     /**
-     * @param ProductSync $storeLevelSync
+     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param ConfigHelper $configHelper
      * @param State $state
@@ -65,14 +65,14 @@ class FullSyncCommand extends Command
      * @param string|null $name
      */
     public function __construct(
-        ProductSync $storeLevelSync,
+        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         ConfigHelper $configHelper,
         State $state,
         SyncProgress $syncProgress,
         $name = null
     ) {
-        $this->storeLevelSync = $storeLevelSync;
+        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->configHelper = $configHelper;
         $this->state = $state;
@@ -153,7 +153,7 @@ class FullSyncCommand extends Command
             $this->coveoLogger->info('CLI full sync command started' . ($storeId ? " for store ID: {$storeId}" : ' for all stores'));
 
             // Run the sync with batching (pass null to enable progress tracking)
-            $result = $this->storeLevelSync->stageFullSyncData(null);
+            $result = $this->productSync->stageFullSyncData(null);
 
             $executionTime = round(microtime(true) - $startTime, 2);
 

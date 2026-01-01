@@ -25,7 +25,7 @@ class ProductDataSync
     /**
      * @var ProductSync
      */
-    protected $storeLevelSync;
+    protected $productSync;
 
     /**
      * @var CoveoLogger
@@ -38,16 +38,16 @@ class ProductDataSync
     protected $syncProgress;
 
     /**
-     * @param ProductSync $storeLevelSync
+     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
      */
     public function __construct(
-        ProductSync $storeLevelSync,
+        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
     ) {
-        $this->storeLevelSync = $storeLevelSync;
+        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;
     }
@@ -72,7 +72,7 @@ class ProductDataSync
             }
             
             try {
-                $this->storeLevelSync->processDeltaSync('U');
+                $this->productSync->processDeltaSync('U');
                 return true;
             } finally {
                 try {

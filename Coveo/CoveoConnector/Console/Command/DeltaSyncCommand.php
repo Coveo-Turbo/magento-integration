@@ -34,7 +34,7 @@ class DeltaSyncCommand extends Command
     /**
      * @var ProductSync
      */
-    protected $storeLevelSync;
+    protected $productSync;
 
     /**
      * @var CoveoLogger
@@ -57,7 +57,7 @@ class DeltaSyncCommand extends Command
     protected $syncProgress;
 
     /**
-     * @param ProductSync $storeLevelSync
+     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param ConfigHelper $configHelper
      * @param State $state
@@ -65,14 +65,14 @@ class DeltaSyncCommand extends Command
      * @param string|null $name
      */
     public function __construct(
-        ProductSync $storeLevelSync,
+        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         ConfigHelper $configHelper,
         State $state,
         SyncProgress $syncProgress,
         $name = null
     ) {
-        $this->storeLevelSync = $storeLevelSync;
+        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->configHelper = $configHelper;
         $this->state = $state;
@@ -166,11 +166,11 @@ class DeltaSyncCommand extends Command
 
                 // Run delta sync for updates (U)
                 $output->writeln('<comment>Processing product updates...</comment>');
-                $this->storeLevelSync->processDeltaSync('U');
+                $this->productSync->processDeltaSync('U');
                 
                 // Run delta sync for deletions (D)
                 $output->writeln('<comment>Processing product deletions...</comment>');
-                $this->storeLevelSync->processDeltaSync('D');
+                $this->productSync->processDeltaSync('D');
 
                 $executionTime = round(microtime(true) - $startTime, 2);
 

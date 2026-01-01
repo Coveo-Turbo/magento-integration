@@ -23,7 +23,7 @@ class EdgeCaseCharacterizationTest extends TestCase
     /**
      * @var ProductSync
      */
-    private $storeLevelSync;
+    private $productSync;
 
     /**
      * @var SyncTableHelper
@@ -68,7 +68,7 @@ class EdgeCaseCharacterizationTest extends TestCase
     protected function setUp(): void
     {
         $objectManager = Bootstrap::getObjectManager();
-        $this->storeLevelSync = $objectManager->get(ProductSync::class);
+        $this->productSync = $objectManager->get(ProductSync::class);
         $this->syncTableHelper = $objectManager->get(SyncTableHelper::class);
         $this->productLookupHelper = $objectManager->get(ProductLookupHelper::class);
         $this->parentChildProcessor = $objectManager->get(ParentChildProcessor::class);
