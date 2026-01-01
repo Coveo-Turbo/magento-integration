@@ -29,9 +29,8 @@ interface Constants
     const XML_PATH_PRODUCT_ATTRIBUTE_CODE = 'coveoconnector/field_configuration_tab/fields_to_map';
     const XML_PATH_DEBUG_MODE = 'coveoconnector/debug_tab/debug_mode';
     const XML_PATH_DATA_INDEX = 'coveoconnector/data_index_tab/enable_product_data_index';
-    const XML_PATH_FULL_SYNC_STORE_LEVEL_BATCH = 'coveoconnector/data_index_tab/full_sync_store_level_batch';
-    const XML_PATH_FULL_SYNC_SHAREDCATALOG_LEVEL_BATCH = 'coveoconnector/data_index_tab/full_sync_sharedcatalog_level_batch';
-    const XML_PATH_DELTA_SYNC_STORE_LEVEL_BATCH = 'coveoconnector/data_index_tab/delta_sync_store_level_batch';
+    const XML_PATH_FULL_SYNC_BATCH = 'coveoconnector/data_index_tab/full_sync_batch';
+    const XML_PATH_DELTA_SYNC_BATCH = 'coveoconnector/data_index_tab/delta_sync_batch';
     const XML_PATH_ENABLE_EMAIL_DELTA = 'coveoconnector/debug_tab/enable_email_delta';
     const XML_PATH_EMAIL_TEMPLATE = 'coveoconnector/debug_tab/email_template';
     const XML_PATH_EMAIL_SENDER_NAME = 'coveoconnector/debug_tab/sender_name';
@@ -127,9 +126,6 @@ interface Constants
     
     // Database table names
     const COVEO_RECORD_TABLE = 'coveo_record_sync';
-    const COVEO_RECORD_SHARED_CATALOG_TABLE = 'coveo_record_sync_sharedcatalog_';
-    const SHARED_CATALOG_TABLE = 'shared_catalog';
-    const SHARED_CATALOG_PRODUCT_ITEM_TABLE = 'shared_catalog_product_item';
     const CATALOG_PRODUCT_ENTITY = 'catalog_product_entity';
     const CATALOG_PRODUCT_WEBSITE = 'catalog_product_website';
     const STORE_WEBSITE = 'store_website';
@@ -138,10 +134,6 @@ interface Constants
     const UNSET_CHILD_ARRAY = 'unsetChildArray';
     const PARENT_PRODUCT_ARRAY = 'parentProductArray';
     const CHILD_PRODUCT_ARRAY = 'childProductArray';
-    const SHAREDCATALOGDATA = 'sharedCatalogProductData';
-    const CREDENTIAL = 'credential';
-    const COVEO_API_KEY = 'coveo_api_key';
-    const COVEO_SOURCE_ID = 'coveo_source_id';
     const IS_CHANGED = 'is_changed';
     
     // Category fields (cat_ prefix)

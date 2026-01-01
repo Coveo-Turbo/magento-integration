@@ -1,6 +1,6 @@
 <?php
 /**
- * Store Level Product Sync - Community Edition Compatible
+ * Product Sync - Unified sync for Community Edition and B2B Commerce
  *
  * @category: Magento
  * @package: Coveo/CoveoConnector
@@ -30,13 +30,136 @@ use Coveo\CoveoConnector\Model\CoveoStreamApi;
 use Coveo\CoveoConnector\Model\SyncProgress;
 
 /**
- * Store-level product sync operations.
+ * Product Sync - Unified sync for all Magento editions.
  *
- * Handles full sync and delta sync for the primary store using dictionary fields.
+ * Handles full sync and delta sync for the primary store.
  * Compatible with both Community Edition and B2B Commerce.
+ *
+ * ## Architecture Decision: Dictionary Fields vs Shared Catalog Sync
+ *
+ * ### Background: What are Magento B2B Shared Catalogs?
+ *
+ * In Magento B2B, a Shared Catalog is a filtered view of the main product catalog
+ * with custom pricing assigned to specific customer groups:
+ *
+ * ```
+ * Main Product Catalog (10,000 products)
+ *     │
+ *     ├── Shared Catalog "Wholesale" (2,000 products @ wholesale prices)
+ *     │       └── Assigned to: Customer Group "Wholesale Buyers"
+ *     │
+ *     ├── Shared Catalog "Gold Partners" (5,000 products @ partner prices)
+ *     │       └── Assigned to: Customer Group "Gold Partners"
+ *     │
+ *     └── Public Catalog (8,000 products @ retail prices)
+ *             └── Assigned to: NOT_LOGGED_IN, General customers
+ * ```
+ *
+ * Key characteristics:
+ * - Products live in the main catalog — Shared catalogs don't duplicate products
+ * - Visibility filtering — Each shared catalog defines which SKUs are visible
+ * - Custom pricing — Each shared catalog can override prices per product/tier
+ * - Customer group assignment — B2B customers see their assigned shared catalog
+ *
+ * ### Previous Architecture (Removed Jan 2026)
+ *
+ * This module previously had separate sync classes:
+ * - StoreLevelProductSync: Synced full main catalog with dictionary fields
+ * - SharedCatalogProductSync: Synced only SKUs assigned to each shared catalog
+ *
+ * The SharedCatalog sync created N separate Coveo sources (one per catalog) and used
+ * SharedCatalogProcessor::getSharedCatalogSkus($id) to query just the assigned SKUs.
+ *
+ * This was removed because:
+ * 1. Required B2B module dependency detection
+ * 2. Multiple sources are harder to maintain and query
+ * 3. Dictionary fields provide a better, unified solution
+ *
+ * ### Recommended B2B Approach: Dictionary Fields
+ *
+ * Instead of syncing to separate Coveo sources per shared catalog, use dictionary
+ * fields to store per-catalog visibility/pricing as key-value pairs on each product:
+ *
+ * ```json
+ * {
+ *   "documentId": "product-123",
+ *   "ec_price": {"default": 99.99, "wholesale": 79.99, "vip": 69.99},
+ *   "visibility": {"default": true, "wholesale": true, "vip": true}
+ * }
+ * ```
+ *
+ * At query time, Coveo filters by the customer's catalog:
+ * ```
+ * @visibility.wholesale==true AND @ec_price.wholesale < 100
+ * ```
+ *
+ * Benefits:
+ * - Single source of truth (one Coveo source, not N sources per catalog)
+ * - Query-time filtering via Coveo's dictionary field queries
+ * - Simpler sync logic with no SharedCatalog module dependency
+ * - Works identically for CE and B2B installations
+ * - Easier to maintain and debug
+ *
+ * ### Implementation Status (TODO for B2B)
+ *
+ * Currently, DictionaryFieldHelper builds dictionaries keyed by **store code** only:
+ * - `getVariantPriceDictionaries()` returns {"default": 99.99, "french": 89.99}
+ *
+ * To support B2B shared catalogs, DictionaryFieldHelper needs methods to:
+ * 1. Query `shared_catalog_product_item` for per-catalog SKU assignments
+ * 2. Query `catalog_product_entity_tier_price` for customer-group pricing
+ * 3. Build dictionaries keyed by **catalog/customer-group ID**:
+ *    - `getSharedCatalogVisibility($productIds)` → {"public": true, "wholesale": true}
+ *    - `getSharedCatalogPricing($productIds)` → {"public": 99.99, "wholesale": 79.99}
+ *
+ * These methods should gracefully skip if B2B module is not installed.
+ *
+ * Configure dictionary fields in admin: Coveo > Field Configuration > Dictionary Fields
+ *
+ * @see \Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper
  */
-class StoreLevelProductSync extends AbstractProductSync
+class ProductSync
 {
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
+
+    /**
+     * @var CoveoLogger
+     */
+    protected $coveoLogger;
+
+    /**
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
+     * @var EmailHelper
+     */
+    protected $emailHelper;
+
+    /**
+     * @var CoveoStreamApi
+     */
+    protected $coveoStreamApi;
+
+    /**
+     * @var SyncTableHelper
+     */
+    protected $syncTableHelper;
+
+    /**
+     * @var CoveoSyncUploader
+     */
+    protected $coveoSyncUploader;
+
+    /**
+     * @var StreamProcessor
+     */
+    protected $streamProcessor;
+
     /**
      * @var StoreRepositoryInterface
      */
@@ -106,16 +229,14 @@ class StoreLevelProductSync extends AbstractProductSync
         StockHelper $stockHelper,
         AttributeCacheHelper $attributeCacheHelper
     ) {
-        parent::__construct(
-            $configHelper,
-            $coveoLogger,
-            $syncProgress,
-            $emailHelper,
-            $coveoStreamApi,
-            $syncTableHelper,
-            $coveoSyncUploader,
-            $streamProcessor
-        );
+        $this->configHelper = $configHelper;
+        $this->coveoLogger = $coveoLogger;
+        $this->syncProgress = $syncProgress;
+        $this->emailHelper = $emailHelper;
+        $this->coveoStreamApi = $coveoStreamApi;
+        $this->syncTableHelper = $syncTableHelper;
+        $this->coveoSyncUploader = $coveoSyncUploader;
+        $this->streamProcessor = $streamProcessor;
         $this->storeRepository = $storeRepository;
         $this->productCollectionHelper = $productCollectionHelper;
         $this->parentChildProcessor = $parentChildProcessor;
@@ -123,6 +244,67 @@ class StoreLevelProductSync extends AbstractProductSync
         $this->categoryCacheHelper = $categoryCacheHelper;
         $this->stockHelper = $stockHelper;
         $this->attributeCacheHelper = $attributeCacheHelper;
+    }
+
+    /**
+     * Check if the module is enabled.
+     *
+     * @return bool
+     */
+    protected function isModuleEnabled(): bool
+    {
+        return (bool) $this->configHelper->isActive();
+    }
+
+    /**
+     * Log and notify about a configuration error.
+     *
+     * @param string $message
+     * @return void
+     */
+    protected function logConfigError(string $message): void
+    {
+        $this->coveoLogger->info(__($message));
+    }
+
+    /**
+     * Handle exception with logging and email notification.
+     *
+     * @param \Exception $e
+     * @return void
+     */
+    protected function handleException(\Exception $e): void
+    {
+        $this->coveoLogger->error($e->getMessage());
+        $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
+    }
+
+    /**
+     * Check if API credentials are configured.
+     *
+     * @param string|null $apiKey
+     * @param string|null $sourceId
+     * @return bool
+     */
+    protected function hasValidCredentials(?string $apiKey, ?string $sourceId): bool
+    {
+        return !empty($apiKey) && !empty($sourceId);
+    }
+
+    /**
+     * Get common API configuration.
+     *
+     * @param int|null $storeId
+     * @return array{apiKey: string|null, sourceId: string|null, apiUrl: string|null, organizationId: string|null}
+     */
+    protected function getApiConfig(?int $storeId = null): array
+    {
+        return [
+            'apiKey' => $this->configHelper->getApiKey(),
+            'sourceId' => $this->configHelper->getSourceId(),
+            'apiUrl' => $this->configHelper->getCategoryApiUrl($storeId),
+            'organizationId' => $this->configHelper->getOrganizationId($storeId),
+        ];
     }
 
     /**
@@ -193,10 +375,7 @@ class StoreLevelProductSync extends AbstractProductSync
             }
             
             // Get batch size from configuration (default 500)
-            $batchSize = $this->configHelper->getFullSyncStoreLevelBatch($store->getId());
-            if (empty($batchSize) || $batchSize <= 0) {
-                $batchSize = 500;
-            }
+            $batchSize = $this->configHelper->getFullSyncBatch($store->getId());
             
             // Get total count first WITHOUT loading all products
             $productCollection = $this->productCollectionHelper->getProducts($store->getId());
@@ -513,7 +692,7 @@ class StoreLevelProductSync extends AbstractProductSync
      *
      * @return bool
      */
-    public function runStoreLevelFullSync(): bool
+    public function runFullSync(): bool
     {
         $lockAcquired = false;
         try {
@@ -538,10 +717,7 @@ class StoreLevelProductSync extends AbstractProductSync
                 return true;
             }
             
-            $limitBatch = $this->configHelper->getFullSyncStoreLevelBatch();
-            if (empty($limitBatch)) {
-                $limitBatch = 500;
-            }
+            $limitBatch = $this->configHelper->getFullSyncBatch();
             
             $streamResult = $this->streamProcessor->processPendingRecordsViaStream(
                 $apiConfig['apiUrl'],
@@ -577,7 +753,7 @@ class StoreLevelProductSync extends AbstractProductSync
      *
      * @return bool
      */
-    public function runStoreLevelDeltaSync(): bool
+    public function runDeltaSync(): bool
     {
         if ($this->syncProgress->isFullSyncRunning()) {
             $this->coveoLogger->info('Store level delta sync skipped: Full sync is currently running');
@@ -637,12 +813,12 @@ class StoreLevelProductSync extends AbstractProductSync
     }
 
     /**
-     * Delta Sync to Coveo (Community Edition Compatible).
+     * Process Delta Sync to Coveo (used by CLI commands).
      *
      * @param string $sync 'U' for updates, 'D' for deletes
      * @return void
      */
-    public function runDeltaSync(string $sync): void
+    public function processDeltaSync(string $sync): void
     {
         try {
             $debugMode = $this->configHelper->getDebugMode();

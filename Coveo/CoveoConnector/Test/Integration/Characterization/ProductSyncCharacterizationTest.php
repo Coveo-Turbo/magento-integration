@@ -8,7 +8,7 @@
  * Focus areas:
  * - Sync table operations (checkDataExist, setDisableProduct, deleteSyncedRecords)
  * - Product queries (getProductsById, getProductSkusByIds, getProductPricesByIds)
- * - Table record retrieval (getTableRecords, getCustomTableSku, getStoreLevelProductSku)
+ * - Table record retrieval (getTableRecords, getCustomTableSku, getProductSku)
  * - Data processing (getMergeParentChildData)
  */
 namespace Coveo\CoveoConnector\Test\Integration\Characterization;
@@ -16,7 +16,7 @@ namespace Coveo\CoveoConnector\Test\Integration\Characterization;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Magento\Framework\App\ResourceConnection;
-use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
 use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
@@ -29,9 +29,9 @@ use Magento\Framework\Registry;
 class ProductSyncCharacterizationTest extends TestCase
 {
     /**
-     * @var StoreLevelProductSync
+     * @var ProductSync
      */
-    private $storeLevelSync;
+    private $productSync;
 
     /**
      * @var SyncTableHelper
@@ -91,7 +91,7 @@ class ProductSyncCharacterizationTest extends TestCase
     protected function setUp(): void
     {
         $objectManager = Bootstrap::getObjectManager();
-        $this->storeLevelSync = $objectManager->get(StoreLevelProductSync::class);
+        $this->productSync = $objectManager->get(ProductSync::class);
         $this->syncTableHelper = $objectManager->get(SyncTableHelper::class);
         $this->productLookupHelper = $objectManager->get(ProductLookupHelper::class);
         $this->parentChildProcessor = $objectManager->get(ParentChildProcessor::class);
@@ -474,17 +474,17 @@ class ProductSyncCharacterizationTest extends TestCase
     }
 
     /**
-     * Characterization: getStoreLevelProductSku returns array of SKUs for store
+     * Characterization: getProductSku returns array of SKUs for store
      */
-    public function testGetStoreLevelProductSkuReturnsArrayOfSkus()
+    public function testGetProductSkuReturnsArrayOfSkus()
     {
         $defaultStoreId = $this->storeManager->getDefaultStoreView()->getId();
 
-        $result = $this->productLookupHelper->getStoreLevelProductSku($defaultStoreId);
+        $result = $this->productLookupHelper->getProductSku($defaultStoreId);
 
         $this->assertIsArray(
             $result,
-            'getStoreLevelProductSku should return an array'
+            'getProductSku should return an array'
         );
 
         // Characterize structure: returns array of arrays with sku, product_id, website_id

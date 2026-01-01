@@ -9,7 +9,7 @@ namespace Coveo\CoveoConnector\Test\Integration\Characterization;
 
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
-use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
 use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
@@ -21,9 +21,9 @@ use Magento\Framework\App\ResourceConnection;
 class EdgeCaseCharacterizationTest extends TestCase
 {
     /**
-     * @var StoreLevelProductSync
+     * @var ProductSync
      */
-    private $storeLevelSync;
+    private $productSync;
 
     /**
      * @var SyncTableHelper
@@ -68,7 +68,7 @@ class EdgeCaseCharacterizationTest extends TestCase
     protected function setUp(): void
     {
         $objectManager = Bootstrap::getObjectManager();
-        $this->storeLevelSync = $objectManager->get(StoreLevelProductSync::class);
+        $this->productSync = $objectManager->get(ProductSync::class);
         $this->syncTableHelper = $objectManager->get(SyncTableHelper::class);
         $this->productLookupHelper = $objectManager->get(ProductLookupHelper::class);
         $this->parentChildProcessor = $objectManager->get(ParentChildProcessor::class);
@@ -276,23 +276,19 @@ class EdgeCaseCharacterizationTest extends TestCase
     }
 
     /**
-     * Edge case: Batch size methods return sensible defaults
+     * Edge case: Batch size methods return positive integers with sensible defaults
      */
-    public function testBatchSizeMethodsReturnPositiveValues()
+    public function testBatchSizeMethodsReturnPositiveIntegers()
     {
-        $fullSyncBatch = $this->configHelper->getFullSyncStoreLevelBatch();
-        $deltaSyncBatch = $this->configHelper->getDeltaSyncStoreLevelBatch();
+        $fullSyncBatch = $this->configHelper->getFullSyncBatch();
+        $deltaSyncBatch = $this->configHelper->getDeltaSyncBatch();
 
-        $this->assertGreaterThan(
-            0,
-            (int)$fullSyncBatch,
-            'Full sync batch size should be positive'
-        );
-        $this->assertGreaterThan(
-            0,
-            (int)$deltaSyncBatch,
-            'Delta sync batch size should be positive'
-        );
+        // Batch sizes should always be positive integers with defaults
+        $this->assertIsInt($fullSyncBatch, 'Full sync batch should be int');
+        $this->assertGreaterThan(0, $fullSyncBatch, 'Full sync batch should be positive');
+        
+        $this->assertIsInt($deltaSyncBatch, 'Delta sync batch should be int');
+        $this->assertGreaterThan(0, $deltaSyncBatch, 'Delta sync batch should be positive');
     }
 
     /**

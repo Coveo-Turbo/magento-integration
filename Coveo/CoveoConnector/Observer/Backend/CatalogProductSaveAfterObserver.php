@@ -59,11 +59,6 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
     protected $parentChildProcessor;
 
     /**
-     * @var \Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor
-     */
-    protected $sharedCatalogProcessor;
-
-    /**
      * @var \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper
      */
     protected $syncTableHelper;
@@ -76,7 +71,6 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
      * @param CoveoLogger $coveoLogger
      * @param ProductCollectionHelper $productCollectionHelper
      * @param \Coveo\CoveoConnector\Helper\Product\ParentChildProcessor $parentChildProcessor
-     * @param \Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor $sharedCatalogProcessor
      * @param \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper $syncTableHelper
      */
     public function __construct(
@@ -87,7 +81,6 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
         CoveoLogger $coveoLogger,
         ProductCollectionHelper $productCollectionHelper,
         \Coveo\CoveoConnector\Helper\Product\ParentChildProcessor $parentChildProcessor,
-        \Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor $sharedCatalogProcessor,
         \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper $syncTableHelper
     )
     {
@@ -98,7 +91,6 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
         $this->coveoLogger = $coveoLogger;
         $this->productCollectionHelper = $productCollectionHelper;
         $this->parentChildProcessor = $parentChildProcessor;
-        $this->sharedCatalogProcessor = $sharedCatalogProcessor;
         $this->syncTableHelper = $syncTableHelper;
     }
 
@@ -128,7 +120,6 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
         $sku = $product->getSku();
         $productId = $product->getId();
         $productStatus = $product->getStatus();
-        $sharedCatalogIds = $product->getSharedCatalog();
         $isEnabled = $this->configHelper->isActive();
         if ($isEnabled) {
             try {
@@ -155,23 +146,6 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                     $this->coveoLogger->info($message);
                 }
                 
-                // B2B Commerce: Shared Catalogs still use separate tables/credentials
-                if (!empty($sharedCatalogIds)) {
-                    foreach ($sharedCatalogIds as $sharedCatalogId) {
-                        $sharedCatalogData = $this->sharedCatalogProcessor->getSharedCatalog($sharedCatalogId);
-                        if (!empty($sharedCatalogData[Constants::CREDENTIAL])) {
-                            $scApiKey = $sharedCatalogData[Constants::CREDENTIAL][Constants::COVEO_API_KEY];
-                            $scSourceId = $sharedCatalogData[Constants::CREDENTIAL][Constants::COVEO_SOURCE_ID];
-                            $scTableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-                            if (!empty($scApiKey) && !empty($scSourceId)) {
-                                $productCollection = $this->productCollectionHelper->getProductsBySku($sku);
-                                $productCollectionArray = $this->parentChildProcessor->getParentChildData($productCollection, $primaryStoreId);
-                                $this->parentChildProcessor->manageProductCollection($productCollectionArray, $productId, $sku, $scTableName);
-                            }
-                        }
-                    }
-                }
-                
                 // Handle website unassignment - mark for deletion in single table
                 $oldWebsites = $product->getOrigData('coveo_store_website');
                 $newWebsites = $product->getData('coveo_store_website');
@@ -188,35 +162,6 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                     // Product unassigned from website(s) - mark for deletion in single table
                     if (!empty($apiKey) && !empty($sourceId)) {
                         $this->syncTableHelper->setDisableProduct($tableName, $sku);
-                    }
-                }
-                
-                // B2B Commerce: Handle shared catalog unassignment
-                $oldSharedCatalog = $product->getOrigData('coveo_shared_catalog');
-                $newSharedCatalog = $product->getData('coveo_shared_catalog');
-                $oldSharedCatalogArray = array();
-                $newSharedCatalogArray = array();
-                if (isset($oldSharedCatalog)) {
-                    $oldSharedCatalogArray = explode(',', $oldSharedCatalog);
-                }
-                if (isset($newSharedCatalog)) {
-                    $newSharedCatalogArray = explode(',', $newSharedCatalog);
-                }
-                $unassignedSharedCatalogArray = array_diff($oldSharedCatalogArray, $newSharedCatalogArray);
-                if (!empty($unassignedSharedCatalogArray)) {
-                    foreach ($unassignedSharedCatalogArray as $sharedCatalogId) {
-                        $sharedCatalogData = $this->sharedCatalogProcessor->getSharedCatalog($sharedCatalogId);
-                        if (!empty($sharedCatalogData[Constants::CREDENTIAL])) {
-                            $apiKey = $sharedCatalogData[Constants::CREDENTIAL][Constants::COVEO_API_KEY];
-                            $sourceId = $sharedCatalogData[Constants::CREDENTIAL][Constants::COVEO_SOURCE_ID];
-                            $tableName = Constants::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-                            if (!empty($apiKey) && !empty($sourceId)) {
-                                $this->syncTableHelper->setDisableProduct($tableName, $sku);
-                            } else {
-                                $message = __('Please add credential to Coveo fields for Shared Catalog : ') . $sharedCatalogId;
-                                $this->coveoLogger->info($message);
-                            }
-                        }
                     }
                 }
             } catch (\Exception $e) {

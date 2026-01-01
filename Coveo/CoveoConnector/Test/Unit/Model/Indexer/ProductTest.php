@@ -135,7 +135,7 @@ class ProductTest extends TestCase
      */
     protected function setupExecuteMocks($primaryStoreId = 1, $batchSize = 100, $products = [])
     {
-        $this->configHelperMock->method('getDeltaSyncStoreLevelBatch')->willReturn($batchSize);
+        $this->configHelperMock->method('getDeltaSyncBatch')->willReturn($batchSize);
         $this->configHelperMock->method('getPrimaryStoreId')->willReturn($primaryStoreId);
         
         if ($primaryStoreId !== null) {

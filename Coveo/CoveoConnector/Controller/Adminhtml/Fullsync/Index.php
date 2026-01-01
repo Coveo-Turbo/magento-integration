@@ -14,7 +14,7 @@ namespace Coveo\CoveoConnector\Controller\Adminhtml\Fullsync;
 
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
-use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Magento\Framework\Shell;
@@ -22,9 +22,9 @@ use Magento\Framework\Shell;
 class Index extends Action
 {
     /**
-     * @var StoreLevelProductSync
+     * @var ProductSync
      */
-    protected $storeLevelSync;
+    protected $productSync;
 
     /**
      * @var CoveoLogger
@@ -43,19 +43,19 @@ class Index extends Action
 
     /**
      * @param Context $context
-     * @param StoreLevelProductSync $storeLevelSync
+     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param Shell $shell
      * @param SyncProgress $syncProgress
      */
     public function __construct(
         Context $context,
-        StoreLevelProductSync $storeLevelSync,
+        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         Shell $shell,
         SyncProgress $syncProgress
     ) {
-        $this->storeLevelSync = $storeLevelSync;
+        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->shell = $shell;
         $this->syncProgress = $syncProgress;
@@ -107,7 +107,7 @@ class Index extends Action
                 
                 try {
                     $this->coveoLogger->info('About to call stageFullSyncData()');
-                    $result = $this->storeLevelSync->stageFullSyncData();
+                    $result = $this->productSync->stageFullSyncData();
                     $this->coveoLogger->info('stageFullSyncData() completed with result: ' . ($result ? 'true' : 'false'));
                 } catch (\Exception $e) {
                     $this->coveoLogger->error('Background sync failed: ' . $e->getMessage());

@@ -14,15 +14,15 @@ namespace Coveo\CoveoConnector\Cron;
 
 use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Api\Constants;
-use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
- * Class StoreLevelDeltaSync
+ * Class FullSync
  * @package Coveo\CoveoConnector\Cron
  */
-class StoreLevelDeltaSync
+class FullSync
 {
     /**
      * @var EmailHelper
@@ -30,9 +30,9 @@ class StoreLevelDeltaSync
     protected $emailHelper;
 
     /**
-     * @var StoreLevelProductSync
+     * @var ProductSync
      */
-    protected $storeLevelSync;
+    protected $productSync;
 
     /**
      * @var CoveoLogger
@@ -46,18 +46,18 @@ class StoreLevelDeltaSync
 
     /**
      * @param EmailHelper $emailHelper
-     * @param StoreLevelProductSync $storeLevelSync
+     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
      */
     public function __construct(
         EmailHelper $emailHelper,
-        StoreLevelProductSync $storeLevelSync,
+        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
     ) {
         $this->emailHelper = $emailHelper;
-        $this->storeLevelSync = $storeLevelSync;
+        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;
     }
@@ -68,14 +68,15 @@ class StoreLevelDeltaSync
     public function execute()
     {
         try {
-            // Check if a full sync is currently running - skip delta sync to avoid conflicts
-            if ($this->syncProgress->isFullSyncRunning()) {
-                $this->coveoLogger->info('Skipping delta sync: Full sync is currently running');
+            // Check if another sync is currently running - skip to avoid conflicts
+            if ($this->syncProgress->isSyncRunning()) {
+                $progress = $this->syncProgress->getProgress();
+                $syncType = $progress['sync_type'] ?? 'unknown';
+                $this->coveoLogger->info('Skipping FullSync: Another sync is currently running (type: ' . $syncType . ')');
                 return true;
             }
             
-            // Lock acquisition is handled internally by runStoreLevelDeltaSync() for defense in depth
-            $this->storeLevelSync->runStoreLevelDeltaSync();
+            $this->productSync->runFullSync();
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

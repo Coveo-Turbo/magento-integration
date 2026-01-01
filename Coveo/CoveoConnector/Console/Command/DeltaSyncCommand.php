@@ -15,7 +15,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputOption;
-use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
@@ -32,9 +32,9 @@ class DeltaSyncCommand extends Command
     const OPTION_STORE = 'store';
 
     /**
-     * @var StoreLevelProductSync
+     * @var ProductSync
      */
-    protected $storeLevelSync;
+    protected $productSync;
 
     /**
      * @var CoveoLogger
@@ -57,7 +57,7 @@ class DeltaSyncCommand extends Command
     protected $syncProgress;
 
     /**
-     * @param StoreLevelProductSync $storeLevelSync
+     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param ConfigHelper $configHelper
      * @param State $state
@@ -65,14 +65,14 @@ class DeltaSyncCommand extends Command
      * @param string|null $name
      */
     public function __construct(
-        StoreLevelProductSync $storeLevelSync,
+        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         ConfigHelper $configHelper,
         State $state,
         SyncProgress $syncProgress,
         $name = null
     ) {
-        $this->storeLevelSync = $storeLevelSync;
+        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->configHelper = $configHelper;
         $this->state = $state;
@@ -166,11 +166,11 @@ class DeltaSyncCommand extends Command
 
                 // Run delta sync for updates (U)
                 $output->writeln('<comment>Processing product updates...</comment>');
-                $this->storeLevelSync->runDeltaSync('U');
+                $this->productSync->processDeltaSync('U');
                 
                 // Run delta sync for deletions (D)
                 $output->writeln('<comment>Processing product deletions...</comment>');
-                $this->storeLevelSync->runDeltaSync('D');
+                $this->productSync->processDeltaSync('D');
 
                 $executionTime = round(microtime(true) - $startTime, 2);
 
