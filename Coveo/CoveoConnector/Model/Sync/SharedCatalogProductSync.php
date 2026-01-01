@@ -194,7 +194,7 @@ class SharedCatalogProductSync extends AbstractProductSync
             
             // Get batch size from configuration (default 500)
             $batchSize = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
-            if (empty($batchSize)) {
+            if (empty($batchSize) || $batchSize <= 0) {
                 $batchSize = 500;
             }
             
@@ -414,8 +414,8 @@ class SharedCatalogProductSync extends AbstractProductSync
         $productDataArray = $this->parentChildProcessor->getMergeParentChildData($parentProductArray, $childProductArray, $tableName);
         $batchTimings['merge_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
         
-        // Upload to Coveo stream
-        if (count($productDataArray) > 0) {
+        // Upload to Coveo stream (only in manual/non-cron mode - cron uses staging tables)
+        if (!$cronRun && count($productDataArray) > 0) {
             $sectionStart = microtime(true);
             
             // Get upload URI
