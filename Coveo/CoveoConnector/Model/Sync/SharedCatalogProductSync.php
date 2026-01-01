@@ -344,9 +344,10 @@ class SharedCatalogProductSync extends AbstractProductSync
         $batchTimings['bulk_load_products'] = round((microtime(true) - $sectionStart) * 1000);
         
         if ($productCollection === null || $productCollection->getSize() === 0) {
-            $this->coveoLogger->warning("No products found for batch {$page}/{$totalPages}");
+            $this->coveoLogger->info("No products found for batch {$page}/{$totalPages}");
             if (!$cronRun) {
-                $this->syncProgress->updateBatch($page, false, 0, $batchSkuCount);
+                // Mark the batch as successfully processed, but with zero matching products
+                $this->syncProgress->updateBatch($page, true, 0, $batchSkuCount);
             }
             return null;
         }

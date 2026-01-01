@@ -489,12 +489,14 @@ class StoreLevelProductSync extends AbstractProductSync
     /**
      * Clear caches after processing a batch.
      *
-     * @param mixed $batchCollection
+     * @param \Magento\Catalog\Model\ResourceModel\Product\Collection|null $batchCollection
      * @return void
      */
-    protected function clearBatchCaches($batchCollection): void
+    protected function clearBatchCaches(?\Magento\Catalog\Model\ResourceModel\Product\Collection $batchCollection): void
     {
-        $batchCollection->clear();
+        if ($batchCollection !== null) {
+            $batchCollection->clear();
+        }
         unset($batchCollection);
         
         $this->dictionaryFieldHelper->clearDictionaryCache();
