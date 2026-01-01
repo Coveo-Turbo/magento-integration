@@ -498,7 +498,7 @@ class SharedCatalogProductSyncTest extends TestCase
 
         $result = $this->sharedCatalogProductSync->stageSharedCatalogFullSyncData(1);
 
-        $this->assertStringContainsString('stopped', $result);
+        $this->assertStringStartsWith('Sync stopped by user', $result);
     }
 
     // Cache Helper Tests

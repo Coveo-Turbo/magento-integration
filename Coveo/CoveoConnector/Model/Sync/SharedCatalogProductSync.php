@@ -227,7 +227,7 @@ class SharedCatalogProductSync extends AbstractProductSync
             // Split SKUs into batches and process
             $skuBatches = array_chunk($sharedCatalogProductData, $batchSize);
             
-            for ($page = 1; $page <= count($skuBatches); $page++) {
+            for ($page = 1; $page <= $totalPages; $page++) {
                 $result = $this->processSharedCatalogBatch(
                     $page,
                     $totalPages,
@@ -380,6 +380,7 @@ class SharedCatalogProductSync extends AbstractProductSync
                 if ($parentKey !== null && array_key_exists($parentKey, $parentProductArray)) {
                     $childProductArray[$key] = $parentProductArray[$parentKey];
                     $childProductArray[$key][Constants::OBJECTTYPE] = Constants::VARIANT;
+                    // Empty string is valid fallback for orphan children without parent ID in key format
                     $parentId = (count($keyArray) > 1) ? $keyArray[1] : '';
                     $childProductArray[$key][Constants::EC_PARENT_ID] = $parentId;
                     $childProductArray[$key][Constants::EC_VARIANT_ID] = ($childProductArray[$key][Constants::EC_SKUS] ?? '') . '_' . $parentId;
