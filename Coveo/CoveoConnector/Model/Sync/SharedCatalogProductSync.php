@@ -392,7 +392,7 @@ class SharedCatalogProductSync extends AbstractProductSync
         
         // Apply child product transformations
         if (!empty($childProductArray)) {
-            foreach ($childProductArray as $key => $productData) {
+            foreach ($childProductArray as $key => $_) {
                 $keyArray = explode('_', $key);
                 $parentKey = $keyArray[0] ?? null;
                 if ($parentKey !== null && array_key_exists($parentKey, $parentProductArray)) {
@@ -415,7 +415,7 @@ class SharedCatalogProductSync extends AbstractProductSync
         $batchTimings['merge_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
         
         // Upload to Coveo stream
-        if (!$cronRun && count($productDataArray) > 0) {
+        if (count($productDataArray) > 0) {
             $sectionStart = microtime(true);
             
             // Get upload URI
