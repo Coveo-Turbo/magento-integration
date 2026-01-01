@@ -718,9 +718,6 @@ class ProductSync
             }
             
             $limitBatch = $this->configHelper->getFullSyncBatch();
-            if (empty($limitBatch)) {
-                $limitBatch = 500;
-            }
             
             $streamResult = $this->streamProcessor->processPendingRecordsViaStream(
                 $apiConfig['apiUrl'],
