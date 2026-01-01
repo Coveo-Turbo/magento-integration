@@ -33,7 +33,6 @@ use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
 use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
-use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Api\Constants;
 
@@ -85,11 +84,6 @@ class Product implements ActionInterface, MviewActionInterface
     private $dateTime;
 
     /**
-     * @var ProductSync
-     */
-    private $productSync;
-
-    /**
      * @var SearchCriteriaBuilderFactory
      */
     private $searchCriteriaBuilderFactory;
@@ -137,7 +131,6 @@ class Product implements ActionInterface, MviewActionInterface
      * @param ConfigHelper $configHelper
      * @param CoveoLogger $coveoLogger
      * @param DateTime $dateTime
-     * @param ProductSync $productSync
      * @param SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
      * @param SyncProgress $syncProgress
      * @param ProductCollectionHelper $productCollectionHelper
@@ -155,7 +148,6 @@ class Product implements ActionInterface, MviewActionInterface
         ConfigHelper $configHelper,
         CoveoLogger $coveoLogger,
         DateTime $dateTime,
-        ProductSync $productSync,
         SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
         SyncProgress $syncProgress,
         ProductCollectionHelper $productCollectionHelper,
@@ -172,7 +164,6 @@ class Product implements ActionInterface, MviewActionInterface
         $this->dateTime = $dateTime;
         $this->configHelper = $configHelper;
         $this->coveoLogger = $coveoLogger;
-        $this->productSync = $productSync;
         $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
         $this->syncProgress = $syncProgress;
         $this->productCollectionHelper = $productCollectionHelper;

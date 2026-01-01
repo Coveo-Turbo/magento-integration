@@ -12,7 +12,7 @@
 
 namespace Coveo\CoveoConnector\Cron;
 
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -23,9 +23,9 @@ use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 class ProductDisableSync
 {
     /**
-     * @var ProductSync
+     * @var StoreLevelProductSync
      */
-    protected $productSync;
+    protected $storeLevelSync;
 
     /**
      * @var CoveoLogger
@@ -38,17 +38,16 @@ class ProductDisableSync
     protected $syncProgress;
 
     /**
-     * @param ProductSync $productSync
+     * @param StoreLevelProductSync $storeLevelSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
      */
     public function __construct(
-        ProductSync $productSync,
+        StoreLevelProductSync $storeLevelSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
-    )
-    {
-        $this->productSync = $productSync;
+    ) {
+        $this->storeLevelSync = $storeLevelSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;
     }
@@ -73,7 +72,7 @@ class ProductDisableSync
             }
             
             try {
-                $this->productSync->runDeltaSync('D');
+                $this->storeLevelSync->runDeltaSync('D');
                 return true;
             } finally {
                 try {

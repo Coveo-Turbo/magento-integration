@@ -14,7 +14,7 @@ namespace Coveo\CoveoConnector\Cron;
 
 use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Api\Constants;
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -30,9 +30,9 @@ class StoreLevelFullSync
     protected $emailHelper;
 
     /**
-     * @var ProductSync
+     * @var StoreLevelProductSync
      */
-    protected $productSync;
+    protected $storeLevelSync;
 
     /**
      * @var CoveoLogger
@@ -46,19 +46,18 @@ class StoreLevelFullSync
 
     /**
      * @param EmailHelper $emailHelper
-     * @param ProductSync $productSync
+     * @param StoreLevelProductSync $storeLevelSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
      */
     public function __construct(
         EmailHelper $emailHelper,
-        ProductSync $productSync,
+        StoreLevelProductSync $storeLevelSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
-    )
-    {
+    ) {
         $this->emailHelper = $emailHelper;
-        $this->productSync = $productSync;
+        $this->storeLevelSync = $storeLevelSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;
     }
@@ -77,7 +76,7 @@ class StoreLevelFullSync
                 return true;
             }
             
-            $this->productSync->runStoreLevelFullSync();
+            $this->storeLevelSync->runStoreLevelFullSync();
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

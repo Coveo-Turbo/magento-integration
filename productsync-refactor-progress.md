@@ -166,7 +166,7 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 
 ---
 
-## Phase 7: Final Cleanup & Stream/Retry Extraction ✅ COMPLETED
+## Phase 7: Final Cleanup & Stream/Retry Extraction ✅ MERGED
 
 **PR:** https://github.com/coveo/magentointegration/pull/46  
 **Branch:** `refactor/productsync-phase7-cleanup`
@@ -247,28 +247,153 @@ Refactoring complete. `ProductSync.php` is now a clean orchestrator with clear m
 - [x] Phase 7: Final Cleanup & Stream/Retry Extraction ✅
 - [x] Final Review & PR Created ([#46](https://github.com/coveo/magentointegration/pull/46)) ✅
 - [ ] Merge to `release_2.4.7`
+- [x] Phase 8: Split ProductSync into Store/SharedCatalog classes ✅
+
+---
+
+## Phase 8: Split ProductSync into Store/SharedCatalog classes ✅ COMPLETED
+
+**Status:** ✅ COMPLETED  
+**Branch:** `refactor/productsync-phase8-split`  
+**Objective:** Separate store-level and shared catalog sync into dedicated classes
+
+### Motivation
+
+`ProductSync.php` currently handles two distinct concerns:
+1. **Store-level sync** - Community Edition compatible, uses dictionary fields
+2. **Shared catalog sync** - B2B Commerce only, per-catalog API credentials
+
+Splitting improves:
+- **Single Responsibility** - Each class has one clear purpose
+- **B2B Isolation** - Shared catalog code only loads in B2B environments
+- **Testability** - Smaller classes are easier to unit test
+- **Dependency Count** - Each class only needs relevant dependencies
+
+### Proposed Structure
+
+```
+Model/
+├── Sync/
+│   ├── AbstractProductSync.php        # Shared logic (lock handling, API config)
+│   ├── StoreLevelProductSync.php      # Community Edition compatible
+│   └── SharedCatalogProductSync.php   # B2B Commerce extension
+```
+
+### Class Responsibilities
+
+**AbstractProductSync.php (Base Class/Trait)**
+- Lock acquisition/release pattern
+- Common API configuration retrieval
+- Email notification helpers
+- Shared dependencies (ConfigHelper, CoveoLogger, SyncProgress, etc.)
+
+**StoreLevelProductSync.php**
+- `stageFullSyncData()` - Stage products for full sync
+- `runStoreLevelFullSync()` - Execute full sync
+- `runStoreLevelDeltaSync()` - Execute delta sync
+- `runDeltaSync()` - Orchestrate updates/deletes
+
+**SharedCatalogProductSync.php**
+- `stageSharedCatalogFullSyncData()` - Stage shared catalog products
+- `runSharedCatalogFullSync()` - Execute shared catalog full sync
+- `runSharedCatalogDeltaSync()` - Execute shared catalog delta sync
+- Only loaded in B2B Commerce environments
+
+### Acceptance Criteria
+
+- [x] Create `AbstractProductSync.php` with shared logic
+- [x] Create `StoreLevelProductSync.php` with store sync methods
+- [x] Create `SharedCatalogProductSync.php` with B2B sync methods
+- [x] Delete `ProductSync.php` after migration complete
+- [x] Update DI configuration (via constructor injection) for new classes
+- [x] Update Cron jobs to use appropriate sync class
+- [x] Update CLI commands to use appropriate sync class
+- [x] Update Controllers to use appropriate sync class
+- [x] Update/remove unit tests for new classes
+- [x] Verify all tests pass (301 tests - 4 removed with deleted ProductSyncTest.php)
+
+### Files Created
+
+| File | Lines | Purpose |
+|------|-------|---------|
+| `Model/Sync/AbstractProductSync.php` | ~145 | Base class with shared dependencies and helpers |
+| `Model/Sync/StoreLevelProductSync.php` | ~520 | CE-compatible store-level sync |
+| `Model/Sync/SharedCatalogProductSync.php` | ~420 | B2B Commerce shared catalog sync |
+
+### Files Updated (19 total)
+
+**Cron Jobs (7 files):**
+- `StoreLevelFullSync.php` → Uses `StoreLevelProductSync`
+- `StoreLevelDeltaSync.php` → Uses `StoreLevelProductSync`
+- `ProductDataSync.php` → Uses `StoreLevelProductSync`
+- `ProductDisableSync.php` → Uses `StoreLevelProductSync`
+- `SharedcatalogLevelFullSync.php` → Uses `SharedCatalogProductSync`
+- `SharedcatalogLevelDeltaSync.php` → Uses `SharedCatalogProductSync`
+- `ProcessChangelog.php` → Removed unused ProductSync dependency
+
+**Console Commands (3 files):**
+- `FullSyncCommand.php` → Uses `StoreLevelProductSync`
+- `DeltaSyncCommand.php` → Uses `StoreLevelProductSync`
+- `ProcessChangelogCommand.php` → Uses `StoreLevelProductSync`
+
+**Controllers (2 files):**
+- `Controller/Adminhtml/Fullsync/Index.php` → Uses `StoreLevelProductSync`
+- `Controller/Adminhtml/Fullsync/SharedCatalog.php` → Uses `SharedCatalogProductSync`
+
+**Observers (3 files - removed unused ProductSync dependency):**
+- `CatalogProductSaveAfterObserver.php`
+- `CatalogProductAttributeUpdateObserver.php`
+- `CatalogProductDeleteAfterObserver.php`
+
+**Other (2 files - removed unused ProductSync dependency):**
+- `Model/Indexer/Product.php`
+- `Block/Adminhtml/SharedCatalog/Edit/FullSyncButton.php`
+
+**Tests (4 files):**
+- `ProcessChangelogTest.php` - Removed ProductSync mock
+- `Model/Indexer/ProductTest.php` - Removed ProductSync mock
+- `EdgeCaseCharacterizationTest.php` - Uses StoreLevelProductSync
+- `ProductSyncCharacterizationTest.php` - Uses StoreLevelProductSync
+
+### Files Deleted
+
+- `Model/ProductSync.php` (1,131 lines)
+- `Test/Unit/Model/ProductSyncTest.php` (269 lines - tested deleted class)
+
+### Test Results
+
+| Test Type | Before | After | Change |
+|-----------|--------|-------|--------|
+| Unit Tests | 247 | 243 | -4 (deleted ProductSyncTest.php) |
+| Integration Tests | 58 | 58 | 0 |
+| **Total** | **305** | **301** | **-4** |
+
+All 301 tests pass with 692 assertions.
 
 ---
 
 ## File Sizes
 
-| File | Before | After Phase 6 | After Phase 7 |
-|------|--------|---------------|---------------|
-| ProductSync.php | 2,507 lines | 1,546 lines | 1,160 lines |
-| SyncTableHelper.php | N/A | ~395 lines | ~395 lines |
-| ProductLookupHelper.php | N/A | ~210 lines | ~210 lines |
-| ParentChildProcessor.php | N/A | ~730 lines | ~730 lines |
-| SharedCatalogProcessor.php | N/A | ~189 lines | ~189 lines |
-| CoveoSyncUploader.php | N/A | ~367 lines | ~367 lines |
-| RetryHelper.php | N/A | N/A | ~170 lines |
-| StreamProcessor.php | N/A | N/A | ~380 lines |
+| File | Before | After Phase 6 | After Phase 7 | After Phase 8 |
+|------|--------|---------------|---------------|---------------|
+| ProductSync.php | 2,507 lines | 1,546 lines | 1,160 lines | **DELETED** |
+| SyncTableHelper.php | N/A | ~395 lines | ~395 lines | ~395 lines |
+| ProductLookupHelper.php | N/A | ~210 lines | ~210 lines | ~210 lines |
+| ParentChildProcessor.php | N/A | ~730 lines | ~730 lines | ~730 lines |
+| SharedCatalogProcessor.php | N/A | ~189 lines | ~189 lines | ~189 lines |
+| CoveoSyncUploader.php | N/A | ~367 lines | ~367 lines | ~367 lines |
+| RetryHelper.php | N/A | N/A | ~170 lines | ~170 lines |
+| StreamProcessor.php | N/A | N/A | ~380 lines | ~380 lines |
+| AbstractProductSync.php | N/A | N/A | N/A | ~145 lines |
+| StoreLevelProductSync.php | N/A | N/A | N/A | ~520 lines |
+| SharedCatalogProductSync.php | N/A | N/A | N/A | ~465 lines |
 
-**Net reduction in ProductSync.php:** ~1,347 lines (~54% reduction)
+**Net reduction:** ProductSync.php (1,131 lines) → 3 focused classes (~1,130 lines total)
 
 ## Test Summary
 
 | Test Type | Count | Assertions |
 |-----------|-------|------------|
-| Unit Tests | 248 | 579 |
+| Unit Tests | 243 | 571 |
 | Integration Tests | 58 | 121 |
-| **Total** | **306** | **700** |
+| **Total** | **301** | **692** |

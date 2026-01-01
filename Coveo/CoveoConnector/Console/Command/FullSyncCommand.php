@@ -15,7 +15,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputOption;
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
@@ -32,9 +32,9 @@ class FullSyncCommand extends Command
     const OPTION_STORE = 'store';
 
     /**
-     * @var ProductSync
+     * @var StoreLevelProductSync
      */
-    protected $productSync;
+    protected $storeLevelSync;
 
     /**
      * @var CoveoLogger
@@ -57,7 +57,7 @@ class FullSyncCommand extends Command
     protected $syncProgress;
 
     /**
-     * @param ProductSync $productSync
+     * @param StoreLevelProductSync $storeLevelSync
      * @param CoveoLogger $coveoLogger
      * @param ConfigHelper $configHelper
      * @param State $state
@@ -65,14 +65,14 @@ class FullSyncCommand extends Command
      * @param string|null $name
      */
     public function __construct(
-        ProductSync $productSync,
+        StoreLevelProductSync $storeLevelSync,
         CoveoLogger $coveoLogger,
         ConfigHelper $configHelper,
         State $state,
         SyncProgress $syncProgress,
         $name = null
     ) {
-        $this->productSync = $productSync;
+        $this->storeLevelSync = $storeLevelSync;
         $this->coveoLogger = $coveoLogger;
         $this->configHelper = $configHelper;
         $this->state = $state;
@@ -153,7 +153,7 @@ class FullSyncCommand extends Command
             $this->coveoLogger->info('CLI full sync command started' . ($storeId ? " for store ID: {$storeId}" : ' for all stores'));
 
             // Run the sync with batching (pass null to enable progress tracking)
-            $result = $this->productSync->stageFullSyncData(null);
+            $result = $this->storeLevelSync->stageFullSyncData(null);
 
             $executionTime = round(microtime(true) - $startTime, 2);
 

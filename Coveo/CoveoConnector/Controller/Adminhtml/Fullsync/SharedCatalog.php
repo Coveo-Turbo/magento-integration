@@ -15,14 +15,14 @@ namespace Coveo\CoveoConnector\Controller\Adminhtml\Fullsync;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
 use Magento\Framework\App\Request\Http;
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Sync\SharedCatalogProductSync;
 
 class SharedCatalog extends Action
 {
     /**
-     * @var ProductSync
+     * @var SharedCatalogProductSync
      */
-    protected $productSync;
+    protected $sharedCatalogSync;
 
     /**
      * @var Http
@@ -32,16 +32,15 @@ class SharedCatalog extends Action
     /**
      * @param Context $context
      * @param Http $request
-     * @param ProductSync $productSync
+     * @param SharedCatalogProductSync $sharedCatalogSync
      */
     public function __construct(
         Context $context,
         Http $request,
-        ProductSync $productSync
-    )
-    {
+        SharedCatalogProductSync $sharedCatalogSync
+    ) {
         $this->request = $request;
-        $this->productSync = $productSync;
+        $this->sharedCatalogSync = $sharedCatalogSync;
         parent::__construct($context);
     }
 
@@ -50,7 +49,7 @@ class SharedCatalog extends Action
         $resultRedirect = $this->resultRedirectFactory->create();
         try {
             $sharedCatalogId = $this->request->getParam('shared_catalog_id');
-            $result = $this->productSync->stageSharedCatalogFullSyncData($sharedCatalogId);
+            $result = $this->sharedCatalogSync->stageSharedCatalogFullSyncData($sharedCatalogId);
             if ($result) {
                 $this->messageManager->addSuccessMessage(__('Submitted Successfully.'));
             } else {

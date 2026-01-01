@@ -18,7 +18,6 @@ use Magento\Store\Api\StoreRepositoryInterface;
 use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
-use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 class CatalogProductDeleteAfterObserver implements ObserverInterface
@@ -39,11 +38,6 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
     protected $configHelper;
 
     /**
-     * @var ProductSync
-     */
-    protected $productSync;
-
-    /**
      * @var CoveoLogger
      */
     protected $coveoLogger;
@@ -62,7 +56,6 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
      * @param StoreRepositoryInterface $storeRepository
      * @param EmailHelper $emailHelper
      * @param ConfigHelper $configHelper
-     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper $syncTableHelper
      * @param \Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor $sharedCatalogProcessor
@@ -71,7 +64,6 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
         StoreRepositoryInterface $storeRepository,
         EmailHelper $emailHelper,
         ConfigHelper $configHelper,
-        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper $syncTableHelper,
         \Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor $sharedCatalogProcessor
@@ -80,7 +72,6 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
         $this->storeRepository = $storeRepository;
         $this->emailHelper = $emailHelper;
         $this->configHelper = $configHelper;
-        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncTableHelper = $syncTableHelper;
         $this->sharedCatalogProcessor = $sharedCatalogProcessor;

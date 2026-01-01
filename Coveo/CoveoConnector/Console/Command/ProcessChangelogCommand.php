@@ -24,7 +24,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Magento\Framework\Indexer\IndexerRegistry;
 use Magento\Framework\Mview\ViewInterface;
 use Magento\Framework\Mview\View\CollectionFactory as ViewCollectionFactory;
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Model\Indexer\Product as ProductIndexer;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -47,9 +47,9 @@ class ProcessChangelogCommand extends Command
     protected $indexerRegistry;
 
     /**
-     * @var ProductSync
+     * @var StoreLevelProductSync
      */
-    protected $productSync;
+    protected $storeLevelSync;
 
     /**
      * @var CoveoLogger
@@ -78,7 +78,7 @@ class ProcessChangelogCommand extends Command
 
     /**
      * @param IndexerRegistry $indexerRegistry
-     * @param ProductSync $productSync
+     * @param StoreLevelProductSync $storeLevelSync
      * @param CoveoLogger $coveoLogger
      * @param State $state
      * @param ViewCollectionFactory $viewCollectionFactory
@@ -88,7 +88,7 @@ class ProcessChangelogCommand extends Command
      */
     public function __construct(
         IndexerRegistry $indexerRegistry,
-        ProductSync $productSync,
+        StoreLevelProductSync $storeLevelSync,
         CoveoLogger $coveoLogger,
         State $state,
         ViewCollectionFactory $viewCollectionFactory,
@@ -97,7 +97,7 @@ class ProcessChangelogCommand extends Command
         $name = null
     ) {
         $this->indexerRegistry = $indexerRegistry;
-        $this->productSync = $productSync;
+        $this->storeLevelSync = $storeLevelSync;
         $this->coveoLogger = $coveoLogger;
         $this->state = $state;
         $this->viewCollectionFactory = $viewCollectionFactory;
@@ -252,10 +252,10 @@ class ProcessChangelogCommand extends Command
                     $output->writeln('<info>Running delta sync to Coveo...</info>');
                     
                     // Run updates
-                    $this->productSync->runDeltaSync('U');
+                    $this->storeLevelSync->runDeltaSync('U');
                     
                     // Run deletes
-                    $this->productSync->runDeltaSync('D');
+                    $this->storeLevelSync->runDeltaSync('D');
                     
                     $output->writeln('<info>✓ Delta sync completed</info>');
                 } else {

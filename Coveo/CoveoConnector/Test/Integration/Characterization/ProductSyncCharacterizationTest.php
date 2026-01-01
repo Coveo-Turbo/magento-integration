@@ -16,7 +16,7 @@ namespace Coveo\CoveoConnector\Test\Integration\Characterization;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Magento\Framework\App\ResourceConnection;
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Sync\StoreLevelProductSync;
 use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
@@ -29,9 +29,9 @@ use Magento\Framework\Registry;
 class ProductSyncCharacterizationTest extends TestCase
 {
     /**
-     * @var ProductSync
+     * @var StoreLevelProductSync
      */
-    private $productSync;
+    private $storeLevelSync;
 
     /**
      * @var SyncTableHelper
@@ -91,7 +91,7 @@ class ProductSyncCharacterizationTest extends TestCase
     protected function setUp(): void
     {
         $objectManager = Bootstrap::getObjectManager();
-        $this->productSync = $objectManager->get(ProductSync::class);
+        $this->storeLevelSync = $objectManager->get(StoreLevelProductSync::class);
         $this->syncTableHelper = $objectManager->get(SyncTableHelper::class);
         $this->productLookupHelper = $objectManager->get(ProductLookupHelper::class);
         $this->parentChildProcessor = $objectManager->get(ParentChildProcessor::class);

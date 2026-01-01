@@ -21,7 +21,6 @@ use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
-use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 class CatalogProductAttributeUpdateObserver implements ObserverInterface
@@ -40,11 +39,6 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
      * @var StoreManagerInterface
      */
     protected $storeManager;
-
-    /**
-     * @var ProductSync
-     */
-    protected $productSync;
 
     /**
      * @var CoveoLogger
@@ -70,7 +64,6 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
      * @param EmailHelper $emailHelper
      * @param ConfigHelper $configHelper
      * @param StoreManagerInterface $storeManager
-     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param ProductCollectionHelper $productCollectionHelper
      * @param \Coveo\CoveoConnector\Helper\Product\ProductLookupHelper $productLookupHelper
@@ -80,7 +73,6 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
         EmailHelper $emailHelper,
         ConfigHelper $configHelper,
         StoreManagerInterface $storeManager,
-        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         ProductCollectionHelper $productCollectionHelper,
         \Coveo\CoveoConnector\Helper\Product\ProductLookupHelper $productLookupHelper,
@@ -90,7 +82,6 @@ class CatalogProductAttributeUpdateObserver implements ObserverInterface
         $this->emailHelper = $emailHelper;
         $this->configHelper = $configHelper;
         $this->storeManager = $storeManager;
-        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->productCollectionHelper = $productCollectionHelper;
         $this->productLookupHelper = $productLookupHelper;

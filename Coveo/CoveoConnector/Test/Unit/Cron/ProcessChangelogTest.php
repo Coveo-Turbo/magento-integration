@@ -15,7 +15,6 @@ use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
-use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Magento\Framework\Indexer\IndexerInterface;
 use Magento\Framework\Indexer\IndexerRegistry;
@@ -48,11 +47,6 @@ class ProcessChangelogTest extends TestCase
     protected $configHelperMock;
 
     /**
-     * @var ProductSync|\PHPUnit\Framework\MockObject\MockObject
-     */
-    protected $productSyncMock;
-
-    /**
      * @var CoveoLogger|\PHPUnit\Framework\MockObject\MockObject
      */
     protected $loggerMock;
@@ -67,7 +61,6 @@ class ProcessChangelogTest extends TestCase
         $this->indexerRegistryMock = $this->createMock(IndexerRegistry::class);
         $this->emailHelperMock = $this->createMock(EmailHelper::class);
         $this->configHelperMock = $this->createMock(ConfigHelper::class);
-        $this->productSyncMock = $this->createMock(ProductSync::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
         $this->syncProgressMock = $this->createMock(SyncProgress::class);
 
@@ -78,7 +71,6 @@ class ProcessChangelogTest extends TestCase
                 'indexerRegistry' => $this->indexerRegistryMock,
                 'emailHelper' => $this->emailHelperMock,
                 'configHelper' => $this->configHelperMock,
-                'productSync' => $this->productSyncMock,
                 'coveoLogger' => $this->loggerMock,
                 'syncProgress' => $this->syncProgressMock
             ]

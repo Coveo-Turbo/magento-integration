@@ -14,7 +14,7 @@ namespace Coveo\CoveoConnector\Cron;
 
 use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Api\Constants;
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Sync\SharedCatalogProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -30,9 +30,9 @@ class SharedcatalogLevelDeltaSync
     protected $emailHelper;
 
     /**
-     * @var ProductSync
+     * @var SharedCatalogProductSync
      */
-    protected $productSync;
+    protected $sharedCatalogSync;
 
     /**
      * @var CoveoLogger
@@ -46,19 +46,18 @@ class SharedcatalogLevelDeltaSync
 
     /**
      * @param EmailHelper $emailHelper
-     * @param ProductSync $productSync
+     * @param SharedCatalogProductSync $sharedCatalogSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
      */
     public function __construct(
         EmailHelper $emailHelper,
-        ProductSync $productSync,
+        SharedCatalogProductSync $sharedCatalogSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
-    )
-    {
+    ) {
         $this->emailHelper = $emailHelper;
-        $this->productSync = $productSync;
+        $this->sharedCatalogSync = $sharedCatalogSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;
     }
@@ -76,7 +75,7 @@ class SharedcatalogLevelDeltaSync
             }
             
             // Lock acquisition is handled internally by runSharedCatalogDeltaSync() for defense in depth
-            $this->productSync->runSharedCatalogDeltaSync();
+            $this->sharedCatalogSync->runSharedCatalogDeltaSync();
             return true;
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());

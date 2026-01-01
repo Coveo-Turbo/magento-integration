@@ -23,7 +23,6 @@ use Magento\Framework\Indexer\IndexerRegistry;
 use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
-use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -49,11 +48,6 @@ class ProcessChangelog
     protected $configHelper;
 
     /**
-     * @var ProductSync
-     */
-    protected $productSync;
-
-    /**
      * @var CoveoLogger
      */
     protected $coveoLogger;
@@ -67,7 +61,6 @@ class ProcessChangelog
      * @param IndexerRegistry $indexerRegistry
      * @param EmailHelper $emailHelper
      * @param ConfigHelper $configHelper
-     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
      */
@@ -75,14 +68,12 @@ class ProcessChangelog
         IndexerRegistry $indexerRegistry,
         EmailHelper $emailHelper,
         ConfigHelper $configHelper,
-        ProductSync $productSync,
         CoveoLogger $coveoLogger,
         SyncProgress $syncProgress
     ) {
         $this->indexerRegistry = $indexerRegistry;
         $this->emailHelper = $emailHelper;
         $this->configHelper = $configHelper;
-        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->syncProgress = $syncProgress;
     }

@@ -17,7 +17,6 @@ use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\Indexer\Product;
-use Coveo\CoveoConnector\Model\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Magento\Catalog\Api\Data\ProductSearchResultsInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
@@ -78,11 +77,6 @@ class ProductTest extends TestCase
     protected $dateTimeMock;
 
     /**
-     * @var ProductSync|\PHPUnit\Framework\MockObject\MockObject
-     */
-    protected $productSyncMock;
-
-    /**
      * @var SearchCriteriaBuilderFactory|\PHPUnit\Framework\MockObject\MockObject
      */
     protected $searchCriteriaBuilderFactoryMock;
@@ -106,7 +100,6 @@ class ProductTest extends TestCase
         $this->configHelperMock = $this->createMock(ConfigHelper::class);
         $this->loggerMock = $this->createMock(CoveoLogger::class);
         $this->dateTimeMock = $this->createMock(DateTime::class);
-        $this->productSyncMock = $this->createMock(ProductSync::class);
         $this->searchCriteriaBuilderFactoryMock = $this->createMock(SearchCriteriaBuilderFactory::class);
         $this->syncProgressMock = $this->createMock(SyncProgress::class);
         $this->productCollectionHelperMock = $this->createMock(ProductCollectionHelper::class);
@@ -122,7 +115,6 @@ class ProductTest extends TestCase
                 'configHelper' => $this->configHelperMock,
                 'coveoLogger' => $this->loggerMock,
                 'dateTime' => $this->dateTimeMock,
-                'productSync' => $this->productSyncMock,
                 'searchCriteriaBuilderFactory' => $this->searchCriteriaBuilderFactoryMock,
                 'syncProgress' => $this->syncProgressMock,
                 'productCollectionHelper' => $this->productCollectionHelperMock,
