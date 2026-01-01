@@ -132,7 +132,7 @@ class StoreLevelProductSync extends AbstractProductSync
      * @param bool $skipLock Skip lock acquisition (used when called from a method that already holds the lock)
      * @return bool|string
      */
-    public function stageFullSyncData($cronRun = null, $skipLock = false)
+    public function stageFullSyncData($cronRun = null, $skipLock = false): bool|string
     {
         $lockAcquired = false;
         try {
@@ -194,7 +194,7 @@ class StoreLevelProductSync extends AbstractProductSync
             
             // Get batch size from configuration (default 500)
             $batchSize = $this->configHelper->getFullSyncStoreLevelBatch($store->getId());
-            if (empty($batchSize)) {
+            if (empty($batchSize) || $batchSize <= 0) {
                 $batchSize = 500;
             }
             
@@ -225,6 +225,16 @@ class StoreLevelProductSync extends AbstractProductSync
             }
             
             $openStreamArray = json_decode($openStream);
+            if (
+                !is_object($openStreamArray)
+                || !isset($openStreamArray->streamId)
+                || !isset($openStreamArray->uploadUri)
+            ) {
+                $this->coveoLogger->error(
+                    "Failed to decode open stream response or missing required properties for store {$store->getCode()}"
+                );
+                return false;
+            }
             
             // Pre-load attribute options once per store
             $this->attributeCacheHelper->preloadAttributeOptions($store->getId());
@@ -253,6 +263,14 @@ class StoreLevelProductSync extends AbstractProductSync
                 );
                 
                 if ($result === 'stopped') {
+                    // Ensure the Coveo stream is closed even when sync is stopped early
+                    $this->coveoStreamApi->getCloseStream(
+                        $apiUrl,
+                        $apiKey,
+                        $organizationId,
+                        $sourceId,
+                        $openStreamArray->streamId
+                    );
                     return "Sync stopped by user after completing batch " . ($page - 1) . " of {$totalPages}";
                 }
             }
@@ -262,11 +280,10 @@ class StoreLevelProductSync extends AbstractProductSync
                 $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
             );
             
-            // Clear attribute cache
-            $this->attributeCacheHelper->clearAttributeCache();
-            
-            // Mark sync as completed
-            $this->syncProgress->completeSync(true);
+            // Mark sync as completed (only in manual mode - cron mode has a second phase)
+            if (!$cronRun) {
+                $this->syncProgress->completeSync(true);
+            }
             
             $this->coveoLogger->info("Full sync completed for store {$store->getCode()}: {$totalProducts} products processed in {$totalPages} batches");
             
@@ -275,6 +292,13 @@ class StoreLevelProductSync extends AbstractProductSync
             $this->handleException($e);
             return false;
         } finally {
+            // Always clear attribute cache to prevent memory leaks
+            try {
+                $this->attributeCacheHelper->clearAttributeCache();
+            } catch (\Exception $cacheException) {
+                $this->coveoLogger->error('Failed to clear attribute cache: ' . $cacheException->getMessage());
+            }
+            
             if ($lockAcquired) {
                 try {
                     $this->syncProgress->releaseFullSyncLock();
@@ -465,12 +489,14 @@ class StoreLevelProductSync extends AbstractProductSync
     /**
      * Clear caches after processing a batch.
      *
-     * @param mixed $batchCollection
+     * @param \Magento\Catalog\Model\ResourceModel\Product\Collection|null $batchCollection
      * @return void
      */
-    protected function clearBatchCaches($batchCollection): void
+    protected function clearBatchCaches(?\Magento\Catalog\Model\ResourceModel\Product\Collection $batchCollection): void
     {
-        $batchCollection->clear();
+        if ($batchCollection !== null) {
+            $batchCollection->clear();
+        }
         unset($batchCollection);
         
         $this->dictionaryFieldHelper->clearDictionaryCache();

@@ -13,11 +13,14 @@
 namespace Coveo\CoveoConnector\Model\Sync;
 
 use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Attribute\AttributeCacheHelper;
+use Coveo\CoveoConnector\Helper\Category\CategoryCacheHelper;
 use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Helper\Product\SharedCatalogProcessor;
+use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Helper\Sync\CoveoSyncUploader;
 use Coveo\CoveoConnector\Helper\Sync\StreamProcessor;
 use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
@@ -31,6 +34,15 @@ use Coveo\CoveoConnector\Model\SyncProgress;
  * Handles full sync and delta sync for B2B Commerce shared catalogs.
  * Each shared catalog has its own Coveo API credentials.
  * This class is only used in B2B Commerce environments.
+ *
+ * Optimizations (matching StoreLevelProductSync):
+ * - Batch processing with pagination
+ * - Bulk SKU loading (avoids N+1 queries)
+ * - Category preloading per batch
+ * - Attribute caching
+ * - Stock status preloading
+ * - Progress tracking with stop request support
+ * - Performance timing logs
  */
 class SharedCatalogProductSync extends AbstractProductSync
 {
@@ -50,6 +62,21 @@ class SharedCatalogProductSync extends AbstractProductSync
     protected $parentChildProcessor;
 
     /**
+     * @var CategoryCacheHelper
+     */
+    protected $categoryCacheHelper;
+
+    /**
+     * @var AttributeCacheHelper
+     */
+    protected $attributeCacheHelper;
+
+    /**
+     * @var StockHelper
+     */
+    protected $stockHelper;
+
+    /**
      * @param ConfigHelper $configHelper
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
@@ -61,6 +88,9 @@ class SharedCatalogProductSync extends AbstractProductSync
      * @param SharedCatalogProcessor $sharedCatalogProcessor
      * @param ProductCollectionHelper $productCollectionHelper
      * @param ParentChildProcessor $parentChildProcessor
+     * @param CategoryCacheHelper $categoryCacheHelper
+     * @param AttributeCacheHelper $attributeCacheHelper
+     * @param StockHelper $stockHelper
      */
     public function __construct(
         ConfigHelper $configHelper,
@@ -73,7 +103,10 @@ class SharedCatalogProductSync extends AbstractProductSync
         StreamProcessor $streamProcessor,
         SharedCatalogProcessor $sharedCatalogProcessor,
         ProductCollectionHelper $productCollectionHelper,
-        ParentChildProcessor $parentChildProcessor
+        ParentChildProcessor $parentChildProcessor,
+        CategoryCacheHelper $categoryCacheHelper,
+        AttributeCacheHelper $attributeCacheHelper,
+        StockHelper $stockHelper
     ) {
         parent::__construct(
             $configHelper,
@@ -88,6 +121,9 @@ class SharedCatalogProductSync extends AbstractProductSync
         $this->sharedCatalogProcessor = $sharedCatalogProcessor;
         $this->productCollectionHelper = $productCollectionHelper;
         $this->parentChildProcessor = $parentChildProcessor;
+        $this->categoryCacheHelper = $categoryCacheHelper;
+        $this->attributeCacheHelper = $attributeCacheHelper;
+        $this->stockHelper = $stockHelper;
     }
 
     /**
@@ -103,16 +139,19 @@ class SharedCatalogProductSync extends AbstractProductSync
     /**
      * Shared Catalog Product Data Full Sync (Staging phase).
      *
-     * @todo PERFORMANCE: This method could benefit from bulk category loading optimization
-     *       similar to stageFullSyncData(). Currently processes products one by one via getProductsBySku()
-     *       which causes N+1 queries. If shared catalog sync becomes a performance concern,
-     *       refactor to batch load products and use preloadCategoriesForProducts().
+     * Optimized implementation with:
+     * - Batch processing with pagination
+     * - Bulk SKU loading (avoids N+1 queries)
+     * - Category preloading per batch
+     * - Attribute caching
+     * - Stock status preloading
+     * - Progress tracking with stop request support
      *
      * @param int $sharedCatalogId
      * @param string|null $cronRun
-     * @return bool
+     * @return bool|string Returns true on success, false on failure, or stop message if stopped
      */
-    public function stageSharedCatalogFullSyncData(int $sharedCatalogId, $cronRun = null): bool
+    public function stageSharedCatalogFullSyncData(int $sharedCatalogId, $cronRun = null): bool|string
     {
         $lockAcquired = false;
         try {
@@ -121,6 +160,11 @@ class SharedCatalogProductSync extends AbstractProductSync
                 return false;
             }
             $lockAcquired = true;
+            
+            // Clear any stale stop request from previous runs
+            if (!$cronRun) {
+                $this->syncProgress->clearStopRequest();
+            }
             
             if (!$this->isModuleEnabled()) {
                 $this->logConfigError('Please enable module from backend configuration.');
@@ -136,135 +180,114 @@ class SharedCatalogProductSync extends AbstractProductSync
                 return true;
             }
             
-            $parentProductArray = [];
-            $childProductArray = [];
-            $unsetChildArray = [];
             $coveoSourceId = $getCredential[Constants::COVEO_SOURCE_ID];
             $apiKey = $getCredential[Constants::COVEO_API_KEY];
             $sourceId = $getCredential[Constants::COVEO_SOURCE_ID];
             $apiUrl = $this->configHelper->getCategoryApiUrl();
             $organizationId = $this->configHelper->getOrganizationId();
+            $sharedCatalogName = $getCredential[Constants::NAME] ?? "Shared Catalog {$sharedCatalogId}";
             
             if (!$this->hasValidCredentials($apiKey, $coveoSourceId)) {
-                $this->logConfigError('Please add credential to Coveo fields for Shared Catalog : ' . $getCredential[Constants::NAME]);
+                $this->logConfigError('Please add credential to Coveo fields for Shared Catalog : ' . $sharedCatalogName);
                 return true;
             }
             
-            foreach ($sharedCatalogProductData as $productSku) {
-                $productCollection = $this->productCollectionHelper->getProductsBySku($productSku);
-                $productCollectionArray = $this->parentChildProcessor->getParentChildData($productCollection);
-                foreach ($productCollectionArray as $key => $productdata) {
-                    if ($key == Constants::PARENT_PRODUCT_ARRAY) {
-                        foreach ($productdata as $productKey => $product) {
-                            if (count($product) > 2) {
-                                $parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$productKey] = $product;
-                            }
-                        }
-                    }
-                    if ($key == Constants::CHILD_PRODUCT_ARRAY) {
-                        foreach ($productdata as $productKey => $product) {
-                            $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$productKey] = $product;
-                        }
-                    }
-                    if ($key == Constants::UNSET_CHILD_ARRAY) {
-                        foreach ($productdata as $productKey => $product) {
-                            $unsetChildArray[Constants::UNSET_CHILD_ARRAY][$productKey] = $product;
-                        }
-                    }
-                }
+            // Get batch size from configuration (default 500)
+            $batchSize = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
+            if (empty($batchSize) || $batchSize <= 0) {
+                $batchSize = 500;
             }
             
-            if (isset($childProductArray[Constants::CHILD_PRODUCT_ARRAY]) && count($childProductArray[Constants::CHILD_PRODUCT_ARRAY]) > 0) {
-                foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $productCollection) {
-                    $keyArray = explode('_', $key);
-                    if (isset($parentProductArray[Constants::PARENT_PRODUCT_ARRAY]) && array_key_exists($keyArray[0], $parentProductArray[Constants::PARENT_PRODUCT_ARRAY])) {
-                        $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key] = $parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$keyArray[0]];
-                        $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::OBJECTTYPE] = Constants::VARIANT;
-                        $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_PARENT_ID] = $keyArray[1];
-                        $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_VARIANT_ID] = $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_SKUS] . '_' . $keyArray[1];
-                    }
-                }
-            }
+            $totalSkus = count($sharedCatalogProductData);
+            $totalPages = (int) ceil($totalSkus / $batchSize);
             
-            if (isset($unsetChildArray[Constants::UNSET_CHILD_ARRAY])) {
-                foreach ($unsetChildArray[Constants::UNSET_CHILD_ARRAY] as $child) {
-                    if (isset($parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$child])) {
-                        unset($parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$child]);
-                    }
-                }
-            }
+            $this->coveoLogger->info("Starting shared catalog full sync for '{$sharedCatalogName}': {$totalSkus} SKUs, batch size: {$batchSize}");
             
-            $parentProducts = $parentProductArray[Constants::PARENT_PRODUCT_ARRAY] ?? [];
-            $childProducts = $childProductArray[Constants::CHILD_PRODUCT_ARRAY] ?? [];
-            $productDataArray = $this->parentChildProcessor->getMergeParentChildData($parentProducts, $childProducts, $tableName);
-            
-            if ($cronRun) {
-                return true;
-            }
-            
-            $limitBatch = $this->configHelper->getFullSyncSharedCatalogLevelBatch();
-            $totalRecord = $this->syncTableHelper->getTableRecords($tableName, Constants::PENDING);
-            
-            if (empty($totalRecord)) {
-                return true;
-            }
-            
-            $totalRecordCount = count($totalRecord);
-            $totalBatch = 1;
-            if ($limitBatch) {
-                $getTotalBatch = $totalRecordCount / $limitBatch;
-                $totalBatch = (int) ceil($getTotalBatch);
-            }
-            
+            // Open stream for batch processing
             $openStream = $this->coveoStreamApi->getOpenStream(
                 $apiUrl, $apiKey, $organizationId, $sourceId
             );
             
             if ($openStream === null) {
+                $this->coveoLogger->error("Failed to open stream for shared catalog '{$sharedCatalogName}'");
                 return false;
             }
             
             $openStreamArray = json_decode($openStream);
-            for ($i = 1; $i <= $totalBatch; $i++) {
-                $recordArray = $this->syncTableHelper->getTableRecords(
-                    $tableName, Constants::PENDING, null, $limitBatch
+            if (
+                !is_object($openStreamArray)
+                || !isset($openStreamArray->streamId)
+                || !isset($openStreamArray->uploadUri)
+            ) {
+                $this->coveoLogger->error(
+                    "Failed to decode open stream response or missing required properties for shared catalog '{$sharedCatalogName}'"
                 );
-                if (!empty($recordArray)) {
-                    $recordProductData = [];
-                    $updateRecordIds = [];
-                    $uploadUri = null;
-                    foreach ($recordArray as $record) {
-                        $recordProductData[] = json_decode($record[Constants::JSON_STRING]);
-                        $updateRecordIds[] = $record[Constants::RECORD_ID];
-                    }
-                    if ($i == 1) {
-                        $uploadUri = $openStreamArray->uploadUri;
-                    }
-                    if ($i > 1) {
-                        $responseChunk = $this->coveoStreamApi->getChunkForStream(
-                            $apiUrl, $apiKey, $organizationId, $sourceId,
-                            $openStreamArray->streamId
-                        );
-                        if (!empty($responseChunk)) {
-                            $responseChunkArray = json_decode($responseChunk);
-                            $uploadUri = $responseChunkArray->uploadUri;
-                        }
-                    }
-                    $this->coveoSyncUploader->uploadToStream($recordProductData, $uploadUri, $apiKey);
-                    foreach ($updateRecordIds as $recordId) {
-                        $this->syncTableHelper->deleteSyncedRecords($tableName, $recordId);
-                    }
+                return false;
+            }
+            
+            // Pre-load attribute options once for shared catalog
+            $this->attributeCacheHelper->preloadAttributeOptions();
+            
+            // Initialize progress tracking
+            if (!$cronRun) {
+                $this->syncProgress->startSync($totalPages, $totalSkus, "shared_catalog_{$sharedCatalogId}", $sharedCatalogName);
+                $this->coveoLogger->info("Progress tracking started for shared catalog - View in admin: Coveo > Sync Monitor");
+            }
+            
+            // Split SKUs into batches and process
+            $skuBatches = array_chunk($sharedCatalogProductData, $batchSize);
+            
+            for ($page = 1; $page <= $totalPages; $page++) {
+                $result = $this->processSharedCatalogBatch(
+                    $page,
+                    $totalPages,
+                    $skuBatches[$page - 1],
+                    $tableName,
+                    $openStreamArray,
+                    $apiUrl,
+                    $apiKey,
+                    $organizationId,
+                    $sourceId,
+                    $cronRun
+                );
+                
+                if ($result === 'stopped') {
+                    // Ensure the Coveo stream is closed even when sync is stopped early
+                    $this->coveoStreamApi->getCloseStream(
+                        $apiUrl,
+                        $apiKey,
+                        $organizationId,
+                        $sourceId,
+                        $openStreamArray->streamId
+                    );
+                    return "Sync stopped by user after completing batch " . ($page - 1) . " of {$totalPages}";
                 }
             }
+            
+            // Close the stream after all batches
             $this->coveoStreamApi->getCloseStream(
                 $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
             );
+            
+            // Mark sync as completed (only in manual mode - cron mode has a second phase)
+            if (!$cronRun) {
+                $this->syncProgress->completeSync(true);
+            }
+            
+            $this->coveoLogger->info("Full sync completed for shared catalog '{$sharedCatalogName}': {$totalSkus} SKUs processed in {$totalPages} batches");
             
             return true;
         } catch (\Exception $e) {
             $this->handleException($e);
             return false;
         } finally {
+            // Always clear attribute cache to prevent memory leaks
+            try {
+                $this->attributeCacheHelper->clearAttributeCache();
+            } catch (\Exception $cacheException) {
+                $this->coveoLogger->error('Failed to clear attribute cache: ' . $cacheException->getMessage());
+            }
+            
             if ($lockAcquired) {
                 try {
                     $this->syncProgress->releaseFullSyncLock();
@@ -272,6 +295,203 @@ class SharedCatalogProductSync extends AbstractProductSync
                     $this->coveoLogger->error('Failed to release full sync lock: ' . $lockException->getMessage());
                 }
             }
+        }
+    }
+
+    /**
+     * Process a single batch of SKUs for shared catalog sync.
+     *
+     * @param int $page Current page number
+     * @param int $totalPages Total number of pages
+     * @param array $skuBatch Array of SKUs to process in this batch
+     * @param string $tableName Sync table name
+     * @param \stdClass $openStreamArray Stream connection data
+     * @param string $apiUrl Coveo API URL
+     * @param string $apiKey Coveo API key
+     * @param string $organizationId Coveo organization ID
+     * @param string $sourceId Coveo source ID
+     * @param string|null $cronRun Whether running from cron
+     * @return string|null Returns 'stopped' if sync was stopped, null otherwise
+     */
+    protected function processSharedCatalogBatch(
+        int $page,
+        int $totalPages,
+        array $skuBatch,
+        string $tableName,
+        \stdClass $openStreamArray,
+        string $apiUrl,
+        string $apiKey,
+        string $organizationId,
+        string $sourceId,
+        $cronRun
+    ): ?string {
+        // Check if sync should stop
+        if (!$cronRun && $this->syncProgress->shouldStop()) {
+            $this->coveoLogger->info("Shared catalog sync stopped by user request at batch {$page}/{$totalPages}");
+            $this->syncProgress->stopSync();
+            return 'stopped';
+        }
+        
+        $batchTimings = [];
+        $batchStart = microtime(true);
+        $batchSkuCount = count($skuBatch);
+        
+        $this->coveoLogger->info("Processing shared catalog batch {$page}/{$totalPages} ({$batchSkuCount} SKUs)");
+        
+        // OPTIMIZATION: Bulk load products by SKU array instead of N+1 queries
+        $sectionStart = microtime(true);
+        $productCollection = $this->productCollectionHelper->getProductsBySkuArray($skuBatch);
+        $batchTimings['bulk_load_products'] = round((microtime(true) - $sectionStart) * 1000);
+        
+        if ($productCollection === null || $productCollection->getSize() === 0) {
+            $this->coveoLogger->info("No products found for batch {$page}/{$totalPages}");
+            if (!$cronRun) {
+                // Mark the batch as successfully processed, but with zero matching products
+                $this->syncProgress->updateBatch($page, true, 0, $batchSkuCount);
+            }
+            return null;
+        }
+        
+        // OPTIMIZATION: Pre-load categories for this batch in bulk
+        $sectionStart = microtime(true);
+        $this->categoryCacheHelper->preloadCategoriesForProducts($productCollection);
+        $batchTimings['preload_categories'] = round((microtime(true) - $sectionStart) * 1000);
+        
+        // OPTIMIZATION: Pre-load stock status for all products in batch
+        $sectionStart = microtime(true);
+        $batchProductIds = [];
+        foreach ($productCollection as $product) {
+            $batchProductIds[] = $product->getEntityId();
+        }
+        $this->stockHelper->preloadStockStatus($batchProductIds);
+        $batchTimings['preload_stock'] = round((microtime(true) - $sectionStart) * 1000);
+        
+        // Process parent/child data
+        $sectionStart = microtime(true);
+        try {
+            $productCollectionArray = $this->parentChildProcessor->getParentChildData($productCollection);
+        } catch (\Exception $e) {
+            $this->coveoLogger->error("Error processing batch {$page}: " . $e->getMessage() . " - skipping to next batch");
+            if (!$cronRun) {
+                $this->syncProgress->updateBatch($page, false, 0, $batchSkuCount);
+            }
+            $this->clearBatchCaches($productCollection);
+            return null;
+        }
+        $batchTimings['get_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
+        
+        if (!$productCollectionArray || !isset($productCollectionArray[Constants::UNSET_CHILD_ARRAY])) {
+            $this->coveoLogger->error("Failed to get parent/child data for batch {$page} - marking as failed");
+            if (!$cronRun) {
+                $this->syncProgress->updateBatch($page, false, 0, $batchSkuCount);
+            }
+            $this->clearBatchCaches($productCollection);
+            return null;
+        }
+        
+        // Build merged product data
+        $sectionStart = microtime(true);
+        $parentProductArray = $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY] ?? [];
+        $childProductArray = $productCollectionArray[Constants::CHILD_PRODUCT_ARRAY] ?? [];
+        $unsetChildArray = $productCollectionArray[Constants::UNSET_CHILD_ARRAY] ?? [];
+        
+        // Apply child product transformations
+        if (!empty($childProductArray)) {
+            foreach ($childProductArray as $key => $_) {
+                $keyArray = explode('_', $key);
+                $parentKey = $keyArray[0] ?? null;
+                if ($parentKey !== null && array_key_exists($parentKey, $parentProductArray)) {
+                    $childProductArray[$key] = $parentProductArray[$parentKey];
+                    $childProductArray[$key][Constants::OBJECTTYPE] = Constants::VARIANT;
+                    // Empty string is valid fallback for orphan children without parent ID in key format
+                    $parentId = (count($keyArray) > 1) ? $keyArray[1] : '';
+                    $childProductArray[$key][Constants::EC_PARENT_ID] = $parentId;
+                    $childProductArray[$key][Constants::EC_VARIANT_ID] = ($childProductArray[$key][Constants::EC_SKUS] ?? '') . '_' . $parentId;
+                }
+            }
+        }
+        
+        // Remove products that are children from parent array
+        foreach ($unsetChildArray as $child) {
+            unset($parentProductArray[$child]);
+        }
+        
+        $productDataArray = $this->parentChildProcessor->getMergeParentChildData($parentProductArray, $childProductArray, $tableName);
+        $batchTimings['merge_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
+        
+        // Upload to Coveo stream (only in manual/non-cron mode - cron uses staging tables)
+        if (!$cronRun && count($productDataArray) > 0) {
+            $sectionStart = microtime(true);
+            
+            // Get upload URI
+            $uploadResult = $this->streamProcessor->getUploadUriWithRetry(
+                $page,
+                $totalPages,
+                $openStreamArray,
+                $apiUrl,
+                $apiKey,
+                $organizationId,
+                $sourceId,
+                $this->syncProgress
+            );
+            $uploadUri = $uploadResult['uploadUri'];
+            $retryCount = $uploadResult['retryCount'];
+            
+            if ($uploadUri) {
+                $batchTimings['get_upload_uri'] = round((microtime(true) - $sectionStart) * 1000);
+                $sectionStart = microtime(true);
+                
+                $this->coveoSyncUploader->uploadToStream($productDataArray, $uploadUri, $apiKey);
+                $batchTimings['coveo_upload'] = round((microtime(true) - $sectionStart) * 1000);
+                
+                // Log batch timing breakdown
+                $totalBatchTime = round((microtime(true) - $batchStart) * 1000);
+                $timingDetails = implode(', ', array_map(
+                    fn($k, $v) => "{$k}={$v}ms",
+                    array_keys($batchTimings),
+                    array_values($batchTimings)
+                ));
+                $this->coveoLogger->info("[PERF] Shared Catalog Batch {$page}/{$totalPages}: {$totalBatchTime}ms total - {$timingDetails}");
+                
+                $this->coveoLogger->info("Shared catalog batch {$page}/{$totalPages} synced successfully");
+                try {
+                    $failedProductsInBatch = $productCollectionArray['failed_product_count'] ?? 0;
+                    $this->syncProgress->updateBatch($page, true, $retryCount, $failedProductsInBatch);
+                } catch (\Exception $e) {
+                    $this->coveoLogger->error("Failed to update progress for batch {$page}: " . $e->getMessage());
+                }
+            } else {
+                try {
+                    $this->syncProgress->updateBatch($page, false, $retryCount, $batchSkuCount);
+                } catch (\Exception $e) {
+                    $this->coveoLogger->error("Failed to update progress for batch {$page}: " . $e->getMessage());
+                }
+            }
+        }
+        
+        $this->clearBatchCaches($productCollection);
+        
+        return null;
+    }
+
+    /**
+     * Clear caches after processing a batch.
+     *
+     * @param \Magento\Catalog\Model\ResourceModel\Product\Collection|null $batchCollection
+     * @return void
+     */
+    protected function clearBatchCaches(?\Magento\Catalog\Model\ResourceModel\Product\Collection $batchCollection): void
+    {
+        if ($batchCollection !== null) {
+            $batchCollection->clear();
+        }
+        unset($batchCollection);
+        
+        $this->categoryCacheHelper->clearCategoryCache();
+        $this->stockHelper->clearStockCache();
+        
+        if (function_exists('gc_collect_cycles')) {
+            gc_collect_cycles();
         }
     }
 
