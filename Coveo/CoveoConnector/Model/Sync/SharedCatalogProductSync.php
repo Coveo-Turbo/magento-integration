@@ -214,6 +214,16 @@ class SharedCatalogProductSync extends AbstractProductSync
             }
             
             $openStreamArray = json_decode($openStream);
+            if (
+                !is_object($openStreamArray)
+                || !isset($openStreamArray->streamId)
+                || !isset($openStreamArray->uploadUri)
+            ) {
+                $this->coveoLogger->error(
+                    "Failed to decode open stream response or missing required properties for shared catalog '{$sharedCatalogName}'"
+                );
+                return false;
+            }
             
             // Pre-load attribute options once for shared catalog
             $this->attributeCacheHelper->preloadAttributeOptions();
@@ -242,6 +252,14 @@ class SharedCatalogProductSync extends AbstractProductSync
                 );
                 
                 if ($result === 'stopped') {
+                    // Ensure the Coveo stream is closed even when sync is stopped early
+                    $this->coveoStreamApi->getCloseStream(
+                        $apiUrl,
+                        $apiKey,
+                        $organizationId,
+                        $sourceId,
+                        $openStreamArray->streamId
+                    );
                     return "Sync stopped by user after completing batch " . ($page - 1) . " of {$totalPages}";
                 }
             }
