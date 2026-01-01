@@ -269,9 +269,6 @@ class SharedCatalogProductSync extends AbstractProductSync
                 $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
             );
             
-            // Clear attribute cache
-            $this->attributeCacheHelper->clearAttributeCache();
-            
             // Mark sync as completed
             if (!$cronRun) {
                 $this->syncProgress->completeSync(true);
@@ -284,6 +281,13 @@ class SharedCatalogProductSync extends AbstractProductSync
             $this->handleException($e);
             return false;
         } finally {
+            // Always clear attribute cache to prevent memory leaks
+            try {
+                $this->attributeCacheHelper->clearAttributeCache();
+            } catch (\Exception $cacheException) {
+                $this->coveoLogger->error('Failed to clear attribute cache: ' . $cacheException->getMessage());
+            }
+            
             if ($lockAcquired) {
                 try {
                     $this->syncProgress->releaseFullSyncLock();

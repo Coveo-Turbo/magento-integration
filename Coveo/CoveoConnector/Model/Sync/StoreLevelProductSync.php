@@ -253,6 +253,14 @@ class StoreLevelProductSync extends AbstractProductSync
                 );
                 
                 if ($result === 'stopped') {
+                    // Ensure the Coveo stream is closed even when sync is stopped early
+                    $this->coveoStreamApi->getCloseStream(
+                        $apiUrl,
+                        $apiKey,
+                        $organizationId,
+                        $sourceId,
+                        $openStreamArray->streamId
+                    );
                     return "Sync stopped by user after completing batch " . ($page - 1) . " of {$totalPages}";
                 }
             }
@@ -261,9 +269,6 @@ class StoreLevelProductSync extends AbstractProductSync
             $this->coveoStreamApi->getCloseStream(
                 $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
             );
-            
-            // Clear attribute cache
-            $this->attributeCacheHelper->clearAttributeCache();
             
             // Mark sync as completed
             $this->syncProgress->completeSync(true);
@@ -275,6 +280,13 @@ class StoreLevelProductSync extends AbstractProductSync
             $this->handleException($e);
             return false;
         } finally {
+            // Always clear attribute cache to prevent memory leaks
+            try {
+                $this->attributeCacheHelper->clearAttributeCache();
+            } catch (\Exception $cacheException) {
+                $this->coveoLogger->error('Failed to clear attribute cache: ' . $cacheException->getMessage());
+            }
+            
             if ($lockAcquired) {
                 try {
                     $this->syncProgress->releaseFullSyncLock();
