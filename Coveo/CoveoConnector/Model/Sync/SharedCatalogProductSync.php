@@ -151,7 +151,7 @@ class SharedCatalogProductSync extends AbstractProductSync
      * @param string|null $cronRun
      * @return bool|string Returns true on success, false on failure, or stop message if stopped
      */
-    public function stageSharedCatalogFullSyncData(int $sharedCatalogId, $cronRun = null)
+    public function stageSharedCatalogFullSyncData(int $sharedCatalogId, $cronRun = null): bool|string
     {
         $lockAcquired = false;
         try {
@@ -376,11 +376,13 @@ class SharedCatalogProductSync extends AbstractProductSync
         if (!empty($childProductArray)) {
             foreach ($childProductArray as $key => $productData) {
                 $keyArray = explode('_', $key);
-                if (array_key_exists($keyArray[0], $parentProductArray)) {
-                    $childProductArray[$key] = $parentProductArray[$keyArray[0]];
+                $parentKey = $keyArray[0] ?? null;
+                if ($parentKey !== null && array_key_exists($parentKey, $parentProductArray)) {
+                    $childProductArray[$key] = $parentProductArray[$parentKey];
                     $childProductArray[$key][Constants::OBJECTTYPE] = Constants::VARIANT;
-                    $childProductArray[$key][Constants::EC_PARENT_ID] = $keyArray[1] ?? '';
-                    $childProductArray[$key][Constants::EC_VARIANT_ID] = ($childProductArray[$key][Constants::EC_SKUS] ?? '') . '_' . ($keyArray[1] ?? '');
+                    $parentId = (count($keyArray) > 1) ? $keyArray[1] : '';
+                    $childProductArray[$key][Constants::EC_PARENT_ID] = $parentId;
+                    $childProductArray[$key][Constants::EC_VARIANT_ID] = ($childProductArray[$key][Constants::EC_SKUS] ?? '') . '_' . $parentId;
                 }
             }
         }
@@ -451,10 +453,10 @@ class SharedCatalogProductSync extends AbstractProductSync
     /**
      * Clear caches after processing a batch.
      *
-     * @param mixed $batchCollection
+     * @param \Magento\Catalog\Model\ResourceModel\Product\Collection|null $batchCollection
      * @return void
      */
-    protected function clearBatchCaches($batchCollection): void
+    protected function clearBatchCaches(?\Magento\Catalog\Model\ResourceModel\Product\Collection $batchCollection): void
     {
         if ($batchCollection !== null) {
             $batchCollection->clear();

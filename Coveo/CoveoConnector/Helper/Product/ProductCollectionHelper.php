@@ -208,8 +208,12 @@ class ProductCollectionHelper
                 );
             }
 
-            // Commerce Cloud uses staging tables with multiple rows per entity_id
-            // Filter for currently active versions only
+            // Commerce Cloud uses staging tables with multiple rows per entity_id (different row_id values)
+            // We filter for currently active versions where updated_in = 2147483647 (max 32-bit int)
+            // This means the version is currently active with no scheduled expiration
+            // This prevents "Item with the same ID already exists" errors from duplicate entity_ids
+            // and ensures we only index the live/active version of each product
+            // Only apply this filter if the updated_in column exists (Commerce Cloud only, not Open Source)
             $connection = $collection->getResource()->getConnection();
             $tableName = $collection->getResource()->getEntityTable();
             if ($connection->tableColumnExists($tableName, 'updated_in')) {
