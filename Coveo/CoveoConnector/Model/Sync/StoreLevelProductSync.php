@@ -132,7 +132,7 @@ class StoreLevelProductSync extends AbstractProductSync
      * @param bool $skipLock Skip lock acquisition (used when called from a method that already holds the lock)
      * @return bool|string
      */
-    public function stageFullSyncData($cronRun = null, $skipLock = false)
+    public function stageFullSyncData($cronRun = null, $skipLock = false): bool|string
     {
         $lockAcquired = false;
         try {
@@ -194,7 +194,7 @@ class StoreLevelProductSync extends AbstractProductSync
             
             // Get batch size from configuration (default 500)
             $batchSize = $this->configHelper->getFullSyncStoreLevelBatch($store->getId());
-            if (empty($batchSize)) {
+            if (empty($batchSize) || $batchSize <= 0) {
                 $batchSize = 500;
             }
             
@@ -225,6 +225,16 @@ class StoreLevelProductSync extends AbstractProductSync
             }
             
             $openStreamArray = json_decode($openStream);
+            if (
+                !is_object($openStreamArray)
+                || !isset($openStreamArray->streamId)
+                || !isset($openStreamArray->uploadUri)
+            ) {
+                $this->coveoLogger->error(
+                    "Failed to decode open stream response or missing required properties for store {$store->getCode()}"
+                );
+                return false;
+            }
             
             // Pre-load attribute options once per store
             $this->attributeCacheHelper->preloadAttributeOptions($store->getId());
