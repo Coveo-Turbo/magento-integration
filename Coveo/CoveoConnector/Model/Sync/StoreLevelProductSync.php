@@ -280,8 +280,10 @@ class StoreLevelProductSync extends AbstractProductSync
                 $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
             );
             
-            // Mark sync as completed
-            $this->syncProgress->completeSync(true);
+            // Mark sync as completed (only in manual mode - cron mode has a second phase)
+            if (!$cronRun) {
+                $this->syncProgress->completeSync(true);
+            }
             
             $this->coveoLogger->info("Full sync completed for store {$store->getCode()}: {$totalProducts} products processed in {$totalPages} batches");
             

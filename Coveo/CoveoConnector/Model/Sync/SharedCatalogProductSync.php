@@ -269,7 +269,7 @@ class SharedCatalogProductSync extends AbstractProductSync
                 $apiUrl, $apiKey, $organizationId, $sourceId, $openStreamArray->streamId
             );
             
-            // Mark sync as completed
+            // Mark sync as completed (only in manual mode - cron mode has a second phase)
             if (!$cronRun) {
                 $this->syncProgress->completeSync(true);
             }
