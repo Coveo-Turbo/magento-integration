@@ -173,4 +173,56 @@ class ProductCollectionHelper
             return null;
         }
     }
+
+    /**
+     * Get Product collection by multiple SKUs (bulk loading)
+     *
+     * This method is optimized for loading many products at once,
+     * avoiding N+1 query issues when iterating over SKU lists.
+     *
+     * @param array $productSkus Array of product SKUs to load
+     * @param int|null $storeId Optional store ID to filter by
+     * @param callable|null $sendEmailCallback Optional callback for error notifications
+     * @return \Magento\Catalog\Model\ResourceModel\Product\Collection|null
+     */
+    public function getProductsBySkuArray(array $productSkus, $storeId = null, $sendEmailCallback = null)
+    {
+        try {
+            if (empty($productSkus)) {
+                return null;
+            }
+
+            $collection = $this->productCollectionFactory->create();
+            $collection->addAttributeToSelect('*');
+            $collection->addFieldToFilter(self::SKU, ['in' => $productSkus]);
+            
+            if ($storeId) {
+                $collection->addStoreFilter($storeId);
+            }
+
+            // Filter by enabled status if configured
+            if ($this->getSyncEnabledOnly()) {
+                $collection->addAttributeToFilter(
+                    'status',
+                    \Magento\Catalog\Model\Product\Attribute\Source\Status::STATUS_ENABLED
+                );
+            }
+
+            // Commerce Cloud uses staging tables with multiple rows per entity_id
+            // Filter for currently active versions only
+            $connection = $collection->getResource()->getConnection();
+            $tableName = $collection->getResource()->getEntityTable();
+            if ($connection->tableColumnExists($tableName, 'updated_in')) {
+                $collection->getSelect()->where('e.updated_in = ?', 2147483647);
+            }
+
+            return $collection;
+        } catch (\Exception $e) {
+            $this->coveoLogger->error($e->getMessage());
+            if ($sendEmailCallback !== null) {
+                $sendEmailCallback($e->getMessage(), 'error', null);
+            }
+            return null;
+        }
+    }
 }
