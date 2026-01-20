@@ -14,7 +14,7 @@ DB_HOST="localhost"
 DB_USER="root"
 DB_PASS="magento"
 DB_NAME="magento"
-BATCH_SIZE=50000
+BATCH_SIZE=200000
 
 echo "Starting Commerce Cloud to OSS migration (with batching)..."
 
@@ -341,15 +341,24 @@ echo ""
 echo "✓ Migration completed successfully!"
 
 echo ""
-echo "=== Magento CLI steps (required for Coveo triggers/indexer) ==="
-echo "Running setup:upgrade (non-fatal if it fails)..."
-set +e
-docker exec "${PHP_CONTAINER}" bin/magento setup:upgrade
-upgrade_rc=$?
-set -e
-if [ "${upgrade_rc}" -ne 0 ]; then
-    echo "⚠ setup:upgrade failed (rc=${upgrade_rc}). Continuing; triggers/indexer steps may still work."
+echo "=== Updating Coveo Connector (ensures indexers are available) ==="
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+if [ -f "${SCRIPT_DIR}/update_connector.sh" ]; then
+    bash "${SCRIPT_DIR}/update_connector.sh"
+else
+    echo "⚠ update_connector.sh not found at ${SCRIPT_DIR}/update_connector.sh"
 fi
+
+echo ""
+echo "=== Magento CLI steps (required for Coveo triggers/indexer) ==="
+# echo "Running setup:upgrade (non-fatal if it fails)..."
+# set +e
+# docker exec "${PHP_CONTAINER}" bin/magento setup:upgrade
+# upgrade_rc=$?
+# set -e
+# if [ "${upgrade_rc}" -ne 0 ]; then
+#     echo "⚠ setup:upgrade failed (rc=${upgrade_rc}). Continuing; triggers/indexer steps may still work."
+# fi
 
 echo "Running cache:clean (non-fatal if it fails)..."
 set +e
