@@ -6,14 +6,14 @@
  * @package: Coveo/CoveoConnector
  * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
  * See COPYING.txt for license details.
- * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
  */
 
 namespace Coveo\CoveoConnector\Cron;
 
-use Coveo\CoveoConnector\Helper\Data;
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Model\Sync\ProductSync;
+use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
@@ -22,11 +22,6 @@ use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
  */
 class ProductDataSync
 {
-    /**
-     * @var Data
-     */
-    protected $dataHelper;
-
     /**
      * @var ProductSync
      */
@@ -38,19 +33,23 @@ class ProductDataSync
     protected $coveoLogger;
 
     /**
-     * @param Data $dataHelper
+     * @var SyncProgress
+     */
+    protected $syncProgress;
+
+    /**
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
+     * @param SyncProgress $syncProgress
      */
     public function __construct(
-        Data $dataHelper,
         ProductSync $productSync,
-        CoveoLogger $coveoLogger
-    )
-    {
-        $this->dataHelper = $dataHelper;
+        CoveoLogger $coveoLogger,
+        SyncProgress $syncProgress
+    ) {
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
+        $this->syncProgress = $syncProgress;
     }
 
     /**
@@ -59,10 +58,32 @@ class ProductDataSync
     public function execute()
     {
         try {
-            $this->productSync->deltaSyncToCoveo('U');
-            return true;
+            // Check if a full sync is currently running - skip delta sync to avoid conflicts
+            if ($this->syncProgress->isFullSyncRunning()) {
+                $this->coveoLogger->info('Skipping ProductDataSync: Full sync is currently running');
+                return true;
+            }
+            
+            // Acquire lock to prevent concurrent delta syncs
+            // (runDeltaSync() does not handle locking internally)
+            if (!$this->syncProgress->acquireDeltaSyncLock()) {
+                $this->coveoLogger->info('Skipping ProductDataSync: Another sync is currently running');
+                return true;
+            }
+            
+            try {
+                $this->productSync->processDeltaSync('U');
+                return true;
+            } finally {
+                try {
+                    $this->syncProgress->releaseDeltaSyncLock();
+                } catch (\Exception $lockException) {
+                    $this->coveoLogger->error('Failed to release delta sync lock: ' . $lockException->getMessage());
+                }
+            }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
+            return false;
         }
     }
 }

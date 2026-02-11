@@ -7,13 +7,13 @@
 * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
 * See COPYING.txt for license details.
 * @license: Magento Enterprise Edition (MEE) license
-* @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+* @author: Perficient and Coveo
 * @keywords: Module Coveo_CoveoConnector
 */
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
-    <module name="Coveo_CoveoConnector" setup_version='1.0.0'>
+    <module name="Coveo_CoveoConnector" setup_version='1.7.2'>
         <sequence>
             <module name="Magento_CatalogSearch"/>
             <module name="Magento_Search"/>

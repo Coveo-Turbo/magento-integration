@@ -6,7 +6,7 @@
  * @package: Coveo/CoveoConnector
  * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
  * SSee COPYING.txt for license details.
- * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
  */
 
@@ -16,7 +16,8 @@ use Magento\Framework\Model\AbstractModel;
 use Magento\Framework\Setup\SchemaSetupInterface;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Ddl\Table;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 /**
@@ -31,9 +32,9 @@ class CreateDropTable extends AbstractModel
     protected $setup;
 
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
 
     /**
      * @var CoveoLogger
@@ -42,17 +43,17 @@ class CreateDropTable extends AbstractModel
 
     /**
      * @param SchemaSetupInterface $setup
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
      * @param CoveoLogger $coveoLogger
      */
     public function __construct(
         SchemaSetupInterface $setup,
-        Data $dataHelper,
+        EmailHelper $emailHelper,
         CoveoLogger $coveoLogger
     )
     {
         $this->setup = $setup;
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
         $this->coveoLogger = $coveoLogger;
     }
 
@@ -74,43 +75,43 @@ class CreateDropTable extends AbstractModel
                 $table = $installer->getConnection()->newTable(
                     $storeTable
                 )->addColumn(
-                    Data::RECORD_ID,
+                    Constants::RECORD_ID,
                     Table::TYPE_INTEGER,
                     null,
                     ['identity' => true, 'nullable' => false, 'primary' => true],
                     'Coveo Record Sync Id'
                 )->addColumn(
-                    Data::PRODUCT_SKU,
+                    Constants::PRODUCT_SKU,
                     Table::TYPE_TEXT,
                     100,
                     ['nullable' => true, 'default' => null],
                     'Product SKU'
                 )->addColumn(
-                    Data::PARENT_ID,
+                    Constants::PARENT_ID,
                     Table::TYPE_INTEGER,
                     null,
                     ['nullable' => true, 'default' => null],
                     'Parent Id'
                 )->addColumn(
-                    Data::SYNC_STATUS,
+                    Constants::SYNC_STATUS,
                     Table::TYPE_TEXT,
                     10,
                     ['nullable' => true, 'default' => null],
                     'Sync Status'
                 )->addColumn(
-                    Data::JSON_STRING,
+                    Constants::JSON_STRING,
                     Table::TYPE_TEXT,
                     '2M',
                     ['nullable' => true, 'default' => null],
                     'Product JSON String'
                 )->addColumn(
-                    Data::ACTION,
+                    Constants::ACTION,
                     Table::TYPE_TEXT,
                     2,
                     ['nullable' => true, 'default' => null],
                     'Sync Action'
                 )->addColumn(
-                    Data::TIMESTAMP,
+                    Constants::TIMESTAMP,
                     Table::TYPE_TIMESTAMP,
                     null,
                     ['nullable' => false, 'default' => Table::TIMESTAMP_INIT],
@@ -118,16 +119,16 @@ class CreateDropTable extends AbstractModel
                 )->addIndex(
                     $installer->getIdxName(
                         $storeTable,
-                        [Data::RECORD_ID]
+                        [Constants::RECORD_ID]
                     ),
-                    [Data::RECORD_ID]
+                    [Constants::RECORD_ID]
                 )->addIndex(
                     $installer->getIdxName(
                         'product_sku_parent_id',
-                        [Data::PRODUCT_SKU,Data::PARENT_ID],
+                        [Constants::PRODUCT_SKU, Constants::PARENT_ID],
                         AdapterInterface::INDEX_TYPE_UNIQUE
                     ),
-                    [Data::PRODUCT_SKU,Data::PARENT_ID],
+                    [Constants::PRODUCT_SKU, Constants::PARENT_ID],
                     ['type' => AdapterInterface::INDEX_TYPE_UNIQUE]
                 );
                 $installer->getConnection()->createTable($table);
@@ -135,7 +136,7 @@ class CreateDropTable extends AbstractModel
             }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         return true;
     }
@@ -157,7 +158,7 @@ class CreateDropTable extends AbstractModel
             $installer->endSetup();
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
     }
 }

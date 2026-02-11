@@ -7,7 +7,7 @@
  * @package: Coveo/CoveoConnector
  * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
  * See COPYING.txt for license details.
- * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
  */
 -->
@@ -20,5 +20,24 @@
                 <debug_mode>0</debug_mode>
             </general>
         </coveo>
+        <coveoconnector>
+            <general>
+                <use_product_variants>0</use_product_variants>
+                <sync_enabled_only>1</sync_enabled_only>
+            </general>
+            <field_configuration_tab>
+                <dictionary_fields>price,special_price</dictionary_fields>
+            </field_configuration_tab>
+            <store_sync_tab>
+                <primary_store_view></primary_store_view>
+                <dictionary_stores></dictionary_stores>
+            </store_sync_tab>
+            <category_filter_tab>
+                <category_filter_enabled>0</category_filter_enabled>
+                <category_filter_action>exclude</category_filter_action>
+                <category_filter_attribute>am_exclude_from_filter</category_filter_attribute>
+                <category_filter_condition>1</category_filter_condition>
+            </category_filter_tab>
+        </coveoconnector>
     </default>
 </config>

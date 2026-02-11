@@ -6,7 +6,7 @@
  * @package: Coveo/CoveoConnector
  * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
  * See COPYING.txt for license details.
- * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
  */
 
@@ -15,8 +15,10 @@ namespace Coveo\CoveoConnector\Observer\Backend;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Quote\Model\ResourceModel\Quote;
 use Magento\Store\Model\StoreManagerInterface;
-use Coveo\CoveoConnector\Helper\Data;
-use Coveo\CoveoConnector\Model\ProductSync;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 class CatalogProductSaveAfterObserver implements ObserverInterface
@@ -27,9 +29,14 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
     protected $quote;
 
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
 
     /**
      * @var StoreManagerInterface
@@ -37,35 +44,54 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
     protected $storeManager;
 
     /**
-     * @var ProductSync
-     */
-    protected $productSync;
-
-    /**
      * @var CoveoLogger
      */
     protected $coveoLogger;
 
     /**
+     * @var ProductCollectionHelper
+     */
+    protected $productCollectionHelper;
+
+    /**
+     * @var \Coveo\CoveoConnector\Helper\Product\ParentChildProcessor
+     */
+    protected $parentChildProcessor;
+
+    /**
+     * @var \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper
+     */
+    protected $syncTableHelper;
+
+    /**
      * @param Quote $quote
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
+     * @param ConfigHelper $configHelper
      * @param StoreManagerInterface $storeManager
-     * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
+     * @param ProductCollectionHelper $productCollectionHelper
+     * @param \Coveo\CoveoConnector\Helper\Product\ParentChildProcessor $parentChildProcessor
+     * @param \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper $syncTableHelper
      */
     public function __construct(
         Quote $quote,
-        Data $dataHelper,
+        EmailHelper $emailHelper,
+        ConfigHelper $configHelper,
         StoreManagerInterface $storeManager,
-        ProductSync $productSync,
-        CoveoLogger $coveoLogger
+        CoveoLogger $coveoLogger,
+        ProductCollectionHelper $productCollectionHelper,
+        \Coveo\CoveoConnector\Helper\Product\ParentChildProcessor $parentChildProcessor,
+        \Coveo\CoveoConnector\Helper\Sync\SyncTableHelper $syncTableHelper
     )
     {
         $this->quote = $quote;
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
+        $this->configHelper = $configHelper;
         $this->storeManager = $storeManager;
-        $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
+        $this->productCollectionHelper = $productCollectionHelper;
+        $this->parentChildProcessor = $parentChildProcessor;
+        $this->syncTableHelper = $syncTableHelper;
     }
 
     /**
@@ -94,47 +120,33 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
         $sku = $product->getSku();
         $productId = $product->getId();
         $productStatus = $product->getStatus();
-        $sharedCatalogIds = $product->getSharedCatalog();
-        $isEnabled = $this->dataHelper->isActive();
+        $isEnabled = $this->configHelper->isActive();
         if ($isEnabled) {
             try {
-                foreach ($product->getWebsiteIds() as $websiteId) {
-                    $storeData = $this->storeManager->getWebsite($websiteId)->getStores();
-                    foreach ($storeData as $store) {
-                        $apiKey = $this->dataHelper->getApiKey($store->getId());
-                        $sourceId = $this->dataHelper->getSourceId($store->getId());
-                        $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                        $dataIndex = $this->dataHelper->getDataIndex($store->getId());
-                        if ($dataIndex) {
-                            if (!empty($apiKey) && !empty($sourceId)) {
-                                $productCollection = $this->dataHelper->getProductsBySku($sku, $store->getCode());
-                                $productCollectionArray = $this->productSync->getParentChildData($productCollection);
-                                $this->productSync->manageProductCollection($productCollectionArray, $productId, $sku, $tableName);
-                            } else {
-                                $message = __('Please add credential to Coveo fields for Store : '). $store->getCode();
-                                $this->coveoLogger->info($message);
-                            }
-                        } else {
-                            $message = __('Please enable product data index from backend configuration.');
-                            $this->coveoLogger->info($message);
-                        }
+                // Use single table for all products (dictionary fields handle per-store values)
+                $apiKey = $this->configHelper->getApiKey();
+                $sourceId = $this->configHelper->getSourceId();
+                $tableName = Constants::COVEO_RECORD_TABLE;
+                $dataIndex = $this->configHelper->getDataIndex();
+                
+                if ($dataIndex) {
+                    if (!empty($apiKey) && !empty($sourceId)) {
+                        // Get product collection using primary store for dictionary field support
+                        $primaryStoreId = $this->configHelper->getPrimaryStoreId();
+                        $primaryStore = $this->storeManager->getStore($primaryStoreId);
+                        $productCollection = $this->productCollectionHelper->getProductsBySku($sku, $primaryStore->getCode());
+                        $productCollectionArray = $this->parentChildProcessor->getParentChildData($productCollection, $primaryStoreId);
+                        $this->parentChildProcessor->manageProductCollection($productCollectionArray, $productId, $sku, $tableName);
+                    } else {
+                        $message = __('Please add credential to Coveo fields');
+                        $this->coveoLogger->info($message);
                     }
+                } else {
+                    $message = __('Please enable product data index from backend configuration.');
+                    $this->coveoLogger->info($message);
                 }
-                if (!empty($sharedCatalogIds)) {
-                    foreach ($sharedCatalogIds as $sharedCatalogId) {
-                        $sharedCatalogData = $this->productSync->getSharedCatalog($sharedCatalogId);
-                        if (!empty($sharedCatalogData[Data::CREDENTIAL])) {
-                            $apiKey = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_API_KEY];
-                            $sourceId = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_SOURCE_ID];
-                            $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-                            if (!empty($apiKey) && !empty($sourceId)) {
-                                $productCollection = $this->dataHelper->getProductsBySku($sku);
-                                $productCollectionArray = $this->productSync->getParentChildData($productCollection);
-                                $this->productSync->manageProductCollection($productCollectionArray, $productId, $sku, $tableName);
-                            }
-                        }
-                    }
-                }
+                
+                // Handle website unassignment - mark for deletion in single table
                 $oldWebsites = $product->getOrigData('coveo_store_website');
                 $newWebsites = $product->getData('coveo_store_website');
                 $oldWebsiteArray = array();
@@ -147,57 +159,14 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                 }
                 $unassignedProductArray = array_diff($oldWebsiteArray, $newWebsiteArray);
                 if (!empty($unassignedProductArray)) {
-                    foreach ($unassignedProductArray as $websiteId) {
-                        $storeData = $this->storeManager->getWebsite($websiteId)->getStores();
-                        foreach ($storeData as $store) {
-                            $apiKey = $this->dataHelper->getApiKey($store->getId());
-                            $sourceId = $this->dataHelper->getSourceId($store->getId());
-                            $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
-                            $dataIndex = $this->dataHelper->getDataIndex($store->getId());
-                            if ($dataIndex) {
-                                if (!empty($apiKey) && !empty($sourceId)) {
-                                    $this->productSync->setDisableProduct($tableName, $sku);
-                                } else {
-                                    $message = __('Please add credential to Coveo fields for Store : ') . $store->getCode();
-                                    $this->coveoLogger->info($message);
-                                }
-                            } else {
-                                $message = __('Please enable product data index from backend configuration.');
-                                $this->coveoLogger->info($message);
-                            }
-                        }
-                    }
-                }
-                $oldSharedCatalog = $product->getOrigData('coveo_shared_catalog');
-                $newSharedCatalog = $product->getData('coveo_shared_catalog');
-                $oldSharedCatalogArray = array();
-                $newSharedCatalogArray = array();
-                if (isset($oldSharedCatalog)) {
-                    $oldSharedCatalogArray = explode(',', $oldSharedCatalog);
-                }
-                if (isset($newSharedCatalog)) {
-                    $newSharedCatalogArray = explode(',', $newSharedCatalog);
-                }
-                $unassignedSharedCatalogArray = array_diff($oldSharedCatalogArray, $newSharedCatalogArray);
-                if (!empty($unassignedSharedCatalogArray)) {
-                    foreach ($unassignedSharedCatalogArray as $sharedCatalogId) {
-                        $sharedCatalogData = $this->productSync->getSharedCatalog($sharedCatalogId);
-                        if (!empty($sharedCatalogData[Data::CREDENTIAL])) {
-                            $apiKey = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_API_KEY];
-                            $sourceId = $sharedCatalogData[Data::CREDENTIAL][Data::COVEO_SOURCE_ID];
-                            $tableName = Data::COVEO_RECORD_SHARED_CATALOG_TABLE . $sharedCatalogId;
-                            if (!empty($apiKey) && !empty($sourceId)) {
-                                $this->productSync->setDisableProduct($tableName, $sku);
-                            } else {
-                                $message = __('Please add credential to Coveo fields for Shared Catalog : ') . $sharedCatalogId;
-                                $this->coveoLogger->info($message);
-                            }
-                        }
+                    // Product unassigned from website(s) - mark for deletion in single table
+                    if (!empty($apiKey) && !empty($sourceId)) {
+                        $this->syncTableHelper->setDisableProduct($tableName, $sku);
                     }
                 }
             } catch (\Exception $e) {
                 $this->coveoLogger->error($e->getMessage());
-                $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+                $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             }
         }
         $this->_recollectQuotes($productId, $productStatus);

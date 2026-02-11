@@ -6,7 +6,7 @@
  * @package: Coveo/CoveoConnector
  * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
  * SSee COPYING.txt for license details.
- * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
  */
 
@@ -17,7 +17,9 @@ use Magento\Framework\Event\Observer as EventObserver;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\Config\Storage\WriterInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
+use Coveo\CoveoConnector\Helper\Config\ConfigHelper;
 use Coveo\CoveoConnector\Model\CreateDropTable;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
@@ -43,9 +45,14 @@ class ConfigChange implements ObserverInterface
     protected $storeRepository;
 
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
+
+    /**
+     * @var ConfigHelper
+     */
+    protected $configHelper;
 
     /**
      * @var CreateDropTable
@@ -61,7 +68,8 @@ class ConfigChange implements ObserverInterface
      * @param RequestInterface $request
      * @param WriterInterface $configWriter
      * @param StoreRepositoryInterface $storeRepository
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
+     * @param ConfigHelper $configHelper
      * @param CreateDropTable $createDropTable
      * @param CoveoLogger $coveoLogger
      */
@@ -69,7 +77,8 @@ class ConfigChange implements ObserverInterface
         RequestInterface $request,
         WriterInterface $configWriter,
         StoreRepositoryInterface $storeRepository,
-        Data $dataHelper,
+        EmailHelper $emailHelper,
+        ConfigHelper $configHelper,
         CreateDropTable $createDropTable,
         CoveoLogger $coveoLogger
     )
@@ -77,7 +86,8 @@ class ConfigChange implements ObserverInterface
         $this->request = $request;
         $this->configWriter = $configWriter;
         $this->storeRepository = $storeRepository;
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
+        $this->configHelper = $configHelper;
         $this->createDropTable = $createDropTable;
         $this->coveoLogger = $coveoLogger;
     }
@@ -90,34 +100,24 @@ class ConfigChange implements ObserverInterface
      */
     public function execute(EventObserver $observer)
     {
-        $isEnabled = $this->dataHelper->isActive();
+        $isEnabled = $this->configHelper->isActive();
         if ($isEnabled) {
             try {
-                foreach ($this->storeRepository->getList() as $store) {
-                    if ($store->getId() == 0) continue;
-                    $apiKeyArray = $this->dataHelper->getStoreConfig($store->getId(), Data::XML_PATH_API_KEY);
-                    $sourceIdArray = $this->dataHelper->getStoreConfig($store->getId(), Data::XML_PATH_SOURCE_ID);
-                    if (!empty($apiKeyArray)) {
-                        $apiKey = $apiKeyArray['value'];
-                    } else {
-                        $apiKey = '';
-                    }
-                    if (!empty($sourceIdArray)) {
-                        $sourceId = $sourceIdArray['value'];
-                    } else {
-                        $sourceId = '';
-                    }
-                    $tableName = Data::COVEO_RECORD_TABLE . $store->getCode();
+                // Get API key and Source ID from default scope
+                $apiKey = $this->configHelper->getApiKey();
+                $sourceId = $this->configHelper->getSourceId();
 
-                    if (!empty($apiKey) && !empty($sourceId)) {
-                        $this->createDropTable->getCreateTable($tableName);
-                    } else {
-                        $this->createDropTable->getDropTable($tableName);
-                    }
+                // Use single table for all stores (dictionary fields handle per-store values)
+                $tableName = Constants::COVEO_RECORD_TABLE;
+
+                if (!empty($apiKey) && !empty($sourceId)) {
+                    $this->createDropTable->getCreateTable($tableName);
+                } else {
+                    $this->createDropTable->getDropTable($tableName);
                 }
             } catch (\Exception $e) {
                 $this->coveoLogger->error($e->getMessage());
-                $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+                $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             }
         }
         return $this;

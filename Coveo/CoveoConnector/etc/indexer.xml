@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Indexer configuration for Coveo product sync
+ * 
+ * This defines the Coveo Products indexer that processes the MView changelog.
+ * The indexer can run in two modes:
+ * - "Update on Save" - processes changes immediately (uses observers)
+ * - "Update by Schedule" - processes changes from changelog (uses MView triggers)
+ * 
+ * For RapidFlow compatibility, use "Update by Schedule" mode:
+ *   bin/magento indexer:set-mode schedule coveo_products
+ * 
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * @author: Perficient and Coveo
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Indexer/etc/indexer.xsd">
+    <indexer id="coveo_products" 
+             view_id="coveo_products" 
+             class="Coveo\CoveoConnector\Model\Indexer\Product">
+        <title translate="true">Coveo Products Sync</title>
+        <description translate="true">Captures product changes for Coveo delta sync. Use 'Update by Schedule' mode for RapidFlow compatibility.</description>
+        <dependencies>
+            <indexer id="catalog_product_price"/>
+        </dependencies>
+    </indexer>
+</config>

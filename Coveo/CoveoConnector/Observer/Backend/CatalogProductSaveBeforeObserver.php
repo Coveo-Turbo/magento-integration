@@ -6,7 +6,7 @@
  * @package: Coveo/CoveoConnector
  * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
  * See COPYING.txt for license details.
- * @author: Perficient Developer <prajapati.anantkumar@perficient.com>
+ * @author: Perficient and Coveo
  * @keywords: Module Coveo_CoveoConnector
  */
 
@@ -14,7 +14,8 @@ namespace Coveo\CoveoConnector\Observer\Backend;
 
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Quote\Model\ResourceModel\Quote;
-use Coveo\CoveoConnector\Helper\Data;
+use Coveo\CoveoConnector\Helper\Email\EmailHelper;
+use Coveo\CoveoConnector\Api\Constants;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 
 class CatalogProductSaveBeforeObserver implements ObserverInterface
@@ -25,9 +26,9 @@ class CatalogProductSaveBeforeObserver implements ObserverInterface
     protected $quote;
 
     /**
-     * @var Data
+     * @var EmailHelper
      */
-    protected $dataHelper;
+    protected $emailHelper;
 
     /**
      * @var CoveoLogger
@@ -36,17 +37,17 @@ class CatalogProductSaveBeforeObserver implements ObserverInterface
 
     /**
      * @param Quote $quote
-     * @param Data $dataHelper
+     * @param EmailHelper $emailHelper
      * @param CoveoLogger $coveoLogger
      */
     public function __construct(
         Quote $quote,
-        Data $dataHelper,
+        EmailHelper $emailHelper,
         CoveoLogger $coveoLogger
     )
     {
         $this->quote = $quote;
-        $this->dataHelper = $dataHelper;
+        $this->emailHelper = $emailHelper;
         $this->coveoLogger = $coveoLogger;
     }
 
@@ -75,7 +76,6 @@ class CatalogProductSaveBeforeObserver implements ObserverInterface
         $product = $observer->getEvent()->getProduct();
         $productId = $product->getId();
         $productStatus = $product->getStatus();
-        $sharedCatalogIds = $product->getSharedCatalog();
         $productStoreId = $product->getStoreId();
         try {
             if ($product->getWebsiteIds()) {
@@ -83,14 +83,9 @@ class CatalogProductSaveBeforeObserver implements ObserverInterface
             } else {
                 $product->setCustomAttribute('coveo_store_website', '',$productStoreId);
             }
-            if ($sharedCatalogIds) {
-                $product->setCustomAttribute('coveo_shared_catalog', implode(',',$sharedCatalogIds),$productStoreId);
-            } else {
-                $product->setCustomAttribute('coveo_shared_catalog', '',$productStoreId);
-            }
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
-            $this->dataHelper->getSendEmail($e->getMessage(),Data::ERROR, null);
+            $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
         }
         $this->_recollectQuotes($productId, $productStatus);
     }
