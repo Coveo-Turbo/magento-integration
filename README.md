@@ -325,5 +325,11 @@ For technical support:
 ### Version 1.7.2
 - Fix permanentid mapping fdor ML models (set to sku and remove leading dots)
 
+### Version 2.0.0
+- Performance improvements through optimized batching
+- Increased test coverage
+- Refactored codebase for improved readability and maintainability
+- Enhanced error handling and stability
+
 
 **Note**: This extension requires a valid Coveo Cloud Platform subscription and proper API credentials. Contact Coveo for platform access and API key generation.
