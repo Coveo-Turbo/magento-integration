@@ -310,7 +310,20 @@ For technical support:
 
 ### Version 1.6.0
 - Normalized boolean values 
-- Fix issue with incremental indexing 
+- Fix issue with incremental indexing
+  
+### Version 1.7.0
+- Changed coveoDocumentId to product://id format to avoid duplicate items after sync:delta
+- Fixed issue with removal of disabled products from index during sync:delta
+- Set setup_version='1.7' in module.xml (note that "bin/magento setup:upgrade" is required after connector update)
+
+### Version 1.7.1
+- Block concurrent execution of delta/changelog/full operationm
+- Extend stop operation to changelog and delta
+- Set setup_version='1.7.1' in module.xml (note that "bin/magento setup:upgrade" is required after connector update)
+
+### Version 1.7.2
+- Fix permanentid mapping fdor ML models (set to sku and remove leading dots)
 
 
 **Note**: This extension requires a valid Coveo Cloud Platform subscription and proper API credentials. Contact Coveo for platform access and API key generation.
