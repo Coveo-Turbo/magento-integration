@@ -1,16 +1,18 @@
 #!/bin/bash
 
-# Deploy populate_products.php to Magento Docker Compose FPM service
-# Optimized for setups like: service=fpm, Magento root in container=/app
+# Coveo connector deploy/update helper for Magento Docker Compose FPM.
+# Replicates the local update flow (copy connector source, clean generated/cache,
+# run DI compile, flush cache) without relying on populate_products.php or zip.
 
 set -euo pipefail
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-MAGENTO_ROOT="${MAGENTO_ROOT:-/app}"
+INTEGRATION_DIR="$( cd "${SCRIPT_DIR}/.." && pwd )"
 COMPOSE_DIR="${COMPOSE_DIR:-/Users/acherney2/repos/ps_mitre10/mitre10}"
 SERVICE_NAME="${SERVICE_NAME:-fpm}"
-SOURCE_FILE="${SOURCE_FILE:-${SCRIPT_DIR}/populate_products.php}"
-TARGET_FILE="${MAGENTO_ROOT}/populate_products.php"
+CONNECTOR_SOURCE="${CONNECTOR_SOURCE:-${INTEGRATION_DIR}/Coveo}"
+TARGET_CODE_DIR="${TARGET_CODE_DIR:-${COMPOSE_DIR}/app/code/Coveo}"
+RUN_COMPILE="${RUN_COMPILE:-1}"
 
 # Colors for output
 RED='\033[0;31m'
@@ -20,19 +22,33 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}Deploy to Magento Docker (FPM)${NC}"
+echo -e "${BLUE}Coveo Connector Deploy to Docker (FPM)${NC}"
 echo -e "${BLUE}========================================${NC}"
 echo ""
 
 echo -e "${YELLOW}Using compose directory: ${COMPOSE_DIR}${NC}"
 echo -e "${YELLOW}Using service: ${SERVICE_NAME}${NC}"
-echo -e "${YELLOW}Using source file: ${SOURCE_FILE}${NC}"
+echo -e "${YELLOW}Using connector source: ${CONNECTOR_SOURCE}${NC}"
+echo -e "${YELLOW}Using target code dir: ${TARGET_CODE_DIR}${NC}"
 echo ""
 
-if [ ! -f "${SOURCE_FILE}" ]; then
-  echo -e "${RED}Error: Source file not found: ${SOURCE_FILE}${NC}"
-  echo "If your file is in tests/, run:"
-  echo "  SOURCE_FILE=../tests/populate_products.php ./deploy_to_docker_fpm.sh"
+if [ ! -d "${COMPOSE_DIR}" ]; then
+  echo -e "${RED}Error: COMPOSE_DIR not found: ${COMPOSE_DIR}${NC}"
+  exit 1
+fi
+
+if [ ! -f "${COMPOSE_DIR}/docker-compose.yml" ]; then
+  echo -e "${RED}Error: docker-compose.yml not found in ${COMPOSE_DIR}${NC}"
+  exit 1
+fi
+
+if [ ! -d "${CONNECTOR_SOURCE}" ]; then
+  echo -e "${RED}Error: Connector source directory not found: ${CONNECTOR_SOURCE}${NC}"
+  exit 1
+fi
+
+if [ ! -f "${CONNECTOR_SOURCE}/CoveoConnector/etc/module.xml" ]; then
+  echo -e "${RED}Error: Expected module.xml not found at ${CONNECTOR_SOURCE}/CoveoConnector/etc/module.xml${NC}"
   exit 1
 fi
 
@@ -52,20 +68,47 @@ if ! (cd "${COMPOSE_DIR}" && docker compose ps --status running --services | gre
   exit 1
 fi
 
-echo -e "${YELLOW}Copying script to ${SERVICE_NAME}:${TARGET_FILE} ...${NC}"
-(cd "${COMPOSE_DIR}" && docker compose cp "${SOURCE_FILE}" "${SERVICE_NAME}:${TARGET_FILE}")
-
-echo -e "${YELLOW}Verifying deployment...${NC}"
-(cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" test -f "${TARGET_FILE}")
-
-SIZE=$(cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" sh -lc "wc -c < '${TARGET_FILE}'" | tr -d '[:space:]')
-
-if [[ -n "${SIZE}" && "${SIZE}" =~ ^[0-9]+$ ]]; then
-  SIZE_KB=$(awk "BEGIN {printf \"%.2f\", ${SIZE}/1024}")
-  echo -e "${GREEN}✓ File verified in container: ${TARGET_FILE}${NC}"
-  echo -e "${GREEN}  File size: ${SIZE_KB} KB${NC}"
+echo -e "${BLUE}Step 1: Backing up existing connector...${NC}"
+if [ -d "${TARGET_CODE_DIR}" ]; then
+  BACKUP_DIR="${COMPOSE_DIR}/var/backups/Coveo.backup.$(date +%Y%m%d_%H%M%S)"
+  mkdir -p "$(dirname "${BACKUP_DIR}")"
+  cp -R "${TARGET_CODE_DIR}" "${BACKUP_DIR}"
+  echo -e "${GREEN}✓ Backup created: ${BACKUP_DIR}${NC}"
 else
-  echo -e "${GREEN}✓ File verified in container: ${TARGET_FILE}${NC}"
+  echo -e "${YELLOW}No existing connector found, skipping backup${NC}"
+fi
+
+echo ""
+echo -e "${BLUE}Step 2: Syncing connector source to Magento app/code...${NC}"
+mkdir -p "${TARGET_CODE_DIR}"
+rsync -av --delete "${CONNECTOR_SOURCE}/" "${TARGET_CODE_DIR}/"
+echo -e "${GREEN}✓ Connector files synced${NC}"
+
+echo ""
+echo -e "${BLUE}Step 3: Cleaning generated code and caches...${NC}"
+(cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" sh -lc "rm -rf /app/generated/code/* /app/generated/metadata/* /app/var/cache/* /app/var/page_cache/* /app/var/view_preprocessed/*")
+echo -e "${GREEN}✓ Generated code and cache cleaned${NC}"
+
+if [ "${RUN_COMPILE}" = "1" ]; then
+  echo ""
+  echo -e "${BLUE}Step 4: Running setup:di:compile...${NC}"
+  (cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" php -d memory_limit=-1 /app/bin/magento setup:di:compile)
+  echo -e "${GREEN}✓ DI compile completed${NC}"
+else
+  echo -e "${YELLOW}Step 4 skipped: RUN_COMPILE=${RUN_COMPILE}${NC}"
+fi
+
+echo ""
+echo -e "${BLUE}Step 5: Flushing cache...${NC}"
+(cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" php /app/bin/magento cache:flush)
+echo -e "${GREEN}✓ Cache flushed${NC}"
+
+CONNECTOR_VERSION=$(sed -n "s/.*setup_version='\([^']*\)'.*/\1/p" "${CONNECTOR_SOURCE}/CoveoConnector/etc/module.xml" | head -1)
+
+echo ""
+echo -e "${GREEN}✓ Connector files deployed to: ${TARGET_CODE_DIR}${NC}"
+if [ -n "${CONNECTOR_VERSION}" ]; then
+  echo -e "${GREEN}✓ Connector source version: ${CONNECTOR_VERSION}${NC}"
 fi
 
 echo ""
@@ -74,6 +117,12 @@ echo -e "${GREEN}Deployment Complete!${NC}"
 echo -e "${GREEN}========================================${NC}"
 echo ""
 echo -e "${YELLOW}Usage:${NC}"
-echo "  cd ${COMPOSE_DIR}"
-echo "  docker compose exec -T ${SERVICE_NAME} php ${TARGET_FILE} 100"
+echo "  # Default (expects ../Coveo as source):"
+echo "  ./deploy_to_docker_fpm.sh"
+echo ""
+echo "  # Override source/compose path:"
+echo "  CONNECTOR_SOURCE=/path/to/Coveo COMPOSE_DIR=/Users/acherney2/repos/ps_mitre10/mitre10 ./deploy_to_docker_fpm.sh"
+echo ""
+echo "  # Skip DI compile if needed:"
+echo "  RUN_COMPILE=0 ./deploy_to_docker_fpm.sh"
 echo ""
