@@ -13,6 +13,19 @@ SERVICE_NAME="${SERVICE_NAME:-fpm}"
 CONNECTOR_SOURCE="${CONNECTOR_SOURCE:-${INTEGRATION_DIR}/Coveo}"
 TARGET_CODE_DIR="${TARGET_CODE_DIR:-${COMPOSE_DIR}/app/code/Coveo}"
 RUN_COMPILE="${RUN_COMPILE:-1}"
+RUN_SETUP_UPGRADE="${RUN_SETUP_UPGRADE:-1}"
+RUN_BACKUP="${RUN_BACKUP:-1}"
+CLEAN_GENERATED="${CLEAN_GENERATED:-1}"
+CACHE_ACTION="${CACHE_ACTION:-flush}"
+FAST_DEV="${FAST_DEV:-0}"
+
+if [ "${FAST_DEV}" = "1" ]; then
+  RUN_BACKUP=0
+  CLEAN_GENERATED=0
+  RUN_SETUP_UPGRADE=0
+  RUN_COMPILE=0
+  CACHE_ACTION=clean
+fi
 
 # Colors for output
 RED='\033[0;31m'
@@ -30,6 +43,7 @@ echo -e "${YELLOW}Using compose directory: ${COMPOSE_DIR}${NC}"
 echo -e "${YELLOW}Using service: ${SERVICE_NAME}${NC}"
 echo -e "${YELLOW}Using connector source: ${CONNECTOR_SOURCE}${NC}"
 echo -e "${YELLOW}Using target code dir: ${TARGET_CODE_DIR}${NC}"
+echo -e "${YELLOW}Fast dev mode: ${FAST_DEV}${NC}"
 echo ""
 
 if [ ! -d "${COMPOSE_DIR}" ]; then
@@ -69,11 +83,13 @@ if ! (cd "${COMPOSE_DIR}" && docker compose ps --status running --services | gre
 fi
 
 echo -e "${BLUE}Step 1: Backing up existing connector...${NC}"
-if [ -d "${TARGET_CODE_DIR}" ]; then
+if [ "${RUN_BACKUP}" = "1" ] && [ -d "${TARGET_CODE_DIR}" ]; then
   BACKUP_DIR="${COMPOSE_DIR}/var/backups/Coveo.backup.$(date +%Y%m%d_%H%M%S)"
   mkdir -p "$(dirname "${BACKUP_DIR}")"
   cp -R "${TARGET_CODE_DIR}" "${BACKUP_DIR}"
   echo -e "${GREEN}✓ Backup created: ${BACKUP_DIR}${NC}"
+elif [ "${RUN_BACKUP}" != "1" ]; then
+  echo -e "${YELLOW}Step 1 skipped: RUN_BACKUP=${RUN_BACKUP}${NC}"
 else
   echo -e "${YELLOW}No existing connector found, skipping backup${NC}"
 fi
@@ -86,22 +102,35 @@ echo -e "${GREEN}✓ Connector files synced${NC}"
 
 echo ""
 echo -e "${BLUE}Step 3: Cleaning generated code and caches...${NC}"
-(cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" sh -lc "rm -rf /app/generated/code/* /app/generated/metadata/* /app/var/cache/* /app/var/page_cache/* /app/var/view_preprocessed/*")
-echo -e "${GREEN}✓ Generated code and cache cleaned${NC}"
+if [ "${CLEAN_GENERATED}" = "1" ]; then
+  (cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" sh -lc "rm -rf /app/generated/code/* /app/generated/metadata/* /app/var/cache/* /app/var/page_cache/* /app/var/view_preprocessed/*")
+  echo -e "${GREEN}✓ Generated code and cache cleaned${NC}"
+else
+  echo -e "${YELLOW}Step 3 skipped: CLEAN_GENERATED=${CLEAN_GENERATED}${NC}"
+fi
+
+if [ "${RUN_SETUP_UPGRADE}" = "1" ]; then
+  echo ""
+  echo -e "${BLUE}Step 4: Running setup:upgrade...${NC}"
+  (cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" php -d memory_limit=-1 /app/bin/magento setup:upgrade)
+  echo -e "${GREEN}✓ setup:upgrade completed${NC}"
+else
+  echo -e "${YELLOW}Step 4 skipped: RUN_SETUP_UPGRADE=${RUN_SETUP_UPGRADE}${NC}"
+fi
 
 if [ "${RUN_COMPILE}" = "1" ]; then
   echo ""
-  echo -e "${BLUE}Step 4: Running setup:di:compile...${NC}"
+  echo -e "${BLUE}Step 5: Running setup:di:compile...${NC}"
   (cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" php -d memory_limit=-1 /app/bin/magento setup:di:compile)
   echo -e "${GREEN}✓ DI compile completed${NC}"
 else
-  echo -e "${YELLOW}Step 4 skipped: RUN_COMPILE=${RUN_COMPILE}${NC}"
+  echo -e "${YELLOW}Step 5 skipped: RUN_COMPILE=${RUN_COMPILE}${NC}"
 fi
 
 echo ""
-echo -e "${BLUE}Step 5: Flushing cache...${NC}"
-(cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" php /app/bin/magento cache:flush)
-echo -e "${GREEN}✓ Cache flushed${NC}"
+echo -e "${BLUE}Step 6: Running cache:${CACHE_ACTION}...${NC}"
+(cd "${COMPOSE_DIR}" && docker compose exec -T "${SERVICE_NAME}" php /app/bin/magento "cache:${CACHE_ACTION}")
+echo -e "${GREEN}✓ Cache ${CACHE_ACTION} completed${NC}"
 
 CONNECTOR_VERSION=$(sed -n "s/.*setup_version='\([^']*\)'.*/\1/p" "${CONNECTOR_SOURCE}/CoveoConnector/etc/module.xml" | head -1)
 
@@ -125,4 +154,10 @@ echo "  CONNECTOR_SOURCE=/path/to/Coveo COMPOSE_DIR=/Users/acherney2/repos/ps_mi
 echo ""
 echo "  # Skip DI compile if needed:"
 echo "  RUN_COMPILE=0 ./deploy_to_docker_fpm.sh"
+echo ""
+echo "  # Skip setup:upgrade if needed:"
+echo "  RUN_SETUP_UPGRADE=0 ./deploy_to_docker_fpm.sh"
+echo ""
+echo "  # Fast dev update (few PHP changes, no version bump):"
+echo "  FAST_DEV=1 ./deploy_to_docker_fpm.sh"
 echo ""
