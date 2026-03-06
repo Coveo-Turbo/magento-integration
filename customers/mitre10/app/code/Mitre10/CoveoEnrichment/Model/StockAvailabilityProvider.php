@@ -92,9 +92,9 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
                 $retailerIds = !empty($offerRetailerIds) ? array_map('intval', $offerRetailerIds) : [];
 
                 $offers = $this->productAvailabilityManagement->getProductAvailabilityDataByProduct(
-                    product: $product,
-                    retailerIds: $retailerIds,
-                    storeId: $storeId
+                    $product,
+                    $retailerIds,
+                    $storeId
                 );
 
                 $availabilityMap = [];
@@ -118,7 +118,14 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
         } catch (\Throwable $e) {
             $this->logger->error('CoveoEnrichment StockAvailability preload failed', ['exception' => $e]);
         } finally {
-            $this->productAvailabilityStorage->clearBulkData();
+            try {
+                $this->productAvailabilityStorage->clearBulkData();
+            } catch (\Throwable $cleanupException) {
+                $this->logger->warning(
+                    'CoveoEnrichment StockAvailability cleanup (clearBulkData) failed',
+                    ['exception' => $cleanupException]
+                );
+            }
         }
     }
 
