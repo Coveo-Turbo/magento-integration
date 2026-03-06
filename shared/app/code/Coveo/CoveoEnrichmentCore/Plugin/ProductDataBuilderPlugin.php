@@ -11,7 +11,6 @@ namespace Coveo\CoveoEnrichmentCore\Plugin;
 use Coveo\CoveoConnector\Helper\Product\ProductDataBuilder;
 use Coveo\CoveoEnrichmentCore\Api\LabelProviderInterface;
 use Coveo\CoveoEnrichmentCore\Api\StockAvailabilityProviderInterface;
-use Psr\Log\LoggerInterface;
 
 class ProductDataBuilderPlugin
 {
@@ -20,34 +19,14 @@ class ProductDataBuilderPlugin
 
     public function __construct(
         private readonly LabelProviderInterface $labelProvider,
-        private readonly StockAvailabilityProviderInterface $stockAvailabilityProvider,
-        private readonly ?LoggerInterface $logger = null
+        private readonly StockAvailabilityProviderInterface $stockAvailabilityProvider
     ) {
     }
 
     public function afterPrepareBatch(ProductDataBuilder $subject, $result, array $productIds, int $storeId): void
     {
-        $batchStart = microtime(true);
-
-        $labelStart = microtime(true);
         $this->labelProvider->preload($productIds, $storeId);
-        $labelMs = (microtime(true) - $labelStart) * 1000;
-
-        $stockStart = microtime(true);
         $this->stockAvailabilityProvider->preload($productIds, $storeId);
-        $stockMs = (microtime(true) - $stockStart) * 1000;
-
-        $totalMs = (microtime(true) - $batchStart) * 1000;
-        if ($this->logger !== null) {
-            $this->logger->info(sprintf(
-                '[PERF] enrichment_prepare_batch products=%d store=%d label_preload=%.2fms stock_preload=%.2fms total=%.2fms',
-                count($productIds),
-                $storeId,
-                $labelMs,
-                $stockMs,
-                $totalMs
-            ));
-        }
     }
 
     public function afterClearBatch(ProductDataBuilder $subject, $result): void

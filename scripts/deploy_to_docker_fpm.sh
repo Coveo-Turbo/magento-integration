@@ -114,7 +114,7 @@ if [ "${RUN_SHARED_SYNC}" = "1" ]; then
   echo ""
   echo -e "${BLUE}Step 2a: Syncing shared modules to Magento app/code...${NC}"
   if [ -d "${SHARED_CODE_SOURCE}" ]; then
-    rsync -av "${SHARED_CODE_SOURCE}/" "${COMPOSE_DIR}/app/code/"
+    rsync -av --delete "${SHARED_CODE_SOURCE}/" "${COMPOSE_DIR}/app/code/"
     echo -e "${GREEN}✓ Shared modules synced from ${SHARED_CODE_SOURCE}${NC}"
   else
     echo -e "${YELLOW}No shared source found at ${SHARED_CODE_SOURCE}, skipping${NC}"
@@ -129,7 +129,7 @@ if [ "${RUN_CUSTOMER_SYNC}" = "1" ]; then
   if [ -z "${CUSTOMER}" ]; then
     echo -e "${YELLOW}CUSTOMER is empty, skipping customer overlay sync${NC}"
   elif [ -d "${CUSTOMER_CODE_SOURCE}" ]; then
-    rsync -av "${CUSTOMER_CODE_SOURCE}/" "${COMPOSE_DIR}/app/code/"
+    rsync -av --delete "${CUSTOMER_CODE_SOURCE}/" "${COMPOSE_DIR}/app/code/"
     echo -e "${GREEN}✓ Customer overlay modules synced from ${CUSTOMER_CODE_SOURCE}${NC}"
   else
     echo -e "${YELLOW}No customer overlay source found at ${CUSTOMER_CODE_SOURCE}, skipping${NC}"

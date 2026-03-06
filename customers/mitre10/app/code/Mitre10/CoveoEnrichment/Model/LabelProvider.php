@@ -24,9 +24,6 @@ class LabelProvider implements LabelProviderInterface
     /** @var array<int, string> Cached rendered labels keyed by product entity ID */
     private array $labelCache = [];
 
-    /** @var bool Whether the cache has been populated for the current batch */
-    private bool $cacheLoaded = false;
-
     /** @var object|null */
     private $labelsByProductCachePlugin;
 
@@ -55,29 +52,15 @@ class LabelProvider implements LabelProviderInterface
             return;
         }
 
-        $totalStart = microtime(true);
-        $chunkCount = 0;
-        $collectionMsTotal = 0.0;
-        $loadLabelsMsTotal = 0.0;
-        $renderMsTotal = 0.0;
-
         try {
             $this->emulation->startEnvironmentEmulation($storeId, Area::AREA_FRONTEND, true);
 
             foreach (array_chunk($productIds, 2000) as $chunk) {
-                $chunkCount++;
-
-                $collectionStart = microtime(true);
                 $collection = $this->createProductCollection($storeId, $chunk);
-                $collectionMsTotal += (microtime(true) - $collectionStart) * 1000;
 
-                $loadLabelsStart = microtime(true);
                 if ($this->labelsByProductCachePlugin !== null && method_exists($this->labelsByProductCachePlugin, 'loadLabelsByProductIds')) {
                     $this->labelsByProductCachePlugin->loadLabelsByProductIds($chunk, $storeId);
                 }
-                $loadLabelsMsTotal += (microtime(true) - $loadLabelsStart) * 1000;
-
-                $renderStart = microtime(true);
 
                 foreach ($collection as $product) {
                     try {
@@ -89,24 +72,7 @@ class LabelProvider implements LabelProviderInterface
                         $this->logger->info('CoveoEnrichment Label: ' . $e->getMessage());
                     }
                 }
-
-                $renderMsTotal += (microtime(true) - $renderStart) * 1000;
             }
-
-            $this->cacheLoaded = true;
-
-            $totalMs = (microtime(true) - $totalStart) * 1000;
-            $this->logger->info(sprintf(
-                '[PERF] enrichment_label_preload products=%d store=%d chunks=%d collection=%.2fms load_labels=%.2fms render=%.2fms total=%.2fms cache=%d',
-                count($productIds),
-                $storeId,
-                $chunkCount,
-                $collectionMsTotal,
-                $loadLabelsMsTotal,
-                $renderMsTotal,
-                $totalMs,
-                count($this->labelCache)
-            ));
         } catch (\Exception $e) {
             $this->logger->error('CoveoEnrichment Label preload failed: ' . $e->getMessage());
         } finally {
@@ -131,7 +97,6 @@ class LabelProvider implements LabelProviderInterface
     public function clear(): void
     {
         $this->labelCache = [];
-        $this->cacheLoaded = false;
     }
 
     private function createProductCollection(int $storeId, array $productIds): ProductCollection

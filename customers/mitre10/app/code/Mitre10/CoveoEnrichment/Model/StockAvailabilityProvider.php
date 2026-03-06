@@ -25,9 +25,6 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
     /** @var array<int, array<string, string>> Cached availability map keyed by product entity ID */
     private array $availabilityCache = [];
 
-    /** @var bool */
-    private bool $cacheLoaded = false;
-
     /** @var object|null */
     private $productAvailabilityManagement;
 
@@ -67,22 +64,13 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
             return;
         }
 
-        $totalStart = microtime(true);
-
         try {
-            $collectionStart = microtime(true);
             $collection = $this->productCollectionFactory->create()->setStoreId($storeId);
             $collection->addAttributeToSelect('*');
             $collection->addIdFilter($productIds);
             $products = $collection->getItems();
-            $collectionMs = (microtime(true) - $collectionStart) * 1000;
 
-            $bulkLoadStart = microtime(true);
             $this->productAvailabilityStorage->loadBulkData($products, $storeId);
-            $bulkLoadMs = (microtime(true) - $bulkLoadStart) * 1000;
-
-            $offersLoopStart = microtime(true);
-            $skippedCount = 0;
 
             foreach ($products as $product) {
                 $productId = (int) $product->getId();
@@ -97,7 +85,6 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
 
                 // Skip products with no offer or DC data at all
                 if (empty($offerRetailerIds) && empty($dcIds)) {
-                    $skippedCount++;
                     continue;
                 }
 
@@ -128,30 +115,10 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
                     $this->availabilityCache[$productId] = $availabilityMap;
                 }
             }
-
-            $offersLoopMs = (microtime(true) - $offersLoopStart) * 1000;
-
-            $clearBulkStart = microtime(true);
-            $this->productAvailabilityStorage->clearBulkData();
-            $clearBulkMs = (microtime(true) - $clearBulkStart) * 1000;
-
-            $this->cacheLoaded = true;
-
-            $totalMs = (microtime(true) - $totalStart) * 1000;
-            $this->logger->info(sprintf(
-                '[PERF] enrichment_stock_preload products=%d store=%d collection=%.2fms bulk_load=%.2fms offers_loop=%.2fms clear_bulk=%.2fms total=%.2fms cache=%d skipped=%d',
-                count($productIds),
-                $storeId,
-                $collectionMs,
-                $bulkLoadMs,
-                $offersLoopMs,
-                $clearBulkMs,
-                $totalMs,
-                count($this->availabilityCache),
-                $skippedCount
-            ));
         } catch (\Exception $e) {
             $this->logger->error('CoveoEnrichment StockAvailability preload failed: ' . $e->getMessage());
+        } finally {
+            $this->productAvailabilityStorage->clearBulkData();
         }
     }
 
@@ -172,7 +139,6 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
     public function clear(): void
     {
         $this->availabilityCache = [];
-        $this->cacheLoaded = false;
     }
 
     private function isEnabled(int $storeId): bool
