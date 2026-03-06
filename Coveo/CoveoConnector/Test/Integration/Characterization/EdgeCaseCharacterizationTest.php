@@ -338,9 +338,19 @@ class EdgeCaseCharacterizationTest extends TestCase
             \Coveo\CoveoConnector\Api\Constants::UNSET_CHILD_ARRAY    => [],
         ];
 
+        // Seed a row in catalog_product_super_link so that getConfigurableParentIds($childProductId)
+        // returns a non-empty array, forcing the code to reach the isset() guard.
+        // FK checks are disabled because the product IDs are synthetic test fixtures.
+        $linkTable = $this->connection->getTableName('catalog_product_super_link');
+        $this->connection->query('SET FOREIGN_KEY_CHECKS = 0');
+        $this->connection->insert($linkTable, [
+            'product_id' => $childProductId,
+            'parent_id'  => $parentProductId,
+        ]);
+        $this->connection->query('SET FOREIGN_KEY_CHECKS = 1');
+
         // The child product ID ($childProductId) is intentionally absent from
         // PARENT_PRODUCT_ARRAY, which is the condition that triggered the crash.
-        $exceptionThrown = false;
         try {
             $this->parentChildProcessor->manageProductCollection(
                 $productCollectionArray,
@@ -353,6 +363,14 @@ class EdgeCaseCharacterizationTest extends TestCase
                 'manageProductCollection must not throw when product ID is absent from productDataArray, but got: '
                 . get_class($e) . ': ' . $e->getMessage()
             );
+        } finally {
+            // Clean up synthetic link table row.
+            $this->connection->query('SET FOREIGN_KEY_CHECKS = 0');
+            $this->connection->delete($linkTable, [
+                'product_id = ?' => $childProductId,
+                'parent_id = ?'  => $parentProductId,
+            ]);
+            $this->connection->query('SET FOREIGN_KEY_CHECKS = 1');
         }
     }
 }

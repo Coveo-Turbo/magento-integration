@@ -643,11 +643,11 @@ class ParentChildProcessor
 
             if (!isset($productDataArray[$productId])) {
                 $this->coveoLogger->warning(
-                    "Product ID {$productId} not found in product data array during delta sync parent lookup — skipping variant creation."
+                    "Product ID {$productId} not found in product data array during delta sync parent lookup"
+                    . " (table: {$tableName}) — skipping all variant creation (configurable/bundle/grouped)."
                 );
             } else {
-                $productConfigurableIDS = $this->parentProductHelper->getConfigurableParentIds($productId);
-                foreach ($productConfigurableIDS as $parentId) {
+                foreach ($this->parentProductHelper->getConfigurableParentIds($productId) ?? [] as $parentId) {
                     $unsetArray[$productId] = $productId;
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                     $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;
@@ -656,8 +656,7 @@ class ParentChildProcessor
                     $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
                 }
 
-                $productBundleIDS = $this->parentProductHelper->getBundleParentIds($productId);
-                foreach ($productBundleIDS as $parentId) {
+                foreach ($this->parentProductHelper->getBundleParentIds($productId) ?? [] as $parentId) {
                     $unsetArray[$productId] = $productId;
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                     $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;
@@ -666,8 +665,7 @@ class ParentChildProcessor
                     $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
                 }
 
-                $productGroupIDS = $this->parentProductHelper->getGroupedParentIds($productId);
-                foreach ($productGroupIDS as $parentId) {
+                foreach ($this->parentProductHelper->getGroupedParentIds($productId) ?? [] as $parentId) {
                     $unsetArray[$productId] = $productId;
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                     $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;
