@@ -332,7 +332,7 @@ class EdgeCaseCharacterizationTest extends TestCase
                 $parentProductId => [
                     'entity_id'                                            => $parentProductId,
                     \Coveo\CoveoConnector\Api\Constants::EC_SKUS           => 'TEST-MISSING-PARENT',
-                    \Coveo\CoveoConnector\Api\Constants::OBJECTTYPE        => 'Product',
+                    \Coveo\CoveoConnector\Api\Constants::OBJECTTYPE        => \Coveo\CoveoConnector\Api\Constants::PRODUCT,
                     'some_field'                                           => 'some_value',
                 ],
             ],
@@ -345,7 +345,7 @@ class EdgeCaseCharacterizationTest extends TestCase
                 $productCollectionArray,
                 $childProductId,
                 $childSku,
-                'coveo_record_sync'
+                \Coveo\CoveoConnector\Api\Constants::COVEO_RECORD_TABLE
             );
         } catch (\Throwable $e) {
             $this->fail(
