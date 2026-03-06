@@ -308,4 +308,53 @@ class EdgeCaseCharacterizationTest extends TestCase
             'Primary store ID should be non-negative'
         );
     }
+
+    /**
+     * Regression: manageProductCollection must not throw when a product ID from the
+     * MView changelog has parent relationships recorded in catalog_product_super_link
+     * but is absent from the loaded $productDataArray (e.g. due to corrupt
+     * parent-child data where a simple product is recorded as a configurable parent).
+     *
+     * @see https://github.com/Coveo-Turbo/magento-integration/pull/2
+     */
+    public function testManageProductCollectionDoesNotCrashWhenProductMissingFromDataArray()
+    {
+        // Build a productCollectionArray that has a PARENT_PRODUCT_ARRAY but does NOT
+        // include the child product ID we are processing (simulating the corrupt-data scenario).
+        $parentProductId = 99999001;
+        $childProductId  = 99999002;
+        $childSku        = 'TEST-MISSING-CHILD';
+
+        $productCollectionArray = [
+            \Coveo\CoveoConnector\Api\Constants::PARENT_PRODUCT_ARRAY => [
+                $parentProductId => [
+                    'entity_id'                                            => $parentProductId,
+                    \Coveo\CoveoConnector\Api\Constants::EC_SKUS           => 'TEST-MISSING-PARENT',
+                    \Coveo\CoveoConnector\Api\Constants::OBJECTTYPE        => 'Product',
+                    'some_field'                                           => 'some_value',
+                ],
+            ],
+            \Coveo\CoveoConnector\Api\Constants::CHILD_PRODUCT_ARRAY  => [],
+            \Coveo\CoveoConnector\Api\Constants::UNSET_CHILD_ARRAY    => [],
+        ];
+
+        // The child product ID ($childProductId) is intentionally absent from
+        // PARENT_PRODUCT_ARRAY, which is the condition that triggered the crash.
+        $exceptionThrown = false;
+        try {
+            $this->parentChildProcessor->manageProductCollection(
+                $productCollectionArray,
+                $childProductId,
+                $childSku,
+                'coveo_record_sync'
+            );
+        } catch (\Exception $e) {
+            $exceptionThrown = true;
+        }
+
+        $this->assertFalse(
+            $exceptionThrown,
+            'manageProductCollection must not throw when product ID is absent from productDataArray'
+        );
+    }
 }

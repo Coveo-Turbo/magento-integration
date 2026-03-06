@@ -639,12 +639,14 @@ class ParentChildProcessor
                 throw new \RuntimeException('Expected key "PARENT_PRODUCT_ARRAY" missing from parentProductArray.');
             }
             $productDataArray = $parentProductArray[Constants::PARENT_PRODUCT_ARRAY];
-            $productConfigurableIDS = $this->parentProductHelper->getConfigurableParentIds($productId);
             $unsetArray = array();
-            if (!empty($productConfigurableIDS)) {
-                if (!isset($productDataArray[$productId])) {
-                    $this->coveoLogger->warning("Product ID {$productId} not found in product data array during configurable parent lookup — skipping.");
-                } else {
+
+            if (!isset($productDataArray[$productId])) {
+                $this->coveoLogger->warning(
+                    "Product ID {$productId} not found in product data array during delta sync parent lookup — skipping variant creation."
+                );
+            } else {
+                $productConfigurableIDS = $this->parentProductHelper->getConfigurableParentIds($productId);
                 foreach ($productConfigurableIDS as $parentId) {
                     $unsetArray[$productId] = $productId;
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
@@ -653,13 +655,8 @@ class ParentChildProcessor
                     $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
                     $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
                 }
-                }
-            }
-            $productBundleIDS = $this->parentProductHelper->getBundleParentIds($productId);
-            if (!empty($productBundleIDS)) {
-                if (!isset($productDataArray[$productId])) {
-                    $this->coveoLogger->warning("Product ID {$productId} not found in product data array during bundle parent lookup — skipping.");
-                } else {
+
+                $productBundleIDS = $this->parentProductHelper->getBundleParentIds($productId);
                 foreach ($productBundleIDS as $parentId) {
                     $unsetArray[$productId] = $productId;
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
@@ -668,13 +665,8 @@ class ParentChildProcessor
                     $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
                     $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
                 }
-                }
-            }
-            $productGroupIDS = $this->parentProductHelper->getGroupedParentIds($productId);
-            if (!empty($productGroupIDS)) {
-                if (!isset($productDataArray[$productId])) {
-                    $this->coveoLogger->warning("Product ID {$productId} not found in product data array during grouped parent lookup — skipping.");
-                } else {
+
+                $productGroupIDS = $this->parentProductHelper->getGroupedParentIds($productId);
                 foreach ($productGroupIDS as $parentId) {
                     $unsetArray[$productId] = $productId;
                     $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
@@ -682,7 +674,6 @@ class ParentChildProcessor
                     $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID] = $parentId;
                     $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
                     $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
-                }
                 }
             }
             if (!empty($unsetArray)) {
