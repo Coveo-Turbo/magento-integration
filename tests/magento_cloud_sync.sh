@@ -456,6 +456,22 @@ docker exec "${LOCAL_CONTAINER}" bin/magento indexer:set-mode schedule coveo_pro
 TRIGGER_COUNT=$(docker exec "${LOCAL_DB_CONTAINER}" mysql -h localhost -u"${LOCAL_DB_USER}" -p"${LOCAL_DB_PASS}" "${LOCAL_DB_NAME}" -N -B -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND ACTION_STATEMENT LIKE '%coveo_products_cl%';" 2>/dev/null | tail -n 1)
 echo -e "${GREEN}✓ Coveo triggers referencing coveo_products_cl: ${TRIGGER_COUNT:-unknown}${NC}"
 
+echo ""
+echo -e "${BLUE}========================================${NC}"
+echo -e "${BLUE}Step 4d: Remove Orphan Modules${NC}"
+echo -e "${BLUE}========================================${NC}"
+echo -e "${YELLOW}Removing orphan modules that may require setup:upgrade...${NC}"
+
+# Remove Local_CatalogFix module if present (causes setup:upgrade error)
+if docker exec "${LOCAL_CONTAINER}" grep -q "Local_CatalogFix" /var/www/html/app/etc/config.php 2>/dev/null; then
+    echo -e "${YELLOW}Removing Local_CatalogFix module...${NC}"
+    docker exec "${LOCAL_CONTAINER}" rm -rf /var/www/html/app/code/Local/CatalogFix 2>/dev/null || true
+    docker exec "${LOCAL_CONTAINER}" sed -i "/'Local_CatalogFix'/d" /var/www/html/app/etc/config.php
+    echo -e "${GREEN}✓ Local_CatalogFix removed${NC}"
+else
+    echo -e "${GREEN}✓ No orphan modules found${NC}"
+fi
+
 # Sync media files if requested
 if [ "$SYNC_MEDIA" = true ]; then
     echo ""
