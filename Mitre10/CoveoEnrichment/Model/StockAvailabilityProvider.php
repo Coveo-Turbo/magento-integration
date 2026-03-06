@@ -15,11 +15,11 @@ use Psr\Log\LoggerInterface;
 
 class StockAvailabilityProvider
 {
-    private const IN_STOCK_PREFIX = 'in_stock_';
-    private const AVAILABLE_TO_ORDER_PREFIX = 'available_';
+    private const IN_STOCK_STATUS = 'in_stock';
+    private const AVAILABLE_STATUS = 'available';
     private const CONFIG_PATH_ENABLED = 'coveoconnector/enrichment/enable_stock_availability';
 
-    /** @var array<int, string[]> Cached availability tags keyed by product entity ID */
+    /** @var array<int, array<string, string>> Cached availability map keyed by product entity ID */
     private array $availabilityCache = [];
 
     /** @var bool */
@@ -66,18 +66,23 @@ class StockAvailabilityProvider
                     storeId: $storeId
                 );
 
-                $tags = [];
+                $availabilityMap = [];
                 foreach ($offers as $retailerId => $offer) {
                     $ighCode = $offer[ProductAvailabilityManagement::SHIPPING_ESTIMATION_IGH_CODE] ?? null;
+                    $retailerKey = (string) $retailerId;
+
                     if (in_array($ighCode, $this->inStockCodes, true)) {
-                        $tags[] = self::IN_STOCK_PREFIX . $retailerId;
+                        // in_stock takes precedence if a retailer appears multiple times
+                        $availabilityMap[$retailerKey] = self::IN_STOCK_STATUS;
                     } elseif (in_array($ighCode, $this->availableToOrderCodes, true)) {
-                        $tags[] = self::AVAILABLE_TO_ORDER_PREFIX . $retailerId;
+                        if (!isset($availabilityMap[$retailerKey])) {
+                            $availabilityMap[$retailerKey] = self::AVAILABLE_STATUS;
+                        }
                     }
                 }
 
-                if (!empty($tags)) {
-                    $this->availabilityCache[$product->getId()] = $tags;
+                if (!empty($availabilityMap)) {
+                    $this->availabilityCache[$product->getId()] = $availabilityMap;
                 }
             }
 
@@ -92,7 +97,7 @@ class StockAvailabilityProvider
      * Get availability tags for a product.
      *
      * @param int $productId
-     * @return string[]|null Array of tags like ["in_stock_123", "available_456"], or null
+     * @return array<string, string>|null Map like ["123" => "in_stock", "456" => "available"], or null
      */
     public function getAvailability(int $productId): ?array
     {
