@@ -52,8 +52,9 @@ class LabelProvider implements LabelProviderInterface
             return;
         }
 
+        $initialEnvironment = null;
         try {
-            $this->emulation->startEnvironmentEmulation($storeId, Area::AREA_FRONTEND, true);
+            $initialEnvironment = $this->emulation->startEnvironmentEmulation($storeId, Area::AREA_FRONTEND, true);
 
             foreach (array_chunk($productIds, 2000) as $chunk) {
                 $collection = $this->createProductCollection($storeId, $chunk);
@@ -76,7 +77,11 @@ class LabelProvider implements LabelProviderInterface
         } catch (\Exception $e) {
             $this->logger->error('CoveoEnrichment Label preload failed: ' . $e->getMessage());
         } finally {
-            $this->emulation->stopEnvironmentEmulation();
+            if (isset($initialEnvironment)) {
+                $this->emulation->stopEnvironmentEmulation($initialEnvironment);
+            } else {
+                $this->emulation->stopEnvironmentEmulation();
+            }
         }
     }
 

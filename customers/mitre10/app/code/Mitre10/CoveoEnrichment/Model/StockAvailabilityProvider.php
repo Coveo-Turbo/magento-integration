@@ -115,8 +115,8 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
                     $this->availabilityCache[$productId] = $availabilityMap;
                 }
             }
-        } catch (\Exception $e) {
-            $this->logger->error('CoveoEnrichment StockAvailability preload failed: ' . $e->getMessage());
+        } catch (\Throwable $e) {
+            $this->logger->error('CoveoEnrichment StockAvailability preload failed', ['exception' => $e]);
         } finally {
             $this->productAvailabilityStorage->clearBulkData();
         }
