@@ -84,10 +84,8 @@ class LabelProvider implements LabelProviderInterface
         } catch (\Exception $e) {
             $this->logger->error('CoveoEnrichment Label preload failed: ' . $e->getMessage());
         } finally {
-            if (isset($initialEnvironment)) {
+            if ($initialEnvironment !== null) {
                 $this->emulation->stopEnvironmentEmulation($initialEnvironment);
-            } else {
-                $this->emulation->stopEnvironmentEmulation();
             }
         }
     }

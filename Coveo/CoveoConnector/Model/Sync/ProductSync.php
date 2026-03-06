@@ -582,7 +582,7 @@ class ProductSync
         $sectionStart = microtime(true);
         
         // Notify ProductDataBuilder that a new batch is starting (extensibility hook)
-        $this->productDataBuilder->prepareBatch($batchProductIds, (int)$store->getId());
+        $this->productDataBuilder->prepareBatch($batchProductIds, (int) $store->getId());
         $batchTimings['prepare_batch'] = round((microtime(true) - $sectionStart) * 1000);
         $sectionStart = microtime(true);
         
