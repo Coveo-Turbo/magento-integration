@@ -1,0 +1,17 @@
+{
+  "name": "coveo/module-coveo-enrichment-core",
+  "description": "Extensible core enrichment hooks for Coveo product feed",
+  "type": "magento2-module",
+  "version": "1.0.0",
+  "license": ["OSL-3.0", "AFL-3.0"],
+  "require": {
+    "php": "^8.1",
+    "coveo/module-coveo-connector": "^2.0"
+  },
+  "autoload": {
+    "files": ["registration.php"],
+    "psr-4": {
+      "Coveo\\CoveoEnrichmentCore\\": ""
+    }
+  }
+}

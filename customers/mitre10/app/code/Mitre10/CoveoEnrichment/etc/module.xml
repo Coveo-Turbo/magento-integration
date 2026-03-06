@@ -3,7 +3,7 @@
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
     <module name="Mitre10_CoveoEnrichment">
         <sequence>
-            <module name="Coveo_CoveoConnector"/>
+            <module name="Coveo_CoveoEnrichmentCore"/>
             <module name="Amasty_Label"/>
             <module name="Mitre10_AmastyLabel"/>
             <module name="Mitre10_SmileRetailerOffer"/>

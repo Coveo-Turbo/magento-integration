@@ -2,12 +2,11 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
 
-    <!-- Plugin: enrich Coveo product documents with label + stock availability -->
-    <type name="Coveo\CoveoConnector\Helper\Product\ProductDataBuilder">
-        <plugin name="mitre10_coveo_enrichment_product_data_builder"
-                type="Mitre10\CoveoEnrichment\Plugin\ProductDataBuilderPlugin"
-                sortOrder="10"/>
-    </type>
+    <preference for="Coveo\CoveoEnrichmentCore\Api\LabelProviderInterface"
+                type="Mitre10\CoveoEnrichment\Model\LabelProvider"/>
+
+    <preference for="Coveo\CoveoEnrichmentCore\Api\StockAvailabilityProviderInterface"
+                type="Mitre10\CoveoEnrichment\Model\StockAvailabilityProvider"/>
 
     <!-- Stock availability IGH code mapping (same as Unbxd feed) -->
     <type name="Mitre10\CoveoEnrichment\Model\StockAvailabilityProvider">

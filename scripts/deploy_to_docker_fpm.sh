@@ -12,7 +12,9 @@ COMPOSE_DIR="${COMPOSE_DIR:-/Users/acherney2/repos/ps_mitre10/mitre10}"
 SERVICE_NAME="${SERVICE_NAME:-fpm}"
 CONNECTOR_SOURCE="${CONNECTOR_SOURCE:-${INTEGRATION_DIR}/Coveo}"
 TARGET_CODE_DIR="${TARGET_CODE_DIR:-${COMPOSE_DIR}/app/code/Coveo}"
-CUSTOMER="${CUSTOMER:-mitre10}"
+RUN_SHARED_SYNC="${RUN_SHARED_SYNC:-1}"
+SHARED_CODE_SOURCE="${SHARED_CODE_SOURCE:-${INTEGRATION_DIR}/shared/app/code}"
+CUSTOMER="${CUSTOMER:-}"
 RUN_CUSTOMER_SYNC="${RUN_CUSTOMER_SYNC:-1}"
 CUSTOMER_CODE_SOURCE="${CUSTOMER_CODE_SOURCE:-${INTEGRATION_DIR}/customers/${CUSTOMER}/app/code}"
 RUN_COMPILE="${RUN_COMPILE:-1}"
@@ -46,6 +48,8 @@ echo -e "${YELLOW}Using compose directory: ${COMPOSE_DIR}${NC}"
 echo -e "${YELLOW}Using service: ${SERVICE_NAME}${NC}"
 echo -e "${YELLOW}Using connector source: ${CONNECTOR_SOURCE}${NC}"
 echo -e "${YELLOW}Using target code dir: ${TARGET_CODE_DIR}${NC}"
+echo -e "${YELLOW}Shared overlay enabled: ${RUN_SHARED_SYNC}${NC}"
+echo -e "${YELLOW}Shared code source: ${SHARED_CODE_SOURCE}${NC}"
 echo -e "${YELLOW}Customer overlay enabled: ${RUN_CUSTOMER_SYNC}${NC}"
 echo -e "${YELLOW}Customer: ${CUSTOMER}${NC}"
 echo -e "${YELLOW}Customer code source: ${CUSTOMER_CODE_SOURCE}${NC}"
@@ -106,11 +110,26 @@ mkdir -p "${TARGET_CODE_DIR}"
 rsync -av --delete "${CONNECTOR_SOURCE}/" "${TARGET_CODE_DIR}/"
 echo -e "${GREEN}✓ Connector files synced${NC}"
 
+if [ "${RUN_SHARED_SYNC}" = "1" ]; then
+  echo ""
+  echo -e "${BLUE}Step 2a: Syncing shared modules to Magento app/code...${NC}"
+  if [ -d "${SHARED_CODE_SOURCE}" ]; then
+    rsync -av "${SHARED_CODE_SOURCE}/" "${COMPOSE_DIR}/app/code/"
+    echo -e "${GREEN}✓ Shared modules synced from ${SHARED_CODE_SOURCE}${NC}"
+  else
+    echo -e "${YELLOW}No shared source found at ${SHARED_CODE_SOURCE}, skipping${NC}"
+  fi
+else
+  echo -e "${YELLOW}Step 2a skipped: RUN_SHARED_SYNC=${RUN_SHARED_SYNC}${NC}"
+fi
+
 if [ "${RUN_CUSTOMER_SYNC}" = "1" ]; then
   echo ""
   echo -e "${BLUE}Step 2b: Syncing customer overlay modules to Magento app/code...${NC}"
-  if [ -d "${CUSTOMER_CODE_SOURCE}" ]; then
-    rsync -av --delete "${CUSTOMER_CODE_SOURCE}/" "${COMPOSE_DIR}/app/code/"
+  if [ -z "${CUSTOMER}" ]; then
+    echo -e "${YELLOW}CUSTOMER is empty, skipping customer overlay sync${NC}"
+  elif [ -d "${CUSTOMER_CODE_SOURCE}" ]; then
+    rsync -av "${CUSTOMER_CODE_SOURCE}/" "${COMPOSE_DIR}/app/code/"
     echo -e "${GREEN}✓ Customer overlay modules synced from ${CUSTOMER_CODE_SOURCE}${NC}"
   else
     echo -e "${YELLOW}No customer overlay source found at ${CUSTOMER_CODE_SOURCE}, skipping${NC}"
@@ -180,9 +199,12 @@ echo ""
 echo "  # Fast dev update (few PHP changes, no version bump):"
 echo "  FAST_DEV=1 ./deploy_to_docker_fpm.sh"
 echo ""
+echo "  # Deploy shared modules only (no customer overlay):"
+echo "  RUN_CUSTOMER_SYNC=0 ./deploy_to_docker_fpm.sh"
+echo ""
 echo "  # Deploy with a different customer overlay:"
 echo "  CUSTOMER=customerA ./deploy_to_docker_fpm.sh"
 echo ""
-echo "  # Disable customer overlays entirely:"
-echo "  RUN_CUSTOMER_SYNC=0 ./deploy_to_docker_fpm.sh"
+echo "  # Disable shared overlays entirely:"
+echo "  RUN_SHARED_SYNC=0 ./deploy_to_docker_fpm.sh"
 echo ""

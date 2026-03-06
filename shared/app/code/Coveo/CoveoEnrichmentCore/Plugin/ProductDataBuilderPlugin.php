@@ -1,43 +1,30 @@
 <?php
 /**
- * ProductDataBuilder Plugin - Enriches Coveo product documents with
- * label and per-retailer stock availability fields.
+ * Generic ProductDataBuilder plugin for enrichment.
  *
- * Hooks into the batch lifecycle (prepareBatch/clearBatch) for bulk pre-loading,
- * and into build() to append the enriched fields to each product document.
+ * This module has no customer-specific knowledge. Customer modules wire concrete
+ * providers via DI preferences.
  */
 
-namespace Mitre10\CoveoEnrichment\Plugin;
+namespace Coveo\CoveoEnrichmentCore\Plugin;
 
 use Coveo\CoveoConnector\Helper\Product\ProductDataBuilder;
-use Mitre10\CoveoEnrichment\Model\LabelProvider;
-use Mitre10\CoveoEnrichment\Model\StockAvailabilityProvider;
+use Coveo\CoveoEnrichmentCore\Api\LabelProviderInterface;
+use Coveo\CoveoEnrichmentCore\Api\StockAvailabilityProviderInterface;
 use Psr\Log\LoggerInterface;
 
 class ProductDataBuilderPlugin
 {
-    /** Coveo field name for rendered product label */
     private const FIELD_LABEL = 'cat_product_label';
-
-    /** Coveo field name for per-retailer stock availability tags */
     private const FIELD_STOCK_AVAILABILITY = 'cat_stock_availability';
 
     public function __construct(
-        private readonly LabelProvider $labelProvider,
-        private readonly StockAvailabilityProvider $stockAvailabilityProvider,
+        private readonly LabelProviderInterface $labelProvider,
+        private readonly StockAvailabilityProviderInterface $stockAvailabilityProvider,
         private readonly ?LoggerInterface $logger = null
     ) {
     }
 
-    /**
-     * After prepareBatch — bulk pre-load label and availability data.
-     *
-     * @param ProductDataBuilder $subject
-     * @param void $result
-     * @param array $productIds
-     * @param int $storeId
-     * @return void
-     */
     public function afterPrepareBatch(ProductDataBuilder $subject, $result, array $productIds, int $storeId): void
     {
         $batchStart = microtime(true);
@@ -63,27 +50,12 @@ class ProductDataBuilderPlugin
         }
     }
 
-    /**
-     * After clearBatch — release batch caches.
-     *
-     * @param ProductDataBuilder $subject
-     * @param void $result
-     * @return void
-     */
     public function afterClearBatch(ProductDataBuilder $subject, $result): void
     {
         $this->labelProvider->clear();
         $this->stockAvailabilityProvider->clear();
     }
 
-    /**
-     * After build — append enriched fields to the product document.
-     *
-     * @param ProductDataBuilder $subject
-     * @param array $result The built Coveo document array
-     * @param \Magento\Catalog\Model\Product $product
-     * @return array
-     */
     public function afterBuild(ProductDataBuilder $subject, array $result, $product): array
     {
         if (empty($result)) {
@@ -92,13 +64,11 @@ class ProductDataBuilderPlugin
 
         $productId = (int) $product->getEntityId();
 
-        // Label enrichment
         $label = $this->labelProvider->getLabel($productId);
         if ($label !== null) {
             $result[self::FIELD_LABEL] = [$label];
         }
 
-        // Stock availability enrichment
         $availability = $this->stockAvailabilityProvider->getAvailability($productId);
         if ($availability !== null) {
             $result[self::FIELD_STOCK_AVAILABILITY] = $availability;

@@ -6,18 +6,21 @@
 
 namespace Mitre10\CoveoEnrichment\Model;
 
-use Mitre10\SmileRetailerOffer\Model\ProductAvailabilityManagement;
-use Mitre10\SmileRetailerOffer\Model\ProductAvailabilityStorage;
+use Coveo\CoveoEnrichmentCore\Api\StockAvailabilityProviderInterface;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory as ProductCollectionFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\ObjectManagerInterface;
 use Magento\Store\Model\ScopeInterface;
 use Psr\Log\LoggerInterface;
 
-class StockAvailabilityProvider
+class StockAvailabilityProvider implements StockAvailabilityProviderInterface
 {
     private const IN_STOCK_STATUS = 'in_stock';
     private const AVAILABLE_STATUS = 'available';
     private const CONFIG_PATH_ENABLED = 'coveoconnector/enrichment/enable_stock_availability';
+    private const SHIPPING_ESTIMATION_IGH_CODE = 'igh_code';
+    private const CLASS_AVAILABILITY_MANAGEMENT = 'Mitre10\\SmileRetailerOffer\\Model\\ProductAvailabilityManagement';
+    private const CLASS_AVAILABILITY_STORAGE = 'Mitre10\\SmileRetailerOffer\\Model\\ProductAvailabilityStorage';
 
     /** @var array<int, array<string, string>> Cached availability map keyed by product entity ID */
     private array $availabilityCache = [];
@@ -25,15 +28,22 @@ class StockAvailabilityProvider
     /** @var bool */
     private bool $cacheLoaded = false;
 
+    /** @var object|null */
+    private $productAvailabilityManagement;
+
+    /** @var object|null */
+    private $productAvailabilityStorage;
+
     public function __construct(
-        private readonly ProductAvailabilityManagement $productAvailabilityManagement,
-        private readonly ProductAvailabilityStorage $productAvailabilityStorage,
         private readonly ProductCollectionFactory $productCollectionFactory,
         private readonly ScopeConfigInterface $scopeConfig,
+        private readonly ObjectManagerInterface $objectManager,
         private readonly LoggerInterface $logger,
         private readonly array $inStockCodes = [],
         private readonly array $availableToOrderCodes = []
     ) {
+        $this->productAvailabilityManagement = $this->resolveDependency(self::CLASS_AVAILABILITY_MANAGEMENT);
+        $this->productAvailabilityStorage = $this->resolveDependency(self::CLASS_AVAILABILITY_STORAGE);
     }
 
     /**
@@ -49,6 +59,11 @@ class StockAvailabilityProvider
         }
 
         if (!$this->isEnabled($storeId)) {
+            return;
+        }
+
+        if ($this->productAvailabilityManagement === null || $this->productAvailabilityStorage === null) {
+            // Customer environments without SmileRetailerOffer should still compile/run.
             return;
         }
 
@@ -76,7 +91,7 @@ class StockAvailabilityProvider
 
                 $availabilityMap = [];
                 foreach ($offers as $retailerId => $offer) {
-                    $ighCode = $offer[ProductAvailabilityManagement::SHIPPING_ESTIMATION_IGH_CODE] ?? null;
+                    $ighCode = $offer[self::SHIPPING_ESTIMATION_IGH_CODE] ?? null;
                     $retailerKey = (string) $retailerId;
 
                     if (in_array($ighCode, $this->inStockCodes, true)) {
@@ -146,5 +161,22 @@ class StockAvailabilityProvider
             ScopeInterface::SCOPE_STORE,
             $storeId
         );
+    }
+
+    /**
+     * Resolve optional dependency without hard compile-time class requirement.
+     */
+    private function resolveDependency(string $class): ?object
+    {
+        if (!class_exists($class)) {
+            return null;
+        }
+
+        try {
+            return $this->objectManager->get($class);
+        } catch (\Exception $e) {
+            $this->logger->warning('CoveoEnrichment could not resolve dependency ' . $class . ': ' . $e->getMessage());
+            return null;
+        }
     }
 }

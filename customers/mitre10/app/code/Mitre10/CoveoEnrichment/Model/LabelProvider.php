@@ -9,28 +9,35 @@
 namespace Mitre10\CoveoEnrichment\Model;
 
 use Amasty\Label\Model\LabelViewer;
+use Coveo\CoveoEnrichmentCore\Api\LabelProviderInterface;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory as ProductCollectionFactory;
 use Magento\Catalog\Model\ResourceModel\Product\Collection as ProductCollection;
 use Magento\Framework\App\Area;
+use Magento\Framework\ObjectManagerInterface;
 use Magento\Store\Model\App\Emulation;
-use Mitre10\AmastyLabel\Plugin\Model\ResourceModel\GetLabelsByProductIdAndStoreIdPlugin;
 use Psr\Log\LoggerInterface;
 
-class LabelProvider
+class LabelProvider implements LabelProviderInterface
 {
+    private const CLASS_LABELS_CACHE_PLUGIN = 'Mitre10\\AmastyLabel\\Plugin\\Model\\ResourceModel\\GetLabelsByProductIdAndStoreIdPlugin';
+
     /** @var array<int, string> Cached rendered labels keyed by product entity ID */
     private array $labelCache = [];
 
     /** @var bool Whether the cache has been populated for the current batch */
     private bool $cacheLoaded = false;
 
+    /** @var object|null */
+    private $labelsByProductCachePlugin;
+
     public function __construct(
         private readonly ProductCollectionFactory $productCollectionFactory,
-        private readonly GetLabelsByProductIdAndStoreIdPlugin $getLabelsByProductIdAndStoreIdPlugin,
         private readonly LabelViewer $labelViewer,
         private readonly Emulation $emulation,
+        private readonly ObjectManagerInterface $objectManager,
         private readonly LoggerInterface $logger
     ) {
+        $this->labelsByProductCachePlugin = $this->resolveDependency(self::CLASS_LABELS_CACHE_PLUGIN);
     }
 
     /**
@@ -65,7 +72,9 @@ class LabelProvider
                 $collectionMsTotal += (microtime(true) - $collectionStart) * 1000;
 
                 $loadLabelsStart = microtime(true);
-                $this->getLabelsByProductIdAndStoreIdPlugin->loadLabelsByProductIds($chunk, $storeId);
+                if ($this->labelsByProductCachePlugin !== null && method_exists($this->labelsByProductCachePlugin, 'loadLabelsByProductIds')) {
+                    $this->labelsByProductCachePlugin->loadLabelsByProductIds($chunk, $storeId);
+                }
                 $loadLabelsMsTotal += (microtime(true) - $loadLabelsStart) * 1000;
 
                 $renderStart = microtime(true);
@@ -131,5 +140,22 @@ class LabelProvider
         $collection->addAttributeToSelect('*');
         $collection->addIdFilter($productIds);
         return $collection;
+    }
+
+    /**
+     * Resolve optional dependency without hard compile-time class requirement.
+     */
+    private function resolveDependency(string $class): ?object
+    {
+        if (!class_exists($class)) {
+            return null;
+        }
+
+        try {
+            return $this->objectManager->get($class);
+        } catch (\Exception $e) {
+            $this->logger->warning('CoveoEnrichment could not resolve dependency ' . $class . ': ' . $e->getMessage());
+            return null;
+        }
     }
 }

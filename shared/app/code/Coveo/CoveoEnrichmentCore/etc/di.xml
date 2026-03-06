@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+
+    <type name="Coveo\CoveoConnector\Helper\Product\ProductDataBuilder">
+        <plugin name="coveo_enrichment_core_product_data_builder"
+                type="Coveo\CoveoEnrichmentCore\Plugin\ProductDataBuilderPlugin"
+                sortOrder="10"/>
+    </type>
+
+    <preference for="Coveo\CoveoEnrichmentCore\Api\LabelProviderInterface"
+                type="Coveo\CoveoEnrichmentCore\Model\NoopLabelProvider"/>
+
+    <preference for="Coveo\CoveoEnrichmentCore\Api\StockAvailabilityProviderInterface"
+                type="Coveo\CoveoEnrichmentCore\Model\NoopStockAvailabilityProvider"/>
+
+</config>
