@@ -582,7 +582,18 @@ class ProductSync
         $sectionStart = microtime(true);
         
         // Notify ProductDataBuilder that a new batch is starting (extensibility hook)
-        $this->productDataBuilder->prepareBatch($batchProductIds, (int) $store->getId());
+        try {
+            $this->productDataBuilder->prepareBatch($batchProductIds, (int) $store->getId());
+        } catch (\Throwable $e) {
+            $this->coveoLogger->error(
+                sprintf(
+                    'Error in ProductDataBuilder::prepareBatch for batch %d (store %d): %s',
+                    $page,
+                    (int) $store->getId(),
+                    $e->getMessage()
+                )
+            );
+        }
         $batchTimings['prepare_batch'] = round((microtime(true) - $sectionStart) * 1000);
         $sectionStart = microtime(true);
         
@@ -695,7 +706,11 @@ class ProductSync
         $this->dictionaryFieldHelper->clearDictionaryCache();
         $this->categoryCacheHelper->clearCategoryCache();
         $this->stockHelper->clearStockCache();
-        $this->productDataBuilder->clearBatch();
+        try {
+            $this->productDataBuilder->clearBatch();
+        } catch (\Throwable $e) {
+            $this->coveoLogger->error('Error in ProductDataBuilder::clearBatch: ' . $e->getMessage());
+        }
         
         if (function_exists('gc_collect_cycles')) {
             gc_collect_cycles();

@@ -168,8 +168,11 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
 
         try {
             return $this->objectManager->get($class);
-        } catch (\Exception $e) {
-            $this->logger->warning('CoveoEnrichment could not resolve dependency ' . $class . ': ' . $e->getMessage());
+        } catch (\Throwable $e) {
+            $this->logger->warning(
+                'CoveoEnrichment could not resolve dependency ' . $class . ': ' . $e->getMessage(),
+                ['exception' => $e]
+            );
             return null;
         }
     }

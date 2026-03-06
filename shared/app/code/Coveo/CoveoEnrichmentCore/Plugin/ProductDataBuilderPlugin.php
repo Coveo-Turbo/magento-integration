@@ -11,6 +11,7 @@ namespace Coveo\CoveoEnrichmentCore\Plugin;
 use Coveo\CoveoConnector\Helper\Product\ProductDataBuilder;
 use Coveo\CoveoEnrichmentCore\Api\LabelProviderInterface;
 use Coveo\CoveoEnrichmentCore\Api\StockAvailabilityProviderInterface;
+use Psr\Log\LoggerInterface;
 
 class ProductDataBuilderPlugin
 {
@@ -19,22 +20,41 @@ class ProductDataBuilderPlugin
 
     public function __construct(
         private readonly LabelProviderInterface $labelProvider,
-        private readonly StockAvailabilityProviderInterface $stockAvailabilityProvider
+        private readonly StockAvailabilityProviderInterface $stockAvailabilityProvider,
+        private readonly ?LoggerInterface $logger = null
     ) {
     }
 
     public function afterPrepareBatch(ProductDataBuilder $subject, $result, array $productIds, int $storeId)
     {
-        $this->labelProvider->preload($productIds, $storeId);
-        $this->stockAvailabilityProvider->preload($productIds, $storeId);
+        try {
+            $this->labelProvider->preload($productIds, $storeId);
+        } catch (\Throwable $e) {
+            $this->logger?->warning('CoveoEnrichment label preload failed', ['exception' => $e]);
+        }
+
+        try {
+            $this->stockAvailabilityProvider->preload($productIds, $storeId);
+        } catch (\Throwable $e) {
+            $this->logger?->warning('CoveoEnrichment stock preload failed', ['exception' => $e]);
+        }
 
         return $result;
     }
 
     public function afterClearBatch(ProductDataBuilder $subject, $result)
     {
-        $this->labelProvider->clear();
-        $this->stockAvailabilityProvider->clear();
+        try {
+            $this->labelProvider->clear();
+        } catch (\Throwable $e) {
+            $this->logger?->warning('CoveoEnrichment label clear failed', ['exception' => $e]);
+        }
+
+        try {
+            $this->stockAvailabilityProvider->clear();
+        } catch (\Throwable $e) {
+            $this->logger?->warning('CoveoEnrichment stock clear failed', ['exception' => $e]);
+        }
 
         return $result;
     }
@@ -47,12 +67,22 @@ class ProductDataBuilderPlugin
 
         $productId = (int) $product->getEntityId();
 
-        $label = $this->labelProvider->getLabel($productId);
+        $label = null;
+        try {
+            $label = $this->labelProvider->getLabel($productId);
+        } catch (\Throwable $e) {
+            $this->logger?->warning('CoveoEnrichment label fetch failed', ['exception' => $e]);
+        }
         if ($label !== null) {
             $result[self::FIELD_LABEL] = [$label];
         }
 
-        $availability = $this->stockAvailabilityProvider->getAvailability($productId);
+        $availability = null;
+        try {
+            $availability = $this->stockAvailabilityProvider->getAvailability($productId);
+        } catch (\Throwable $e) {
+            $this->logger?->warning('CoveoEnrichment availability fetch failed', ['exception' => $e]);
+        }
         if ($availability !== null) {
             $result[self::FIELD_STOCK_AVAILABILITY] = $availability;
         }
