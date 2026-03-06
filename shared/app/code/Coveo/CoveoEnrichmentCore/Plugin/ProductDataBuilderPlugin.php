@@ -23,16 +23,20 @@ class ProductDataBuilderPlugin
     ) {
     }
 
-    public function afterPrepareBatch(ProductDataBuilder $subject, $result, array $productIds, int $storeId): void
+    public function afterPrepareBatch(ProductDataBuilder $subject, $result, array $productIds, int $storeId)
     {
         $this->labelProvider->preload($productIds, $storeId);
         $this->stockAvailabilityProvider->preload($productIds, $storeId);
+
+        return $result;
     }
 
-    public function afterClearBatch(ProductDataBuilder $subject, $result): void
+    public function afterClearBatch(ProductDataBuilder $subject, $result)
     {
         $this->labelProvider->clear();
         $this->stockAvailabilityProvider->clear();
+
+        return $result;
     }
 
     public function afterBuild(ProductDataBuilder $subject, array $result, $product): array

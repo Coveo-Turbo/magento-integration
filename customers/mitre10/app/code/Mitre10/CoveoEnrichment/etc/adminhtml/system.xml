@@ -7,7 +7,7 @@
                 <label>Feed Enrichment</label>
                 <field id="enable_stock_availability" translate="label comment" type="select" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Enable Stock Availability Enrichment</label>
-                    <comment>Add per-retailer stock availability tags (in_stock_X, available_X) to each product in the Coveo feed.</comment>
+                    <comment>Add per-retailer stock availability data (associative map of retailer IDs to status values) to each product in the Coveo feed.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
             </group>

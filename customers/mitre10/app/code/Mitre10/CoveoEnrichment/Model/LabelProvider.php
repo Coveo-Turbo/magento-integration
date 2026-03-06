@@ -70,7 +70,14 @@ class LabelProvider implements LabelProviderInterface
                             $this->labelCache[$product->getEntityId()] = $rendered;
                         }
                     } catch (\Exception $e) {
-                        $this->logger->info('CoveoEnrichment Label: ' . $e->getMessage());
+                        $this->logger->debug(
+                            sprintf(
+                                'CoveoEnrichment Label render failed for product ID %d in store %d: %s',
+                                (int) $product->getEntityId(),
+                                $storeId,
+                                $e->getMessage()
+                            )
+                        );
                     }
                 }
             }
