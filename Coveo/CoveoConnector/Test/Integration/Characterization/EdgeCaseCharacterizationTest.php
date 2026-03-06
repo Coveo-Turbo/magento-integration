@@ -371,6 +371,12 @@ class EdgeCaseCharacterizationTest extends TestCase
                 'parent_id = ?'  => $parentProductId,
             ]);
             $this->connection->query('SET FOREIGN_KEY_CHECKS = 1');
+
+            // Remove any rows written to the sync table for this synthetic SKU.
+            $syncTable = $this->connection->getTableName('coveo_record_sync');
+            $this->connection->delete($syncTable, [
+                'sku = ?' => $childSku,
+            ]);
         }
     }
 }
