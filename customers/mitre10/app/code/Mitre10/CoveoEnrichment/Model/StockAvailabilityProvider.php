@@ -82,10 +82,31 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
             $bulkLoadMs = (microtime(true) - $bulkLoadStart) * 1000;
 
             $offersLoopStart = microtime(true);
+            $skippedCount = 0;
 
             foreach ($products as $product) {
+                $productId = (int) $product->getId();
+
+                // Build scoped retailer list from preloaded offer/DC data
+                $offerRetailerIds = array_keys(
+                    $this->productAvailabilityStorage->getRetailerOffersByProductId($productId)
+                );
+                $dcIds = array_keys(
+                    $this->productAvailabilityStorage->getDcStockItemsByProductId($productId)
+                );
+
+                // Skip products with no offer or DC data at all
+                if (empty($offerRetailerIds) && empty($dcIds)) {
+                    $skippedCount++;
+                    continue;
+                }
+
+                // Scope to offer retailers when available; fall back to full traversal for DC-only products
+                $retailerIds = !empty($offerRetailerIds) ? array_map('intval', $offerRetailerIds) : [];
+
                 $offers = $this->productAvailabilityManagement->getProductAvailabilityDataByProduct(
                     product: $product,
+                    retailerIds: $retailerIds,
                     storeId: $storeId
                 );
 
@@ -95,7 +116,6 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
                     $retailerKey = (string) $retailerId;
 
                     if (in_array($ighCode, $this->inStockCodes, true)) {
-                        // in_stock takes precedence if a retailer appears multiple times
                         $availabilityMap[$retailerKey] = self::IN_STOCK_STATUS;
                     } elseif (in_array($ighCode, $this->availableToOrderCodes, true)) {
                         if (!isset($availabilityMap[$retailerKey])) {
@@ -105,7 +125,7 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
                 }
 
                 if (!empty($availabilityMap)) {
-                    $this->availabilityCache[$product->getId()] = $availabilityMap;
+                    $this->availabilityCache[$productId] = $availabilityMap;
                 }
             }
 
@@ -119,7 +139,7 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
 
             $totalMs = (microtime(true) - $totalStart) * 1000;
             $this->logger->info(sprintf(
-                '[PERF] enrichment_stock_preload products=%d store=%d collection=%.2fms bulk_load=%.2fms offers_loop=%.2fms clear_bulk=%.2fms total=%.2fms cache=%d',
+                '[PERF] enrichment_stock_preload products=%d store=%d collection=%.2fms bulk_load=%.2fms offers_loop=%.2fms clear_bulk=%.2fms total=%.2fms cache=%d skipped=%d',
                 count($productIds),
                 $storeId,
                 $collectionMs,
@@ -127,7 +147,8 @@ class StockAvailabilityProvider implements StockAvailabilityProviderInterface
                 $offersLoopMs,
                 $clearBulkMs,
                 $totalMs,
-                count($this->availabilityCache)
+                count($this->availabilityCache),
+                $skippedCount
             ));
         } catch (\Exception $e) {
             $this->logger->error('CoveoEnrichment StockAvailability preload failed: ' . $e->getMessage());
