@@ -353,5 +353,7 @@ class EdgeCaseCharacterizationTest extends TestCase
                 . get_class($e) . ': ' . $e->getMessage()
             );
         }
+
+        $this->addToAssertionCount(1);
     }
 }
