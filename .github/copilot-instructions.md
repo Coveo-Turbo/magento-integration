@@ -304,3 +304,10 @@ Before completing refactor:
 
 For test development patterns, see:
 📖 `.github/copilot-instructions-testing.md`
+
+## File Sync: magento-integration ↔ mitre10
+
+- **Source of truth:** `magento-integration/customers/mitre10/app/code/` (Git-tracked).
+- **`mitre10/app/code/`** is the deployed Magento instance — NOT version-controlled.
+- **Always edit in this repo first**, never only in `mitre10/`.
+- Deploy to Docker via `scripts/deploy_to_docker_fpm.sh` (handles shared + customer overlay sync).

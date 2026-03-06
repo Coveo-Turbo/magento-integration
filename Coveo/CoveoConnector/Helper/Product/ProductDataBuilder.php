@@ -362,6 +362,36 @@ class ProductDataBuilder implements Constants
     }
 
     /**
+     * Prepare for a new batch of products.
+     *
+     * This is a lifecycle hook called before build() is invoked for each product
+     * in a batch. Override via DI plugin (afterPrepareBatch) to pre-load
+     * custom data in bulk for the batch.
+     *
+     * @param array $productIds Product entity IDs in this batch
+     * @param int $storeId Store ID for the current sync
+     * @return void
+     */
+    public function prepareBatch(array $productIds, int $storeId): void
+    {
+        // No-op in base class — extensibility hook for DI plugins
+    }
+
+    /**
+     * Clear batch-specific caches after processing.
+     *
+     * This is a lifecycle hook called after all products in a batch have been
+     * processed. Override via DI plugin (afterClearBatch) to clean up any
+     * custom caches populated in prepareBatch().
+     *
+     * @return void
+     */
+    public function clearBatch(): void
+    {
+        // No-op in base class — extensibility hook for DI plugins
+    }
+
+    /**
      * Send error email (callback for helpers).
      *
      * @param string $message

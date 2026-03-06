@@ -285,6 +285,12 @@ class AttributeCacheHelper
             
             // Has custom source model - try standard method but handle errors
             if (!empty($metadata['source_model'])) {
+                // For non-ID string payloads (e.g. 'dropshiponly'), prefer raw value.
+                // Some custom source models can crash getAttributeText() for these values.
+                if (is_string($value) && strpos($value, ',') === false && !ctype_digit($value)) {
+                    return $value;
+                }
+
                 try {
                     if (method_exists($product, 'getAttributeText')) {
                         $text = $product->getAttributeText($attributeCode);
@@ -293,7 +299,10 @@ class AttributeCacheHelper
                         }
                         return $value;
                     }
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
+                    $this->coveoLogger->debug(
+                        sprintf('Skipping getAttributeText for %s due to error: %s', $attributeCode, $e->getMessage())
+                    );
                     // Fall through to return raw value
                 }
                 return $value;
@@ -309,7 +318,10 @@ class AttributeCacheHelper
                 }
                 return $value;
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            $this->coveoLogger->debug(
+                sprintf('Fallback getAttributeText failed for %s: %s', $attributeCode, $e->getMessage())
+            );
             // Fall through to return raw value
         }
         return $value;

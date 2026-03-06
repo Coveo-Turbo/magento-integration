@@ -21,6 +21,7 @@ use Coveo\CoveoConnector\Helper\Dictionary\DictionaryFieldHelper;
 use Coveo\CoveoConnector\Helper\Email\EmailHelper;
 use Coveo\CoveoConnector\Helper\Product\ParentChildProcessor;
 use Coveo\CoveoConnector\Helper\Product\ProductCollectionHelper;
+use Coveo\CoveoConnector\Helper\Product\ProductDataBuilder;
 use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Helper\Sync\CoveoSyncUploader;
 use Coveo\CoveoConnector\Helper\Sync\StreamProcessor;
@@ -196,6 +197,11 @@ class ProductSync
     protected $attributeCacheHelper;
 
     /**
+     * @var ProductDataBuilder
+     */
+    protected $productDataBuilder;
+
+    /**
      * @param ConfigHelper $configHelper
      * @param CoveoLogger $coveoLogger
      * @param SyncProgress $syncProgress
@@ -211,6 +217,7 @@ class ProductSync
      * @param CategoryCacheHelper $categoryCacheHelper
      * @param StockHelper $stockHelper
      * @param AttributeCacheHelper $attributeCacheHelper
+     * @param ProductDataBuilder $productDataBuilder
      */
     public function __construct(
         ConfigHelper $configHelper,
@@ -227,7 +234,8 @@ class ProductSync
         DictionaryFieldHelper $dictionaryFieldHelper,
         CategoryCacheHelper $categoryCacheHelper,
         StockHelper $stockHelper,
-        AttributeCacheHelper $attributeCacheHelper
+        AttributeCacheHelper $attributeCacheHelper,
+        ProductDataBuilder $productDataBuilder
     ) {
         $this->configHelper = $configHelper;
         $this->coveoLogger = $coveoLogger;
@@ -244,6 +252,7 @@ class ProductSync
         $this->categoryCacheHelper = $categoryCacheHelper;
         $this->stockHelper = $stockHelper;
         $this->attributeCacheHelper = $attributeCacheHelper;
+        $this->productDataBuilder = $productDataBuilder;
     }
 
     /**
@@ -572,6 +581,22 @@ class ProductSync
         $batchTimings['preload_stock'] = round((microtime(true) - $sectionStart) * 1000);
         $sectionStart = microtime(true);
         
+        // Notify ProductDataBuilder that a new batch is starting (extensibility hook)
+        try {
+            $this->productDataBuilder->prepareBatch($batchProductIds, (int) $store->getId());
+        } catch (\Throwable $e) {
+            $this->coveoLogger->error(
+                sprintf(
+                    'Error in ProductDataBuilder::prepareBatch for batch %d (store %d): %s',
+                    $page,
+                    (int) $store->getId(),
+                    $e->getMessage()
+                )
+            );
+        }
+        $batchTimings['prepare_batch'] = round((microtime(true) - $sectionStart) * 1000);
+        $sectionStart = microtime(true);
+        
         try {
             $productCollectionArray = $this->parentChildProcessor->getParentChildData($batchCollection, $store->getId());
         } catch (\Exception $e) {
@@ -681,6 +706,11 @@ class ProductSync
         $this->dictionaryFieldHelper->clearDictionaryCache();
         $this->categoryCacheHelper->clearCategoryCache();
         $this->stockHelper->clearStockCache();
+        try {
+            $this->productDataBuilder->clearBatch();
+        } catch (\Throwable $e) {
+            $this->coveoLogger->error('Error in ProductDataBuilder::clearBatch: ' . $e->getMessage());
+        }
         
         if (function_exists('gc_collect_cycles')) {
             gc_collect_cycles();

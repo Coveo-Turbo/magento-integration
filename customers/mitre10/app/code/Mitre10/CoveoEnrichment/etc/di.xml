@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+
+    <preference for="Coveo\CoveoEnrichmentCore\Api\LabelProviderInterface"
+                type="Mitre10\CoveoEnrichment\Model\LabelProvider"/>
+
+    <preference for="Coveo\CoveoEnrichmentCore\Api\StockAvailabilityProviderInterface"
+                type="Mitre10\CoveoEnrichment\Model\StockAvailabilityProvider"/>
+
+    <!-- Stock availability IGH code mapping (same as Unbxd feed) -->
+    <type name="Mitre10\CoveoEnrichment\Model\StockAvailabilityProvider">
+        <arguments>
+            <argument name="inStockCodes" xsi:type="array">
+                <item name="01" xsi:type="string">01</item>
+                <item name="02" xsi:type="string">02</item>
+                <item name="99" xsi:type="string">99</item>
+            </argument>
+            <argument name="availableToOrderCodes" xsi:type="array">
+                <item name="11" xsi:type="string">11</item>
+                <item name="12" xsi:type="string">12</item>
+                <item name="20" xsi:type="string">20</item>
+                <item name="21" xsi:type="string">21</item>
+                <item name="22" xsi:type="string">22</item>
+                <item name="23" xsi:type="string">23</item>
+                <item name="24" xsi:type="string">24</item>
+                <item name="26" xsi:type="string">26</item>
+            </argument>
+        </arguments>
+    </type>
+
+</config>
