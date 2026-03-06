@@ -348,13 +348,11 @@ class EdgeCaseCharacterizationTest extends TestCase
                 $childSku,
                 'coveo_record_sync'
             );
-        } catch (\Exception $e) {
-            $exceptionThrown = true;
+        } catch (\Throwable $e) {
+            $this->fail(
+                'manageProductCollection must not throw when product ID is absent from productDataArray, but got: '
+                . get_class($e) . ': ' . $e->getMessage()
+            );
         }
-
-        $this->assertFalse(
-            $exceptionThrown,
-            'manageProductCollection must not throw when product ID is absent from productDataArray'
-        );
     }
 }
