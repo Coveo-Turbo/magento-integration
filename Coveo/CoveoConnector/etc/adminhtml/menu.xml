@@ -10,7 +10,7 @@
              title="Configuration" 
              module="Coveo_CoveoConnector" 
              sortOrder="10" 
-             action="adminhtml/system_config/edit/section/coveo_coveoconnector" 
+             action="adminhtml/system_config/edit/section/coveoconnector" 
              resource="Coveo_CoveoConnector::config" 
              parent="Coveo_CoveoConnector::coveo"/>
         <add id="Coveo_CoveoConnector::monitor" 
