@@ -14,6 +14,7 @@ namespace Coveo\CoveoConnector\Controller\Adminhtml\Fullsync;
 
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
+use Magento\Backend\Model\Auth\Session as AuthSession;
 use Coveo\CoveoConnector\Model\Sync\ProductSync;
 use Coveo\CoveoConnector\Model\SyncProgress;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
@@ -42,23 +43,31 @@ class Index extends Action
     protected $syncProgress;
 
     /**
+     * @var AuthSession
+     */
+    protected $authSession;
+
+    /**
      * @param Context $context
      * @param ProductSync $productSync
      * @param CoveoLogger $coveoLogger
      * @param Shell $shell
      * @param SyncProgress $syncProgress
+     * @param AuthSession $authSession
      */
     public function __construct(
         Context $context,
         ProductSync $productSync,
         CoveoLogger $coveoLogger,
         Shell $shell,
-        SyncProgress $syncProgress
+        SyncProgress $syncProgress,
+        AuthSession $authSession
     ) {
         $this->productSync = $productSync;
         $this->coveoLogger = $coveoLogger;
         $this->shell = $shell;
         $this->syncProgress = $syncProgress;
+        $this->authSession = $authSession;
         parent::__construct($context);
     }
 
@@ -84,6 +93,9 @@ class Index extends Action
                 // Create and send the redirect response immediately
                 $resultRedirect = $this->resultRedirectFactory->create();
                 $resultRedirect->setPath('coveo/monitor/index');
+
+                // Release backend session lock so admin follow-up requests do not block.
+                $this->authSession->writeClose();
                 
                 // Send the response to browser
                 $response = $this->getResponse();
