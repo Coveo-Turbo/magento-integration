@@ -37,6 +37,8 @@
                 <category_filter_action>exclude</category_filter_action>
                 <category_filter_attribute>am_exclude_from_filter</category_filter_attribute>
                 <category_filter_condition>1</category_filter_condition>
+                <ec_category_trim_start>0</ec_category_trim_start>
+                <ec_category_trim_end>0</ec_category_trim_end>
             </category_filter_tab>
         </coveoconnector>
     </default>

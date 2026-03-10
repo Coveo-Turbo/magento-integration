@@ -178,6 +178,22 @@
                         <field id="category_filter_enabled">1</field>
                     </depends>
                 </field>
+                <field id="ec_category_trim_start" translate="label" type="text" sortOrder="6" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>ec_category Trim Levels From Start</label>
+                    <comment><![CDATA[Number of category levels to remove from the start of each ec_category path.<br/>
+                    Example: set to <code>1</code> to remove the root category level.]]></comment>
+                    <frontend_class>validate-number</frontend_class>
+                    <validate>validate-number</validate>
+                </field>
+                <field id="ec_category_trim_end" translate="label" type="text" sortOrder="7" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>ec_category Trim Levels From End</label>
+                    <comment><![CDATA[Number of category levels to remove from the end of each ec_category path.<br/>
+                    Example: set to <code>1</code> to remove the leaf category level.]]></comment>
+                    <frontend_class>validate-number</frontend_class>
+                    <validate>validate-number</validate>
+                </field>
             </group>
             <group id="data_index_tab" translate="label" type="text" sortOrder="30" showInDefault="1" showInWebsite="1"
                    showInStore="1">

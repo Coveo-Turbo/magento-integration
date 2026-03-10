@@ -237,8 +237,32 @@ class ProductDataBuilder implements Constants
      */
     private function processCategoryAttribute(array &$productDataArray, array $categoryLevelArray, array $allCategoryLevels): void
     {
-        // Build ec_category with all available levels
-        $ecCategoryParts = array_filter($allCategoryLevels, function($v) { return !empty($v); });
+        // Build ec_category with configurable path trimming applied.
+        $trimStart = $this->configHelper->getEcCategoryTrimStart();
+        $trimEnd = $this->configHelper->getEcCategoryTrimEnd();
+
+        $slicedLevels = [];
+        foreach ($allCategoryLevels as $levelValue) {
+            $paths = array_filter(explode(';', (string)$levelValue), function ($path) {
+                return trim($path) !== '';
+            });
+
+            $slicedPaths = [];
+            foreach ($paths as $path) {
+                $trimmedPath = $this->sliceCategoryPath((string)$path, $trimStart, $trimEnd);
+                if ($trimmedPath !== '') {
+                    $slicedPaths[] = $trimmedPath;
+                }
+            }
+
+            if (!empty($slicedPaths)) {
+                $slicedLevels[] = implode(';', $slicedPaths);
+            }
+        }
+
+        $ecCategoryParts = array_filter($slicedLevels, function ($v) {
+            return !empty($v);
+        });
         $productDataArray[self::EC_CATEGORY] = implode('; ', $ecCategoryParts);
         
         // Levels 1-3 use constant keys for backward compatibility
@@ -258,6 +282,29 @@ class ProductDataBuilder implements Constants
                 $productDataArray[$urlKey] = json_encode($categoryLevelArray[$urlKey] ?? [], JSON_UNESCAPED_SLASHES);
             }
         }
+    }
+
+    /**
+     * Slice a category path by removing a configurable number of nodes from start and end.
+     */
+    private function sliceCategoryPath(string $path, int $trimStart, int $trimEnd): string
+    {
+        $segments = array_values(array_filter(array_map('trim', explode('|', $path)), function ($segment) {
+            return $segment !== '';
+        }));
+
+        if (empty($segments)) {
+            return '';
+        }
+
+        $start = max(0, $trimStart);
+        $end = count($segments) - max(0, $trimEnd);
+
+        if ($start >= $end) {
+            return '';
+        }
+
+        return implode('|', array_slice($segments, $start, $end - $start));
     }
 
     /**
