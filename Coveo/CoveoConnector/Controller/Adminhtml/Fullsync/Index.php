@@ -94,13 +94,13 @@ class Index extends Action
                 $resultRedirect = $this->resultRedirectFactory->create();
                 $resultRedirect->setPath('coveo/monitor/index');
 
-                // Release backend session lock so admin follow-up requests do not block.
-                $this->authSession->writeClose();
-                
                 // Send the response to browser
                 $response = $this->getResponse();
                 $response->setRedirect($this->_url->getUrl('coveo/monitor/index'));
                 $response->sendResponse();
+
+                // Release backend session lock after response pipeline is complete.
+                $this->authSession->writeClose();
                 
                 // Flush all output buffers
                 if (ob_get_level()) {
