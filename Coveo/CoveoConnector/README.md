@@ -394,6 +394,8 @@ For technical support:
 - Refactored codebase for improved readability and maintainability
 - Enhanced error handling and stability
 
+### Version 2.0.1
+- Fixed a delta sync edge case that could trigger an undefined array key in parent/child variant processing
 
 ---
 
