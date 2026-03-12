@@ -331,5 +331,8 @@ For technical support:
 - Refactored codebase for improved readability and maintainability
 - Enhanced error handling and stability
 
+### Version 2.1.0
+- Introduced ValueProviders overlay structure
+
 
 **Note**: This extension requires a valid Coveo Cloud Platform subscription and proper API credentials. Contact Coveo for platform access and API key generation.

@@ -16,7 +16,7 @@ RUN_SHARED_SYNC="${RUN_SHARED_SYNC:-1}"
 SHARED_CODE_SOURCE="${SHARED_CODE_SOURCE:-${INTEGRATION_DIR}/shared/app/code}"
 CUSTOMER="${CUSTOMER:-}"
 RUN_CUSTOMER_SYNC="${RUN_CUSTOMER_SYNC:-1}"
-CUSTOMER_CODE_SOURCE="${CUSTOMER_CODE_SOURCE:-${INTEGRATION_DIR}/customers/${CUSTOMER}/app/code}"
+VALUE_PROVIDER_CODE_SOURCE="${VALUE_PROVIDER_CODE_SOURCE:-${CUSTOMER_CODE_SOURCE:-${INTEGRATION_DIR}/ValueProviders/${CUSTOMER}/app/code}}"
 RUN_COMPILE="${RUN_COMPILE:-1}"
 RUN_SETUP_UPGRADE="${RUN_SETUP_UPGRADE:-1}"
 RUN_BACKUP="${RUN_BACKUP:-1}"
@@ -50,9 +50,9 @@ echo -e "${YELLOW}Using connector source: ${CONNECTOR_SOURCE}${NC}"
 echo -e "${YELLOW}Using target code dir: ${TARGET_CODE_DIR}${NC}"
 echo -e "${YELLOW}Shared overlay enabled: ${RUN_SHARED_SYNC}${NC}"
 echo -e "${YELLOW}Shared code source: ${SHARED_CODE_SOURCE}${NC}"
-echo -e "${YELLOW}Customer overlay enabled: ${RUN_CUSTOMER_SYNC}${NC}"
+echo -e "${YELLOW}ValueProvider overlay enabled: ${RUN_CUSTOMER_SYNC}${NC}"
 echo -e "${YELLOW}Customer: ${CUSTOMER}${NC}"
-echo -e "${YELLOW}Customer code source: ${CUSTOMER_CODE_SOURCE}${NC}"
+echo -e "${YELLOW}ValueProvider code source: ${VALUE_PROVIDER_CODE_SOURCE}${NC}"
 echo -e "${YELLOW}Fast dev mode: ${FAST_DEV}${NC}"
 echo ""
 
@@ -125,14 +125,14 @@ fi
 
 if [ "${RUN_CUSTOMER_SYNC}" = "1" ]; then
   echo ""
-  echo -e "${BLUE}Step 2b: Syncing customer overlay modules to Magento app/code...${NC}"
+  echo -e "${BLUE}Step 2b: Syncing ValueProvider overlay modules to Magento app/code...${NC}"
   if [ -z "${CUSTOMER}" ]; then
-    echo -e "${YELLOW}CUSTOMER is empty, skipping customer overlay sync${NC}"
-  elif [ -d "${CUSTOMER_CODE_SOURCE}" ]; then
-    rsync -av "${CUSTOMER_CODE_SOURCE}/" "${COMPOSE_DIR}/app/code/"
-    echo -e "${GREEN}✓ Customer overlay modules synced from ${CUSTOMER_CODE_SOURCE}${NC}"
+    echo -e "${YELLOW}CUSTOMER is empty, skipping ValueProvider overlay sync${NC}"
+  elif [ -d "${VALUE_PROVIDER_CODE_SOURCE}" ]; then
+    rsync -av "${VALUE_PROVIDER_CODE_SOURCE}/" "${COMPOSE_DIR}/app/code/"
+    echo -e "${GREEN}✓ ValueProvider overlay modules synced from ${VALUE_PROVIDER_CODE_SOURCE}${NC}"
   else
-    echo -e "${YELLOW}No customer overlay source found at ${CUSTOMER_CODE_SOURCE}, skipping${NC}"
+    echo -e "${YELLOW}No ValueProvider overlay source found at ${VALUE_PROVIDER_CODE_SOURCE}, skipping${NC}"
   fi
 else
   echo -e "${YELLOW}Step 2b skipped: RUN_CUSTOMER_SYNC=${RUN_CUSTOMER_SYNC}${NC}"
