@@ -334,5 +334,8 @@ For technical support:
 ### Version 2.1.0
 - Introduced ValueProviders overlay structure
 
+### Version 2.1.1
+- Introduced coveo:sync:unlock command
+
 
 **Note**: This extension requires a valid Coveo Cloud Platform subscription and proper API credentials. Contact Coveo for platform access and API key generation.

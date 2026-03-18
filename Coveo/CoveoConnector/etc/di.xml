@@ -36,6 +36,7 @@
                 <item name="coveo_delta_sync" xsi:type="object">Coveo\CoveoConnector\Console\Command\DeltaSyncCommand</item>
                 <item name="coveo_stop_sync" xsi:type="object">Coveo\CoveoConnector\Console\Command\StopSyncCommand</item>
                 <item name="coveo_changelog_sync" xsi:type="object">Coveo\CoveoConnector\Console\Command\ProcessChangelogCommand</item>
+                <item name="coveo_unlock_sync" xsi:type="object">Coveo\CoveoConnector\Console\Command\UnlockSyncCommand</item>
             </argument>
         </arguments>
     </type>
