@@ -150,7 +150,7 @@ class ProductDataBuilder implements Constants
      */
     private function buildBaseProductData($product): array
     {
-        return [
+        $productData = [
             self::DOCUMENTID => 'product://' . $product->getId(),
             self::PERMANENTID => ltrim($product->getSku(), '.'),
             self::EC_PARENT_ID => $product->getEntityId(),
@@ -159,6 +159,12 @@ class ProductDataBuilder implements Constants
             self::OBJECTTYPE => self::PRODUCT,
             self::TYPE_ID => $product->getTypeId(),
         ];
+
+        if ($this->configHelper->getUseItemGroupId()) {
+            $productData[self::EC_ITEM_GROUP_ID] = $product->getEntityId();
+        }
+
+        return $productData;
     }
 
     /**

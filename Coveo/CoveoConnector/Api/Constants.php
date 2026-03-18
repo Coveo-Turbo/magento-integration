@@ -41,6 +41,7 @@ interface Constants
     const XML_PATH_DICTIONARY_STORES = 'coveoconnector/store_sync_tab/dictionary_stores';
     const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/general/sync_enabled_only';
     const XML_PATH_USE_PRODUCT_VARIANTS = 'coveoconnector/general/use_product_variants';
+    const XML_PATH_USE_ITEM_GROUP_ID = 'coveoconnector/general/use_item_group_id';
     const XML_PATH_CATEGORY_FILTER_ENABLED = 'coveoconnector/category_filter_tab/category_filter_enabled';
     const XML_PATH_CATEGORY_FILTER_ACTION = 'coveoconnector/category_filter_tab/category_filter_action';
     const XML_PATH_CATEGORY_FILTER_ATTRIBUTE = 'coveoconnector/category_filter_tab/category_filter_attribute';
@@ -71,6 +72,7 @@ interface Constants
     const EC_IMAGES = 'ec_images';
     const EC_THUMBNAILS = 'ec_thumbnails';
     const EC_PARENT_ID = 'ec_parent_id';
+    const EC_ITEM_GROUP_ID = 'ec_item_group_id';
     const EC_VARIANT_ID = 'ec_variant_id';
     const EC_VARIANT_SKUS = 'ec_variant_skus';
     const EC_VARIANT_PRICE_MIN = 'ec_variant_price_min';

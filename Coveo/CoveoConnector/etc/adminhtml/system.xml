@@ -82,6 +82,12 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>When enabled, only products with status "Enabled" will be synced to Coveo. Disabled products will be excluded.</comment>
                 </field>
+                <field id="use_item_group_id" translate="label" type="select" sortOrder="12" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Use ec_item_group_id Grouping Logic</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When enabled, simple products with configurable parents can be grouped and dual-indexed based on visibility.</comment>
+                </field>
             </group>
             <group id="field_configuration_tab" translate="label" type="text" sortOrder="20" showInDefault="1"
                    showInWebsite="1" showInStore="1">

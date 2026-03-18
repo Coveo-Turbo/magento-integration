@@ -210,7 +210,9 @@ class SyncTableHelper
             if ($sku) {
                 $select->where(Constants::PRODUCT_SKU . ' = ?', $sku);
             }
-            if ($parentId) {
+            if ($parentId === null) {
+                $select->where(Constants::PARENT_ID . ' IS NULL');
+            } elseif ($parentId !== '') {
                 $select->where(Constants::PARENT_ID . ' = ?', $parentId);
             }
             if ($recordId) {

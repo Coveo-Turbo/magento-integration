@@ -468,6 +468,31 @@ class Product implements ActionInterface, MviewActionInterface
                             "Coveo MView Indexer: Insert returned 0 rows for deletion SKU {$sku} (ID: {$productId})"
                         );
                     }
+
+                    if ($this->configHelper->getUseItemGroupId()) {
+                        $standaloneSku = $sku . '_standalone';
+                        $existingStandaloneRecord = $connection->fetchOne(
+                            $connection->select()
+                                ->from($tableName, ['record_id'])
+                                ->where('product_sku = ?', $standaloneSku)
+                                ->where('sync_status = ?', Constants::PENDING)
+                                ->where('action = ?', 'D')
+                        );
+
+                        if (!$existingStandaloneRecord) {
+                            $standaloneDeleteData = [
+                                Constants::DOCUMENTID => 'product://' . $productId . '_standalone'
+                            ];
+                            $rowsInserted += (int)$connection->insert($tableName, [
+                                'product_sku' => $standaloneSku,
+                                'parent_id' => null,
+                                'sync_status' => Constants::PENDING,
+                                'json_string' => json_encode($standaloneDeleteData),
+                                'action' => 'D',
+                                'timestamp' => $this->dateTime->gmtDate()
+                            ]);
+                        }
+                    }
                 } catch (\Exception $e) {
                     $this->coveoLogger->error(
                         "Coveo MView Indexer: Failed to queue product SKU {$sku} (ID: {$productId}) for deletion. Error: " . $e->getMessage()

@@ -40,6 +40,11 @@ use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 class ParentChildProcessor
 {
     /**
+     * Suffix used for standalone copies of dual-indexed products.
+     */
+    private const STANDALONE_DOCID_SUFFIX = '_standalone';
+
+    /**
      * @var ProductLinkManagementInterface
      */
     protected $productLinkManagement;
@@ -164,6 +169,7 @@ class ParentChildProcessor
         }
         $parentProductArray = array();
         $childProductArray = array();
+        $standaloneProductArray = array();
         $unsetChildArray = array();
         $failedProductCount = 0;
         // Track child SKUs per parent for ec_variant_skus field
@@ -178,6 +184,7 @@ class ParentChildProcessor
         $bundleChildIdsForPriceLookup = array();
         // Check if price is a dictionary field (determines how we process variant prices)
         $isPriceDictionary = $this->dictionaryStoreHelper->isDictionaryField(Constants::PRICE);
+        $useItemGroupId = $this->configHelper->getUseItemGroupId();
         
         // Granular timing for getParentChildData
         $timing = [
@@ -241,19 +248,48 @@ class ParentChildProcessor
                     
                     if (count($configurableChildren) > 0) {
                         foreach ($configurableChildren as $child) {
-                            $parentProductArray[$child->getId()][Constants::OBJECTTYPE] = Constants::VARIANT;
-                            $parentProductArray[$child->getId()][Constants::EC_PARENT_ID] = $product->getEntityId();
-                            $childProductArray[$child->getId() . '_' . $product->getEntityId()] = $parentProductArray[$child->getId()];
-                            $unsetChildArray[$child->getId()] = $child->getId();
+                            $childId = (int)$child->getId();
+                            $parentId = (int)$product->getEntityId();
+                            $isVisibleIndividually = ((int)$child->getVisibility() > 1);
+
+                            if ($useItemGroupId && isset($parentProductArray[$childId][Constants::EC_ITEM_GROUP_ID])) {
+                                $parentProductArray[$childId][Constants::EC_ITEM_GROUP_ID] = $parentId;
+                            }
+
+                            $groupedCopy = $parentProductArray[$childId];
+                            $groupedCopy[Constants::EC_PARENT_ID] = $parentId;
+
+                            if ($useItemGroupId && $isVisibleIndividually) {
+                                // Visible children with configurable parent are indexed twice:
+                                // 1) grouped copy tied to parent item group, 2) standalone copy with suffixed documentId.
+                                $groupedCopy[Constants::OBJECTTYPE] = Constants::PRODUCT;
+                                $groupedCopy[Constants::EC_ITEM_GROUP_ID] = $parentId;
+
+                                $standaloneCopy = $parentProductArray[$childId];
+                                $standaloneCopy[Constants::OBJECTTYPE] = Constants::PRODUCT;
+                                $standaloneCopy[Constants::EC_PARENT_ID] = $childId;
+                                $standaloneCopy[Constants::EC_ITEM_GROUP_ID] = $childId;
+                                $standaloneCopy[Constants::DOCUMENTID] = 'product://' . $childId . self::STANDALONE_DOCID_SUFFIX;
+
+                                $standaloneProductArray[$childId . self::STANDALONE_DOCID_SUFFIX] = $standaloneCopy;
+                            } else {
+                                $groupedCopy[Constants::OBJECTTYPE] = Constants::VARIANT;
+                                if ($useItemGroupId) {
+                                    $groupedCopy[Constants::EC_ITEM_GROUP_ID] = $parentId;
+                                }
+                                $unsetChildArray[$childId] = $childId;
+                            }
+
+                            $childProductArray[$childId . '_' . $parentId] = $groupedCopy;
                             // Collect child SKU for this parent
-                            $parentChildSkus[$product->getEntityId()][] = $child->getSku();
+                            $parentChildSkus[$parentId][] = $child->getSku();
                             // Track child ID for price range calculation (dictionary or simple)
-                            $parentChildIds[$product->getEntityId()][] = $child->getId();
+                            $parentChildIds[$parentId][] = $childId;
                             // For non-dictionary mode, also collect price directly
                             if (!$isPriceDictionary) {
                                 $childPrice = $child->getFinalPrice();
                                 if ($childPrice !== null && $childPrice > 0) {
-                                    $parentChildPrices[$product->getEntityId()][] = (float)$childPrice;
+                                    $parentChildPrices[$parentId][] = (float)$childPrice;
                                 }
                             }
                         }
@@ -416,7 +452,11 @@ class ParentChildProcessor
         ));
         
         $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY] = $parentProductArray;
+        if (!empty($standaloneProductArray)) {
+            $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY] = array_merge($parentProductArray, $standaloneProductArray);
+        }
         $productCollectionArray[Constants::CHILD_PRODUCT_ARRAY] = $childProductArray;
+        $productCollectionArray['standaloneProductArray'] = $standaloneProductArray;
         $productCollectionArray[Constants::UNSET_CHILD_ARRAY] = $unsetChildArray;
         $productCollectionArray['failed_product_count'] = $failedProductCount;
         return $productCollectionArray;
@@ -437,6 +477,7 @@ class ParentChildProcessor
         try {
             // Check if variants should be used - when false, treat all products as independent products
             $useProductVariants = $this->configHelper->getUseProductVariants();
+            $useItemGroupId = $this->configHelper->getUseItemGroupId();
             
             if ($deltaSync) {
                 $parentChildArray = $parentProductArray;
@@ -446,17 +487,21 @@ class ParentChildProcessor
             }
             $productDataArray = array();
             $availableChildDataArray = array();
-            $parentId = '';
             $connection = $this->resourceConnection->getConnection();
             if (!$deltaSync) {
                 $connection->truncateTable($tableName);
             }
             if ($deltaSync) {
                 if (array_key_exists(Constants::CHILD_PRODUCT_ARRAY, $childProductArray)) {
-                    foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $productData) {
+                    foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $existingChildData) {
                         $keyArray = explode('_', $key);
                         $productData = $this->productLookupHelper->getProductsById($keyArray[0]);
                         $availableChildDataArray[$productData->getSku()] = $keyArray[1];
+                        $isGroupedProductMode = (
+                            $useItemGroupId
+                            && isset($existingChildData[Constants::OBJECTTYPE])
+                            && $existingChildData[Constants::OBJECTTYPE] == Constants::PRODUCT
+                        );
                         $parentProductData = $this->productLookupHelper->getProductsById($keyArray[1]);
                         $productType = $parentProductData->getTypeId();
                         if ($productType == 'grouped' || $productType == 'bundled') {
@@ -465,10 +510,16 @@ class ParentChildProcessor
                         $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $productData->getSku(), null);
                         if (!empty($tableRecord)) {
                             $productDataDecodeArray = (array)json_decode($tableRecord[Constants::JSON_STRING]);
-                            $variantId = $productDataDecodeArray[Constants::EC_SKUS] . '_' . $keyArray[1];
-                            $productDataDecodeArray[Constants::OBJECTTYPE] = Constants::VARIANT;
                             $productDataDecodeArray[Constants::EC_PARENT_ID] = $keyArray[1];
-                            $productDataDecodeArray[Constants::EC_VARIANT_ID] = $variantId;
+                            if ($isGroupedProductMode) {
+                                $productDataDecodeArray[Constants::OBJECTTYPE] = Constants::PRODUCT;
+                                $productDataDecodeArray[Constants::EC_ITEM_GROUP_ID] = $keyArray[1];
+                                unset($productDataDecodeArray[Constants::EC_VARIANT_ID]);
+                            } else {
+                                $variantId = $productDataDecodeArray[Constants::EC_SKUS] . '_' . $keyArray[1];
+                                $productDataDecodeArray[Constants::OBJECTTYPE] = Constants::VARIANT;
+                                $productDataDecodeArray[Constants::EC_VARIANT_ID] = $variantId;
+                            }
                             if ($sharedCatalogPrice) {
                                 $productDataDecodeArray[Constants::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                             }
@@ -480,8 +531,10 @@ class ParentChildProcessor
                                 Constants::TIMESTAMP => $this->dateTime->gmtDate(),
                                 Constants::ACTION => 'U',
                                 Constants::JSON_STRING => json_encode($productDataDecodeArray),
-                                Constants::PARENT_ID => $keyArray[1],
                             ];
+                            if ($isGroupedProductMode || $productDataDecodeArray[Constants::OBJECTTYPE] == Constants::VARIANT) {
+                                $data[Constants::PARENT_ID] = $keyArray[1];
+                            }
                             if ($productType == 'grouped' || $productType == 'bundle') {
                                 if (empty($parentChildTableRecord)) {
                                     $checkChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
@@ -504,10 +557,16 @@ class ParentChildProcessor
 
                         } else {
                             $childProductData = $this->productDataBuilder->build($productData);
-                            $variantId = $childProductData[Constants::EC_SKUS] . '_' . $keyArray[1];
-                            $childProductData[Constants::OBJECTTYPE] = Constants::VARIANT;
                             $childProductData[Constants::EC_PARENT_ID] = $keyArray[1];
-                            $childProductData[Constants::EC_VARIANT_ID] = $variantId;
+                            if ($isGroupedProductMode) {
+                                $childProductData[Constants::OBJECTTYPE] = Constants::PRODUCT;
+                                $childProductData[Constants::EC_ITEM_GROUP_ID] = $keyArray[1];
+                                unset($childProductData[Constants::EC_VARIANT_ID]);
+                            } else {
+                                $variantId = $childProductData[Constants::EC_SKUS] . '_' . $keyArray[1];
+                                $childProductData[Constants::OBJECTTYPE] = Constants::VARIANT;
+                                $childProductData[Constants::EC_VARIANT_ID] = $variantId;
+                            }
                             if ($sharedCatalogPrice) {
                                 $childProductData[Constants::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
                             }
@@ -519,8 +578,10 @@ class ParentChildProcessor
                                 Constants::TIMESTAMP => $this->dateTime->gmtDate(),
                                 Constants::ACTION => 'U',
                                 Constants::JSON_STRING => json_encode($childProductData),
-                                Constants::PARENT_ID => $keyArray[1],
                             ];
+                            if ($isGroupedProductMode || $childProductData[Constants::OBJECTTYPE] == Constants::VARIANT) {
+                                $data[Constants::PARENT_ID] = $keyArray[1];
+                            }
                             $connection->insert($tableName, $data);
                         }
                     }
@@ -548,6 +609,7 @@ class ParentChildProcessor
                 if ($deltaSync) {
                     try {
                         $connection->getTableName($tableName);
+                        $syncParentId = null;
                         // Remove cat_ container before saving to sync table
                         unset($productData[Constants::CAT]);
                         $data = [
@@ -558,10 +620,15 @@ class ParentChildProcessor
                             Constants::JSON_STRING => json_encode($productData),
                         ];
                         if ($productData[Constants::OBJECTTYPE] == Constants::VARIANT) {
-                            $data[Constants::PARENT_ID] = $productData[Constants::EC_PARENT_ID];
-                            $parentId = $productData[Constants::EC_PARENT_ID];
+                            $syncParentId = (int)$productData[Constants::EC_PARENT_ID];
+                        } elseif ($useItemGroupId && $this->hasParentScopedItemGroup($productData)) {
+                            $syncParentId = (int)$productData[Constants::EC_ITEM_GROUP_ID];
                         }
-                        $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $data[Constants::PRODUCT_SKU], $parentId);
+
+                        if ($syncParentId !== null) {
+                            $data[Constants::PARENT_ID] = $syncParentId;
+                        }
+                        $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $data[Constants::PRODUCT_SKU], $syncParentId);
                         if (!empty($tableRecord)) {
                             $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                         } else {
@@ -622,10 +689,22 @@ class ParentChildProcessor
                     foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $productCollection) {
                         $keyArray = explode('_', $key);
                         if (array_key_exists($keyArray[0], $parentProductArray[Constants::PARENT_PRODUCT_ARRAY])) {
-                            $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key] = $parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$keyArray[0]];
-                            $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::OBJECTTYPE] = Constants::VARIANT;
+                            $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key] = array_merge(
+                                $parentProductArray[Constants::PARENT_PRODUCT_ARRAY][$keyArray[0]],
+                                $productCollection
+                            );
+
+                            if (!isset($childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::OBJECTTYPE])) {
+                                $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::OBJECTTYPE] = Constants::VARIANT;
+                            }
+
                             $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_PARENT_ID] = $keyArray[1];
-                            $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_VARIANT_ID] = $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_SKUS] . '_' . $keyArray[1];
+
+                            if ($childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::OBJECTTYPE] == Constants::VARIANT) {
+                                $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_VARIANT_ID] = $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_SKUS] . '_' . $keyArray[1];
+                            } else {
+                                unset($childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_VARIANT_ID]);
+                            }
                         }
                     }
                 }
@@ -649,13 +728,53 @@ class ParentChildProcessor
                 return;
             }
 
+            $useItemGroupId = $this->configHelper->getUseItemGroupId();
+            $hasConfigurableParent = false;
+            $isVisibleIndividually = false;
+            if ($useItemGroupId) {
+                $baseProduct = $this->productLookupHelper->getProductsById($productId);
+                if ($baseProduct) {
+                    $isVisibleIndividually = ((int)$baseProduct->getVisibility() > 1);
+                }
+            }
+
             foreach ($this->parentProductHelper->getConfigurableParentIds($productId) ?? [] as $parentId) {
-                $unsetArray[$productId] = $productId;
+                $hasConfigurableParent = true;
                 $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
-                $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;
                 $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID] = $parentId;
-                $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
-                $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
+
+                if ($useItemGroupId && $isVisibleIndividually) {
+                    $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::PRODUCT;
+                    $productDataArray[$sku . '_' . $parentId][Constants::EC_ITEM_GROUP_ID] = $parentId;
+                    unset($productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID]);
+
+                    $standaloneKey = $sku . self::STANDALONE_DOCID_SUFFIX;
+                    $productDataArray[$standaloneKey] = $productDataArray[$productId];
+                    $productDataArray[$standaloneKey][Constants::OBJECTTYPE] = Constants::PRODUCT;
+                    $productDataArray[$standaloneKey][Constants::EC_PARENT_ID] = $productId;
+                    $productDataArray[$standaloneKey][Constants::EC_ITEM_GROUP_ID] = $productId;
+                    $productDataArray[$standaloneKey][Constants::DOCUMENTID] = 'product://' . $productId . self::STANDALONE_DOCID_SUFFIX;
+                    unset($productDataArray[$standaloneKey][Constants::EC_VARIANT_ID]);
+                } else {
+                    $unsetArray[$productId] = $productId;
+                    $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;
+                    if ($useItemGroupId) {
+                        $productDataArray[$sku . '_' . $parentId][Constants::EC_ITEM_GROUP_ID] = $parentId;
+                    }
+                    $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
+                    $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
+                }
+            }
+
+            if ($useItemGroupId && $hasConfigurableParent && !$isVisibleIndividually) {
+                $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $sku, null);
+                if (!empty($tableRecord)) {
+                    $recordData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
+                    $docId = (string)($recordData[Constants::DOCUMENTID] ?? '');
+                    if (substr($docId, -strlen(self::STANDALONE_DOCID_SUFFIX)) === self::STANDALONE_DOCID_SUFFIX) {
+                        $this->syncTableHelper->setDisableProduct($tableName, $sku, null);
+                    }
+                }
             }
 
             foreach ($this->parentProductHelper->getBundleParentIds($productId) ?? [] as $parentId) {
@@ -686,6 +805,26 @@ class ParentChildProcessor
             $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
             throw $e;
         }
+    }
+
+    /**
+     * Determine whether a Product record should be scoped by parent_id in sync table.
+     *
+     * @param array $productData
+     * @return bool
+     */
+    private function hasParentScopedItemGroup(array $productData): bool
+    {
+        if (!isset($productData[Constants::EC_ITEM_GROUP_ID], $productData[Constants::DOCUMENTID])) {
+            return false;
+        }
+
+        if (!preg_match('/^product:\/\/(\d+)/', (string)$productData[Constants::DOCUMENTID], $matches)) {
+            return false;
+        }
+
+        $documentProductId = (int)$matches[1];
+        return ((int)$productData[Constants::EC_ITEM_GROUP_ID] !== $documentProductId);
     }
 
     /**
