@@ -106,6 +106,7 @@ interface Constants
     
     // Product types
     const CONFIGURABLE = 'configurable';
+    const GROUPED = 'grouped';
     const BUNDLE = 'bundle';
     
     // Sync status values
