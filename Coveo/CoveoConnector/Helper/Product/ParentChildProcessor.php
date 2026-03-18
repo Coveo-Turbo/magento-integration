@@ -504,7 +504,7 @@ class ParentChildProcessor
                         );
                         $parentProductData = $this->productLookupHelper->getProductsById($keyArray[1]);
                         $productType = $parentProductData->getTypeId();
-                        if ($productType == 'grouped' || $productType == 'bundled') {
+                        if ($productType == Constants::GROUPED || $productType == Constants::BUNDLE) {
                             $parentChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productData->getSku(), $keyArray[1]);
                         }
                         $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $productData->getSku(), null);
@@ -535,7 +535,7 @@ class ParentChildProcessor
                             if ($isGroupedProductMode || $productDataDecodeArray[Constants::OBJECTTYPE] == Constants::VARIANT) {
                                 $data[Constants::PARENT_ID] = $keyArray[1];
                             }
-                            if ($productType == 'grouped' || $productType == 'bundle') {
+                            if ($productType == Constants::GROUPED || $productType == Constants::BUNDLE) {
                                 if (empty($parentChildTableRecord)) {
                                     $checkChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
                                     if (empty($checkChildTableRecord)) {
