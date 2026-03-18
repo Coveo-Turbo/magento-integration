@@ -401,6 +401,12 @@ class ProductSync
             
             // Calculate number of pages
             $totalPages = ceil($totalProducts / $batchSize);
+
+            // Initialize progress tracking early so any downstream failure can be marked failed
+            if (!$cronRun) {
+                $this->syncProgress->startSync($totalPages, $totalProducts, $store->getCode(), $store->getName());
+                $this->coveoLogger->info("Progress tracking started - View in admin: Coveo > Sync Monitor");
+            }
             
             // Open stream for batch processing
             $openStream = $this->coveoStreamApi->getOpenStream(
@@ -409,6 +415,9 @@ class ProductSync
             
             if ($openStream === null) {
                 $this->coveoLogger->error("Failed to open stream for store {$store->getCode()}");
+                if (!$cronRun) {
+                    $this->syncProgress->completeSync(false, 'Failed to open stream. Check API key/source credentials.');
+                }
                 return false;
             }
             
@@ -421,17 +430,17 @@ class ProductSync
                 $this->coveoLogger->error(
                     "Failed to decode open stream response or missing required properties for store {$store->getCode()}"
                 );
+                if (!$cronRun) {
+                    $this->syncProgress->completeSync(
+                        false,
+                        'Invalid open stream response. Verify API key and Coveo source settings.'
+                    );
+                }
                 return false;
             }
             
             // Pre-load attribute options once per store
             $this->attributeCacheHelper->preloadAttributeOptions($store->getId());
-            
-            // Initialize progress tracking
-            if (!$cronRun) {
-                $this->syncProgress->startSync($totalPages, $totalProducts, $store->getCode(), $store->getName());
-                $this->coveoLogger->info("Progress tracking started - View in admin: Coveo > Sync Monitor");
-            }
             
             // Process products in batches
             for ($page = 1; $page <= $totalPages; $page++) {
@@ -477,6 +486,9 @@ class ProductSync
             
             return true;
         } catch (\Exception $e) {
+            if (!$cronRun) {
+                $this->syncProgress->completeSync(false, $e->getMessage());
+            }
             $this->handleException($e);
             return false;
         } finally {
