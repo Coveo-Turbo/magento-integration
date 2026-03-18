@@ -62,6 +62,7 @@ interface Constants
     // Coveo field names (EC_ prefix = Coveo Commerce fields)
     const DOCUMENTID = 'documentId';
     const PERMANENTID = 'permanentid';
+    const EC_ENTITY_ID = 'ec_product_id';
     const EC_IN_STOCK = 'ec_in_stock';
     const EC_NAME = 'ec_name';
     const EC_SKUS = 'ec_skus';

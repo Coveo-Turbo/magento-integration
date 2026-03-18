@@ -252,6 +252,12 @@ class ParentChildProcessor
                             $parentId = (int)$product->getEntityId();
                             $isVisibleIndividually = ((int)$child->getVisibility() > 1);
 
+                            // Child may not be present in the current batch payload map.
+                            // Build it on demand to avoid skipping/failed processing.
+                            if (!isset($parentProductArray[$childId])) {
+                                $parentProductArray[$childId] = $this->productDataBuilder->build($child);
+                            }
+
                             if ($useItemGroupId && isset($parentProductArray[$childId][Constants::EC_ITEM_GROUP_ID])) {
                                 $parentProductArray[$childId][Constants::EC_ITEM_GROUP_ID] = $parentId;
                             }
@@ -272,6 +278,21 @@ class ParentChildProcessor
                                 $standaloneCopy[Constants::DOCUMENTID] = 'product://' . $childId . self::STANDALONE_DOCID_SUFFIX;
 
                                 $standaloneProductArray[$childId . self::STANDALONE_DOCID_SUFFIX] = $standaloneCopy;
+
+                                if ($this->configHelper->getDebugMode() == 1) {
+                                    $this->coveoLogger->info(
+                                        sprintf(
+                                            '[ItemGroup][FullSync] Visible simple dual-index prepared: child_id=%d child_sku=%s parent_id=%d grouped_doc=%s grouped_item_group=%d standalone_doc=%s standalone_item_group=%d',
+                                            $childId,
+                                            (string)$child->getSku(),
+                                            $parentId,
+                                            (string)($groupedCopy[Constants::DOCUMENTID] ?? ''),
+                                            (int)$parentId,
+                                            (string)$standaloneCopy[Constants::DOCUMENTID],
+                                            (int)$childId
+                                        )
+                                    );
+                                }
                             } else {
                                 $groupedCopy[Constants::OBJECTTYPE] = Constants::VARIANT;
                                 if ($useItemGroupId) {
@@ -755,6 +776,21 @@ class ParentChildProcessor
                     $productDataArray[$standaloneKey][Constants::EC_ITEM_GROUP_ID] = $productId;
                     $productDataArray[$standaloneKey][Constants::DOCUMENTID] = 'product://' . $productId . self::STANDALONE_DOCID_SUFFIX;
                     unset($productDataArray[$standaloneKey][Constants::EC_VARIANT_ID]);
+
+                    if ($this->configHelper->getDebugMode() == 1) {
+                        $this->coveoLogger->info(
+                            sprintf(
+                                '[ItemGroup][DeltaSync] Visible simple dual-index prepared: child_id=%d child_sku=%s parent_id=%d grouped_doc=%s grouped_item_group=%d standalone_doc=%s standalone_item_group=%d',
+                                (int)$productId,
+                                (string)$sku,
+                                (int)$parentId,
+                                (string)($productDataArray[$sku . '_' . $parentId][Constants::DOCUMENTID] ?? ''),
+                                (int)$parentId,
+                                (string)$productDataArray[$standaloneKey][Constants::DOCUMENTID],
+                                (int)$productId
+                            )
+                        );
+                    }
                 } else {
                     $unsetArray[$productId] = $productId;
                     $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;

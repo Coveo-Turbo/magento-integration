@@ -154,6 +154,7 @@ class ProductDataBuilder implements Constants
             self::DOCUMENTID => 'product://' . $product->getId(),
             self::PERMANENTID => ltrim($product->getSku(), '.'),
             self::EC_PARENT_ID => $product->getEntityId(),
+            self::EC_ENTITY_ID => $product->getEntityId(),
             self::EC_IN_STOCK => $this->stockHelper->getStockStatusCached($product->getEntityId()),
             self::STORE_ID => $product->getStoreId(),
             self::OBJECTTYPE => self::PRODUCT,
