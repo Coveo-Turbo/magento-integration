@@ -28,6 +28,8 @@
             </general>
             <field_configuration_tab>
                 <dictionary_fields>price,special_price</dictionary_fields>
+                <ec_skus_attribute>sku</ec_skus_attribute>
+                <permanentid_attribute>sku</permanentid_attribute>
             </field_configuration_tab>
             <store_sync_tab>
                 <primary_store_view></primary_store_view>

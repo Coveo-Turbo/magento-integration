@@ -513,7 +513,7 @@ class ParentChildProcessor
                     foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $existingChildData) {
                         $keyArray = explode('_', $key);
                         $productData = $this->productLookupHelper->getProductsById($keyArray[0]);
-                        $availableChildDataArray[$productData->getSku()] = $keyArray[1];
+                        $availableChildDataArray[(string)$keyArray[0]] = $keyArray[1];
                         $isGroupedProductMode = (
                             $useItemGroupId
                             && isset($existingChildData[Constants::OBJECTTYPE])
@@ -521,10 +521,11 @@ class ParentChildProcessor
                         );
                         $parentProductData = $this->productLookupHelper->getProductsById($keyArray[1]);
                         $productType = $parentProductData->getTypeId();
+                        $syncProductKey = (string)$keyArray[0];
                         if ($productType == Constants::GROUPED || $productType == Constants::BUNDLE) {
-                            $parentChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productData->getSku(), $keyArray[1]);
+                            $parentChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $syncProductKey, $keyArray[1]);
                         }
-                        $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $productData->getSku(), null);
+                        $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $syncProductKey, null);
                         if (!empty($tableRecord)) {
                             $productDataDecodeArray = (array)json_decode($tableRecord[Constants::JSON_STRING]);
                             $productDataDecodeArray[Constants::EC_PARENT_ID] = $keyArray[1];
@@ -543,7 +544,7 @@ class ParentChildProcessor
                             // Remove cat_ container before saving to sync table
                             unset($productDataDecodeArray[Constants::CAT]);
                             $data = [
-                                Constants::PRODUCT_SKU => $productDataDecodeArray[Constants::EC_SKUS],
+                                Constants::PRODUCT_SKU => $syncProductKey,
                                 Constants::SYNC_STATUS => Constants::PENDING,
                                 Constants::TIMESTAMP => $this->dateTime->gmtDate(),
                                 Constants::ACTION => 'U',
@@ -554,7 +555,7 @@ class ParentChildProcessor
                             }
                             if ($productType == Constants::GROUPED || $productType == Constants::BUNDLE) {
                                 if (empty($parentChildTableRecord)) {
-                                    $checkChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
+                                    $checkChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $syncProductKey, $keyArray[1]);
                                     if (empty($checkChildTableRecord)) {
                                         $connection->insert($tableName, $data);
                                     }
@@ -563,7 +564,7 @@ class ParentChildProcessor
                                 if ($tableRecord[Constants::PARENT_ID] == null) {
                                     $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                                 } else {
-                                    $checkTableRecord = $this->syncTableHelper->checkDataExist($tableName, $productDataDecodeArray[Constants::EC_SKUS], $keyArray[1]);
+                                    $checkTableRecord = $this->syncTableHelper->checkDataExist($tableName, $syncProductKey, $keyArray[1]);
                                     if (empty($checkTableRecord)) {
                                         $connection->insert($tableName, $data);
                                     } else {
@@ -590,7 +591,7 @@ class ParentChildProcessor
                             // Remove cat_ container before saving to sync table
                             unset($childProductData[Constants::CAT]);
                             $data = [
-                                Constants::PRODUCT_SKU => $childProductData[Constants::EC_SKUS],
+                                Constants::PRODUCT_SKU => $syncProductKey,
                                 Constants::SYNC_STATUS => Constants::PENDING,
                                 Constants::TIMESTAMP => $this->dateTime->gmtDate(),
                                 Constants::ACTION => 'U',
@@ -629,8 +630,11 @@ class ParentChildProcessor
                         $syncParentId = null;
                         // Remove cat_ container before saving to sync table
                         unset($productData[Constants::CAT]);
+                        // `product_sku` now stores the internal sync identity (entity_id-based key).
+                        // The historical column name is retained for backward compatibility.
+                        $syncProductKey = $this->getSyncTableProductKey($productData, (string)$key);
                         $data = [
-                            Constants::PRODUCT_SKU => $productData[Constants::EC_SKUS],
+                            Constants::PRODUCT_SKU => $syncProductKey,
                             Constants::SYNC_STATUS => Constants::PENDING,
                             Constants::TIMESTAMP => $this->dateTime->gmtDate(),
                             Constants::ACTION => 'U',
@@ -802,12 +806,12 @@ class ParentChildProcessor
             }
 
             if ($useItemGroupId && $hasConfigurableParent && !$isVisibleIndividually) {
-                $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $sku, null);
+                $tableRecord = $this->syncTableHelper->checkDataExist($tableName, (string)$productId, null);
                 if (!empty($tableRecord)) {
                     $recordData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
                     $docId = (string)($recordData[Constants::DOCUMENTID] ?? '');
                     if (substr($docId, -strlen(Constants::STANDALONE_DOCID_SUFFIX)) === Constants::STANDALONE_DOCID_SUFFIX) {
-                        $this->syncTableHelper->setDisableProduct($tableName, $sku, null);
+                        $this->syncTableHelper->setDisableProduct($tableName, (string)$productId, null);
                     }
                 }
             }
@@ -863,6 +867,39 @@ class ParentChildProcessor
     }
 
     /**
+     * Resolve stable sync-table product key from payload data.
+     *
+     * Uses entity_id-based identity (with optional standalone suffix) while
+     * keeping legacy `product_sku` column naming for compatibility.
+     *
+     * @param array $productData
+     * @param string|null $fallbackKey
+     * @return string
+     */
+    private function getSyncTableProductKey(array $productData, ?string $fallbackKey = null): string
+    {
+        $baseKey = '';
+        if (!empty($productData[Constants::EC_ENTITY_ID])) {
+            $baseKey = (string)$productData[Constants::EC_ENTITY_ID];
+        } elseif (!empty($productData[Constants::DOCUMENTID])
+            && preg_match('/^product:\/\/(\d+)/', (string)$productData[Constants::DOCUMENTID], $matches)) {
+            $baseKey = (string)$matches[1];
+        } elseif (!empty($productData[Constants::EC_SKUS])) {
+            $baseKey = (string)$productData[Constants::EC_SKUS];
+        } elseif ($fallbackKey !== null && $fallbackKey !== '') {
+            $baseKey = $fallbackKey;
+        }
+
+        $docId = (string)($productData[Constants::DOCUMENTID] ?? '');
+        $isStandalone = substr($docId, -strlen(Constants::STANDALONE_DOCID_SUFFIX)) === Constants::STANDALONE_DOCID_SUFFIX;
+        if ($isStandalone && substr($baseKey, -strlen(Constants::STANDALONE_DOCID_SUFFIX)) !== Constants::STANDALONE_DOCID_SUFFIX) {
+            $baseKey .= Constants::STANDALONE_DOCID_SUFFIX;
+        }
+
+        return $baseKey;
+    }
+
+    /**
      * Unset Child from parent Product
      *
      * @param string $tableName
@@ -882,8 +919,20 @@ class ParentChildProcessor
             $tableRecordArray = $connection->fetchAll($select);
             if (!empty($tableRecordArray)) {
                 foreach ($tableRecordArray as $tableRecord) {
-                    $productCollection = $this->productCollectionHelper->getProductsBySku($tableRecord[Constants::PRODUCT_SKU]);
-                    foreach ($productCollection as $product) {
+                    $productsToEvaluate = [];
+                    if (preg_match('/^(\d+)(?:' . preg_quote(Constants::STANDALONE_DOCID_SUFFIX, '/') . ')?$/', (string)$tableRecord[Constants::PRODUCT_SKU], $matches)) {
+                        $product = $this->productLookupHelper->getProductsById((int)$matches[1]);
+                        if ($product) {
+                            $productsToEvaluate[] = $product;
+                        }
+                    } else {
+                        $productCollection = $this->productCollectionHelper->getProductsBySku($tableRecord[Constants::PRODUCT_SKU]);
+                        foreach ($productCollection as $product) {
+                            $productsToEvaluate[] = $product;
+                        }
+                    }
+
+                    foreach ($productsToEvaluate as $product) {
                         $productDataDecodeArray = (array)json_decode($tableRecord[Constants::JSON_STRING]);
                         if (array_key_exists(Constants::CAT . Constants::STATUS, $productDataDecodeArray)) {
                             if ($product->getStatus() == 1) {

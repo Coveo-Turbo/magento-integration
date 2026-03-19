@@ -27,6 +27,8 @@ interface Constants
     const XML_PATH_ORGANIZATION_ID = 'coveoconnector/general/organization_id';
     const XML_PATH_SOURCE_ID = 'coveoconnector/general/source_id';
     const XML_PATH_PRODUCT_ATTRIBUTE_CODE = 'coveoconnector/field_configuration_tab/fields_to_map';
+    const XML_PATH_EC_SKUS_ATTRIBUTE = 'coveoconnector/field_configuration_tab/ec_skus_attribute';
+    const XML_PATH_PERMANENTID_ATTRIBUTE = 'coveoconnector/field_configuration_tab/permanentid_attribute';
     const XML_PATH_DEBUG_MODE = 'coveoconnector/debug_tab/debug_mode';
     const XML_PATH_DATA_INDEX = 'coveoconnector/data_index_tab/enable_product_data_index';
     const XML_PATH_FULL_SYNC_BATCH = 'coveoconnector/data_index_tab/full_sync_batch';

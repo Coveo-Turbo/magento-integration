@@ -437,11 +437,14 @@ class Product implements ActionInterface, MviewActionInterface
         }
         
         if ($sku) {
+            // `product_sku` is an internal sync-table identity key (entity_id-based).
+            // We keep the historical column name for backward compatibility.
+            $syncProductKey = (string)$productId;
             // Check if a pending row already exists for this SKU (any action), then convert it to deletion.
             $existingRecordId = $connection->fetchOne(
                 $connection->select()
                     ->from($tableName, ['record_id'])
-                    ->where('product_sku = ?', $sku)
+                    ->where('product_sku = ?', $syncProductKey)
                     ->where('sync_status = ?', Constants::PENDING)
                     ->where('parent_id IS NULL')
             );
@@ -465,7 +468,7 @@ class Product implements ActionInterface, MviewActionInterface
                     );
                 } else {
                     $rowsInserted = (int)$connection->insert($tableName, [
-                        'product_sku' => $sku,
+                        'product_sku' => $syncProductKey,
                         'parent_id' => null,
                         'sync_status' => Constants::PENDING,
                         'json_string' => json_encode($deleteData),
@@ -481,7 +484,7 @@ class Product implements ActionInterface, MviewActionInterface
                 }
 
                 if ($this->configHelper->getUseItemGroupId()) {
-                    $standaloneSku = $sku . Constants::STANDALONE_DOCID_SUFFIX;
+                    $standaloneSku = $syncProductKey . Constants::STANDALONE_DOCID_SUFFIX;
                     $existingStandaloneRecordId = $connection->fetchOne(
                         $connection->select()
                             ->from($tableName, ['record_id'])
