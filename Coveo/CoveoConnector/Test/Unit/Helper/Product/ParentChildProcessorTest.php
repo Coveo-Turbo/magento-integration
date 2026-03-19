@@ -71,10 +71,12 @@ class ParentChildProcessorTest extends TestCase
 
     public function testGetParentChildDataSimpleWithoutParentKeepsSingleProduct(): void
     {
-        $typeInstance = $this->getMockBuilder(\stdClass::class)
-            ->addMethods(['getAssociatedProducts'])
-            ->getMock();
-        $typeInstance->method('getAssociatedProducts')->willReturn([]);
+        $typeInstance = new class {
+            public function getAssociatedProducts($product): array
+            {
+                return [];
+            }
+        };
 
         $simple = $this->getMockBuilder(Product::class)
             ->disableOriginalConstructor()
@@ -113,11 +115,25 @@ class ParentChildProcessorTest extends TestCase
         $child->method('getSku')->willReturn('SKU201');
         $child->method('getFinalPrice')->willReturn(10.0);
 
-        $typeInstance = $this->getMockBuilder(\stdClass::class)
-            ->addMethods(['getAssociatedProducts', 'getUsedProducts'])
-            ->getMock();
-        $typeInstance->method('getAssociatedProducts')->willReturn([]);
-        $typeInstance->method('getUsedProducts')->willReturn([$child]);
+        $typeInstance = new class ($child) {
+            /** @var Product */
+            private $child;
+
+            public function __construct(Product $child)
+            {
+                $this->child = $child;
+            }
+
+            public function getAssociatedProducts($product): array
+            {
+                return [];
+            }
+
+            public function getUsedProducts($product): array
+            {
+                return [$this->child];
+            }
+        };
 
         $configurable = $this->getMockBuilder(Product::class)
             ->disableOriginalConstructor()
@@ -167,11 +183,25 @@ class ParentChildProcessorTest extends TestCase
         $child->method('getSku')->willReturn('SKU301');
         $child->method('getFinalPrice')->willReturn(12.0);
 
-        $typeInstance = $this->getMockBuilder(\stdClass::class)
-            ->addMethods(['getAssociatedProducts', 'getUsedProducts'])
-            ->getMock();
-        $typeInstance->method('getAssociatedProducts')->willReturn([]);
-        $typeInstance->method('getUsedProducts')->willReturn([$child]);
+        $typeInstance = new class ($child) {
+            /** @var Product */
+            private $child;
+
+            public function __construct(Product $child)
+            {
+                $this->child = $child;
+            }
+
+            public function getAssociatedProducts($product): array
+            {
+                return [];
+            }
+
+            public function getUsedProducts($product): array
+            {
+                return [$this->child];
+            }
+        };
 
         $configurable = $this->getMockBuilder(Product::class)
             ->disableOriginalConstructor()

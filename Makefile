@@ -94,6 +94,7 @@ test-e2e-fullsync: ## Run E2E tests (full sync mode)
 
 clean-test-data: ## Clean up test data from integration tests
 	@echo "$(YELLOW)Cleaning test data...$(NC)"
+	@if [ -z "$(DB_CONTAINER)" ]; then echo "$(RED)Error: No running DB container detected. Set DB_CONTAINER=<name>$(NC)"; exit 1; fi
 	@docker exec $(DB_CONTAINER) mysql -uroot -pmagento magento -e "\
 		DELETE FROM coveo_record_sync WHERE product_id >= 888880; \
 		DELETE FROM catalog_product_entity WHERE entity_id >= 999990;"
@@ -155,10 +156,12 @@ debug-phpunit: ## Test PHPUnit availability in container
 
 debug-test-files: ## List all test files
 	@echo "$(YELLOW)Test files in module:$(NC)"
+	@if [ -z "$(PHP_CONTAINER)" ]; then echo "$(RED)Error: No running PHP container detected. Set PHP_CONTAINER=<name>$(NC)"; exit 1; fi
 	@docker exec $(PHP_CONTAINER) find $(MAGENTO_ROOT)/$(MODULE_PATH)/Test -name '*Test.php' -type f
 
 debug-db-connection: ## Test database connection
 	@echo "$(YELLOW)Testing database connection...$(NC)"
+	@if [ -z "$(DB_CONTAINER)" ]; then echo "$(RED)Error: No running DB container detected. Set DB_CONTAINER=<name>$(NC)"; exit 1; fi
 	@docker exec $(DB_CONTAINER) mysql -uroot -pmagento -e "SELECT 'OK' as status;" magento
 	@echo "$(GREEN)✓ Database connection OK$(NC)"
 
