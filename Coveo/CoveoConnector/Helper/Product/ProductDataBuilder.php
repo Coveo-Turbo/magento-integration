@@ -150,15 +150,34 @@ class ProductDataBuilder implements Constants
      */
     private function buildBaseProductData($product): array
     {
-        return [
+        $ecSkusValue = $this->getConfiguredAttributeValue(
+            $product,
+            $this->configHelper->getEcSkusAttribute(),
+            'sku'
+        );
+        $permanentIdValue = $this->getConfiguredAttributeValue(
+            $product,
+            $this->configHelper->getPermanentIdAttribute(),
+            'sku'
+        );
+
+        $productData = [
             self::DOCUMENTID => 'product://' . $product->getId(),
-            self::PERMANENTID => ltrim($product->getSku(), '.'),
+            self::PERMANENTID => ltrim((string)$permanentIdValue, '.'),
+            self::EC_SKUS => (string)$ecSkusValue,
             self::EC_PARENT_ID => $product->getEntityId(),
+            self::EC_ENTITY_ID => $product->getEntityId(),
             self::EC_IN_STOCK => $this->stockHelper->getStockStatusCached($product->getEntityId()),
             self::STORE_ID => $product->getStoreId(),
             self::OBJECTTYPE => self::PRODUCT,
             self::TYPE_ID => $product->getTypeId(),
         ];
+
+        if ($this->configHelper->getUseItemGroupId()) {
+            $productData[self::EC_ITEM_GROUP_ID] = $product->getEntityId();
+        }
+
+        return $productData;
     }
 
     /**
@@ -178,7 +197,7 @@ class ProductDataBuilder implements Constants
                 break;
                 
             case self::SKU:
-                $productDataArray[self::EC_SKUS] = $product->getSku();
+                // ec_skus is populated from configurable source mapping in base payload data.
                 break;
                 
             case self::DESCRIPTION:
@@ -364,6 +383,59 @@ class ProductDataBuilder implements Constants
         
         // Generic attribute handling with dictionary support
         $this->processGenericAttribute($product, $productAttribute, $productDataArray, $storeId);
+    }
+
+    /**
+     * Resolve configured source attribute value with fallback.
+     *
+     * @param \Magento\Catalog\Model\Product $product
+     * @param string $configuredAttribute
+     * @param string $fallbackAttribute
+     * @return string
+     */
+    private function getConfiguredAttributeValue($product, string $configuredAttribute, string $fallbackAttribute): string
+    {
+        $configuredAttribute = trim($configuredAttribute);
+        $fallbackAttribute = trim($fallbackAttribute);
+
+        $value = $this->extractProductAttributeValue($product, $configuredAttribute);
+        if ($value === '') {
+            $value = $this->extractProductAttributeValue($product, $fallbackAttribute);
+        }
+
+        return $value;
+    }
+
+    /**
+     * Extract scalar value for a Magento product attribute code.
+     *
+     * @param \Magento\Catalog\Model\Product $product
+     * @param string $attributeCode
+     * @return string
+     */
+    private function extractProductAttributeValue($product, string $attributeCode): string
+    {
+        if ($attributeCode === '') {
+            return '';
+        }
+
+        if ($attributeCode === 'entity_id') {
+            return (string)$product->getEntityId();
+        }
+
+        $value = $product->getData($attributeCode);
+        if ($value === null && method_exists($product, 'getCustomAttribute')) {
+            $customAttribute = $product->getCustomAttribute($attributeCode);
+            if ($customAttribute) {
+                $value = $customAttribute->getValue();
+            }
+        }
+
+        if (is_scalar($value)) {
+            return (string)$value;
+        }
+
+        return '';
     }
 
     /**

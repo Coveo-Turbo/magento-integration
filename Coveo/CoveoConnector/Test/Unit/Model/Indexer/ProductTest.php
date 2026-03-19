@@ -18,6 +18,7 @@ use Coveo\CoveoConnector\Helper\Stock\StockHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Coveo\CoveoConnector\Model\Indexer\Product;
 use Coveo\CoveoConnector\Model\SyncProgress;
+use Coveo\CoveoConnector\Api\Constants;
 use Magento\Catalog\Api\Data\ProductSearchResultsInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product as CatalogProduct;
@@ -379,5 +380,80 @@ class ProductTest extends TestCase
             ->with($this->stringContains('Error batch loading products'));
 
         $this->indexer->execute($ids);
+    }
+
+    public function testQueueProductDeletionUpdatesAllPendingRowsRegardlessParentScope(): void
+    {
+        $connectionMock = $this->createMock(AdapterInterface::class);
+
+        $this->configHelperMock->method('getDebugMode')->willReturn(0);
+        $this->configHelperMock->method('getUseItemGroupId')->willReturn(false);
+        $this->dateTimeMock->method('gmtDate')->willReturn('2026-03-19 10:00:00');
+
+        $connectionMock->expects($this->once())
+            ->method('update')
+            ->with(
+                'coveo_record_sync',
+                $this->arrayHasKey('action'),
+                [
+                    'product_sku = ?' => '123',
+                    'sync_status = ?' => Constants::PENDING
+                ]
+            )
+            ->willReturn(2);
+
+        $connectionMock->expects($this->never())->method('insert');
+
+        $method = new \ReflectionMethod(Product::class, 'queueProductDeletion');
+        $method->setAccessible(true);
+        $result = $method->invoke($this->indexer, 123, $connectionMock, 'coveo_record_sync', 'SKU-123');
+
+        $this->assertSame(1, $result);
+    }
+
+    public function testQueueProductDeletionUpdatesStandalonePendingRowsWhenEnabled(): void
+    {
+        $connectionMock = $this->createMock(AdapterInterface::class);
+
+        $this->configHelperMock->method('getDebugMode')->willReturn(0);
+        $this->configHelperMock->method('getUseItemGroupId')->willReturn(true);
+        $this->dateTimeMock->method('gmtDate')->willReturn('2026-03-19 10:00:00');
+
+        $updateCalls = [];
+        $connectionMock->expects($this->exactly(2))
+            ->method('update')
+            ->willReturnCallback(function ($table, $data, $where) use (&$updateCalls) {
+                $updateCalls[] = [$table, $data, $where];
+                return 1;
+            });
+
+        $connectionMock->expects($this->never())->method('insert');
+
+        $method = new \ReflectionMethod(Product::class, 'queueProductDeletion');
+        $method->setAccessible(true);
+        $result = $method->invoke($this->indexer, 456, $connectionMock, 'coveo_record_sync', 'SKU-456');
+
+        $this->assertCount(2, $updateCalls);
+        $this->assertSame('coveo_record_sync', $updateCalls[0][0]);
+        $this->assertArrayHasKey('action', $updateCalls[0][1]);
+        $this->assertSame(
+            [
+                'product_sku = ?' => '456',
+                'sync_status = ?' => Constants::PENDING
+            ],
+            $updateCalls[0][2]
+        );
+
+        $this->assertSame('coveo_record_sync', $updateCalls[1][0]);
+        $this->assertArrayHasKey('action', $updateCalls[1][1]);
+        $this->assertSame(
+            [
+                'product_sku = ?' => '456' . Constants::STANDALONE_DOCID_SUFFIX,
+                'sync_status = ?' => Constants::PENDING
+            ],
+            $updateCalls[1][2]
+        );
+
+        $this->assertSame(2, $result);
     }
 }

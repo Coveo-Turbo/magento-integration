@@ -86,6 +86,20 @@ Configure which product attributes to include in the Coveo index:
 - Thumbnails (`thumbnail`)
 - Custom Attributes
 
+#### Configurable Source Attributes (Default Scope)
+
+The connector includes two additional configuration options under field configuration:
+
+- `ec_skus_attribute` (default: `sku`)
+- `permanentid_attribute` (default: `sku`, with leading `.` trimmed)
+
+These options control which Magento attribute codes populate the `ec_skus` and `permanentid` payload fields.
+
+Scope behavior:
+
+- These settings are intentionally configurable at **Default** scope only.
+- They apply globally across stores, even when `use_item_group_id` is disabled.
+
 ### 3. Debug Configuration
 
 - **Debug Mode**: Enable detailed logging

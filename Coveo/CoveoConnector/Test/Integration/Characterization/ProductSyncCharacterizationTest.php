@@ -461,6 +461,7 @@ class ProductSyncCharacterizationTest extends TestCase
             $parentArray,
             $childArray,
             $this->syncTableName,
+            [],
             false // Not delta sync
         );
 

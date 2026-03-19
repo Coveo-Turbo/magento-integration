@@ -160,8 +160,12 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                 $unassignedProductArray = array_diff($oldWebsiteArray, $newWebsiteArray);
                 if (!empty($unassignedProductArray)) {
                     // Product unassigned from website(s) - mark for deletion in single table
-                    if (!empty($apiKey) && !empty($sourceId)) {
-                        $this->syncTableHelper->setDisableProduct($tableName, $sku);
+                    if (!empty($apiKey) && !empty($sourceId) && $productId) {
+                        $syncProductKey = (string)$productId;
+                        $this->syncTableHelper->setDisableProduct($tableName, $syncProductKey);
+                        if ($this->configHelper->getUseItemGroupId()) {
+                            $this->syncTableHelper->setDisableProduct($tableName, $syncProductKey . Constants::STANDALONE_DOCID_SUFFIX);
+                        }
                     }
                 }
             } catch (\Exception $e) {

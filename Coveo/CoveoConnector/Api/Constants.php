@@ -27,6 +27,8 @@ interface Constants
     const XML_PATH_ORGANIZATION_ID = 'coveoconnector/general/organization_id';
     const XML_PATH_SOURCE_ID = 'coveoconnector/general/source_id';
     const XML_PATH_PRODUCT_ATTRIBUTE_CODE = 'coveoconnector/field_configuration_tab/fields_to_map';
+    const XML_PATH_EC_SKUS_ATTRIBUTE = 'coveoconnector/field_configuration_tab/ec_skus_attribute';
+    const XML_PATH_PERMANENTID_ATTRIBUTE = 'coveoconnector/field_configuration_tab/permanentid_attribute';
     const XML_PATH_DEBUG_MODE = 'coveoconnector/debug_tab/debug_mode';
     const XML_PATH_DATA_INDEX = 'coveoconnector/data_index_tab/enable_product_data_index';
     const XML_PATH_FULL_SYNC_BATCH = 'coveoconnector/data_index_tab/full_sync_batch';
@@ -41,6 +43,7 @@ interface Constants
     const XML_PATH_DICTIONARY_STORES = 'coveoconnector/store_sync_tab/dictionary_stores';
     const XML_PATH_SYNC_ENABLED_ONLY = 'coveoconnector/general/sync_enabled_only';
     const XML_PATH_USE_PRODUCT_VARIANTS = 'coveoconnector/general/use_product_variants';
+    const XML_PATH_USE_ITEM_GROUP_ID = 'coveoconnector/general/use_item_group_id';
     const XML_PATH_CATEGORY_FILTER_ENABLED = 'coveoconnector/category_filter_tab/category_filter_enabled';
     const XML_PATH_CATEGORY_FILTER_ACTION = 'coveoconnector/category_filter_tab/category_filter_action';
     const XML_PATH_CATEGORY_FILTER_ATTRIBUTE = 'coveoconnector/category_filter_tab/category_filter_attribute';
@@ -61,6 +64,7 @@ interface Constants
     // Coveo field names (EC_ prefix = Coveo Commerce fields)
     const DOCUMENTID = 'documentId';
     const PERMANENTID = 'permanentid';
+    const EC_ENTITY_ID = 'ec_product_id';
     const EC_IN_STOCK = 'ec_in_stock';
     const EC_NAME = 'ec_name';
     const EC_SKUS = 'ec_skus';
@@ -71,6 +75,7 @@ interface Constants
     const EC_IMAGES = 'ec_images';
     const EC_THUMBNAILS = 'ec_thumbnails';
     const EC_PARENT_ID = 'ec_parent_id';
+    const EC_ITEM_GROUP_ID = 'ec_item_group_id';
     const EC_VARIANT_ID = 'ec_variant_id';
     const EC_VARIANT_SKUS = 'ec_variant_skus';
     const EC_VARIANT_PRICE_MIN = 'ec_variant_price_min';
@@ -104,6 +109,7 @@ interface Constants
     
     // Product types
     const CONFIGURABLE = 'configurable';
+    const GROUPED = 'grouped';
     const BUNDLE = 'bundle';
     
     // Sync status values
@@ -135,6 +141,7 @@ interface Constants
     const PARENT_PRODUCT_ARRAY = 'parentProductArray';
     const CHILD_PRODUCT_ARRAY = 'childProductArray';
     const IS_CHANGED = 'is_changed';
+    const PARENT_ID_IS_NULL = '__PARENT_ID_IS_NULL__';
     
     // Category fields (cat_ prefix)
     const CAT = 'cat_';
@@ -162,4 +169,7 @@ interface Constants
     
     // Technical limits
     const MAX_JSON_PAYLOAD_SIZE_IN_MB = 250;
+
+    // Document ID suffixes
+    const STANDALONE_DOCID_SUFFIX = '_standalone';
 }
