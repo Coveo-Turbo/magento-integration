@@ -346,8 +346,22 @@ class SyncTableHelper
                         [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]
                     );
                     if ($productData[Constants::OBJECTTYPE] == Constants::PRODUCT) {
-                        $productId = $productData[Constants::PERMANENTID];
-                        $tableChildRecordArray = $this->checkDataExist($tableName, null, $productId, 'All');
+                        $parentIdentifier = null;
+                        if (!empty($productData[Constants::EC_ENTITY_ID])) {
+                            $parentIdentifier = (int)$productData[Constants::EC_ENTITY_ID];
+                        } elseif (!empty($productData[Constants::DOCUMENTID])
+                            && preg_match('/^product:\/\/(\d+)/', (string)$productData[Constants::DOCUMENTID], $matches)) {
+                            $parentIdentifier = (int)$matches[1];
+                        } elseif (!empty($productData[Constants::PERMANENTID])
+                            && ctype_digit((string)$productData[Constants::PERMANENTID])) {
+                            // Backward compatibility for older payloads where permanentid carried entity_id.
+                            $parentIdentifier = (int)$productData[Constants::PERMANENTID];
+                        }
+
+                        $tableChildRecordArray = [];
+                        if ($parentIdentifier !== null) {
+                            $tableChildRecordArray = $this->checkDataExist($tableName, null, $parentIdentifier, 'All');
+                        }
                         if (!empty($tableChildRecordArray)) {
                             foreach ($tableChildRecordArray as $tableChildRecord) {
                                 $productChildData = (array)json_decode($tableChildRecord[Constants::JSON_STRING]);

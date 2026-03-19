@@ -420,7 +420,7 @@ class Product implements ActionInterface, MviewActionInterface
      * @param int $productId
      * @param \Magento\Framework\DB\Adapter\AdapterInterface $connection
      * @param string $tableName
-        * @return int Number of document identities queued (0, 1, or 2)
+      * @return int Number of document identities queued (0, 1, or 2)
      */
     protected function queueProductDeletion($productId, $connection, $tableName, ?string $sku = null): int
     {
