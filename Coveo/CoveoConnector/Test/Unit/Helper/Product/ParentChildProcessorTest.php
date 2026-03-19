@@ -245,4 +245,160 @@ class ParentChildProcessorTest extends TestCase
         $this->assertSame('product://301' . Constants::STANDALONE_DOCID_SUFFIX, $result['standaloneProductArray'][$standaloneKey][Constants::DOCUMENTID]);
         $this->assertArrayNotHasKey($standaloneKey, $result[Constants::PARENT_PRODUCT_ARRAY]);
     }
+
+    public function testGetParentChildDataCollectionWithConfigurableAndVisibleChildQueuesGroupedAndStandalone(): void
+    {
+        $child = $this->getMockBuilder(Product::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getId', 'getEntityId', 'getVisibility', 'getSku', 'getFinalPrice', 'getTypeId', 'getTypeInstance'])
+            ->getMock();
+        $child->method('getId')->willReturn(401);
+        $child->method('getEntityId')->willReturn(401);
+        $child->method('getVisibility')->willReturn(4);
+        $child->method('getSku')->willReturn('SKU401');
+        $child->method('getFinalPrice')->willReturn(15.0);
+        $child->method('getTypeId')->willReturn('simple');
+        $child->method('getTypeInstance')->willReturn(new class {
+            public function getAssociatedProducts($product): array
+            {
+                return [];
+            }
+        });
+
+        $typeInstance = new class ($child) {
+            /** @var Product */
+            private $child;
+
+            public function __construct(Product $child)
+            {
+                $this->child = $child;
+            }
+
+            public function getAssociatedProducts($product): array
+            {
+                return [];
+            }
+
+            public function getUsedProducts($product): array
+            {
+                return [$this->child];
+            }
+        };
+
+        $configurable = $this->getMockBuilder(Product::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getEntityId', 'getTypeId', 'getTypeInstance'])
+            ->getMock();
+        $configurable->method('getEntityId')->willReturn(400);
+        $configurable->method('getTypeId')->willReturn(Constants::CONFIGURABLE);
+        $configurable->method('getTypeInstance')->willReturn($typeInstance);
+
+        $this->productDataBuilderMock->method('build')->willReturnCallback(function ($product) {
+            if ($product->getEntityId() === 400) {
+                return [
+                    Constants::DOCUMENTID => 'product://400',
+                    Constants::EC_SKUS => 'SKU400',
+                    Constants::OBJECTTYPE => Constants::PRODUCT,
+                    Constants::EC_ITEM_GROUP_ID => 400,
+                ];
+            }
+
+            return [
+                Constants::DOCUMENTID => 'product://401',
+                Constants::EC_SKUS => 'SKU401',
+                Constants::OBJECTTYPE => Constants::PRODUCT,
+                Constants::EC_ITEM_GROUP_ID => 401,
+            ];
+        });
+
+        $result = $this->processor->getParentChildData([$configurable, $child], 1);
+
+        $groupedKey = '401_400';
+        $standaloneKey = '401' . Constants::STANDALONE_DOCID_SUFFIX;
+
+        $this->assertArrayHasKey(401, $result[Constants::UNSET_CHILD_ARRAY]);
+        $this->assertSame(401, $result[Constants::PARENT_PRODUCT_ARRAY][401][Constants::EC_ITEM_GROUP_ID]);
+        $this->assertArrayHasKey($groupedKey, $result[Constants::CHILD_PRODUCT_ARRAY]);
+        $this->assertSame(400, $result[Constants::CHILD_PRODUCT_ARRAY][$groupedKey][Constants::EC_ITEM_GROUP_ID]);
+        $this->assertArrayHasKey($standaloneKey, $result['standaloneProductArray']);
+        $this->assertSame(401, $result['standaloneProductArray'][$standaloneKey][Constants::EC_ITEM_GROUP_ID]);
+    }
+
+    public function testGetParentChildDataCollectionWithConfigurableAndNonVisibleChildQueuesSingleVariant(): void
+    {
+        $child = $this->getMockBuilder(Product::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getId', 'getEntityId', 'getVisibility', 'getSku', 'getFinalPrice', 'getTypeId', 'getTypeInstance'])
+            ->getMock();
+        $child->method('getId')->willReturn(501);
+        $child->method('getEntityId')->willReturn(501);
+        $child->method('getVisibility')->willReturn(1);
+        $child->method('getSku')->willReturn('SKU501');
+        $child->method('getFinalPrice')->willReturn(11.0);
+        $child->method('getTypeId')->willReturn('simple');
+        $child->method('getTypeInstance')->willReturn(new class {
+            public function getAssociatedProducts($product): array
+            {
+                return [];
+            }
+        });
+
+        $typeInstance = new class ($child) {
+            /** @var Product */
+            private $child;
+
+            public function __construct(Product $child)
+            {
+                $this->child = $child;
+            }
+
+            public function getAssociatedProducts($product): array
+            {
+                return [];
+            }
+
+            public function getUsedProducts($product): array
+            {
+                return [$this->child];
+            }
+        };
+
+        $configurable = $this->getMockBuilder(Product::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getEntityId', 'getTypeId', 'getTypeInstance'])
+            ->getMock();
+        $configurable->method('getEntityId')->willReturn(500);
+        $configurable->method('getTypeId')->willReturn(Constants::CONFIGURABLE);
+        $configurable->method('getTypeInstance')->willReturn($typeInstance);
+
+        $this->productDataBuilderMock->method('build')->willReturnCallback(function ($product) {
+            if ($product->getEntityId() === 500) {
+                return [
+                    Constants::DOCUMENTID => 'product://500',
+                    Constants::EC_SKUS => 'SKU500',
+                    Constants::OBJECTTYPE => Constants::PRODUCT,
+                    Constants::EC_ITEM_GROUP_ID => 500,
+                ];
+            }
+
+            return [
+                Constants::DOCUMENTID => 'product://501',
+                Constants::EC_SKUS => 'SKU501',
+                Constants::OBJECTTYPE => Constants::PRODUCT,
+                Constants::EC_ITEM_GROUP_ID => 501,
+            ];
+        });
+
+        $result = $this->processor->getParentChildData([$configurable, $child], 1);
+
+        $groupedKey = '501_500';
+        $standaloneKey = '501' . Constants::STANDALONE_DOCID_SUFFIX;
+
+        $this->assertArrayHasKey(501, $result[Constants::UNSET_CHILD_ARRAY]);
+        $this->assertSame(501, $result[Constants::PARENT_PRODUCT_ARRAY][501][Constants::EC_ITEM_GROUP_ID]);
+        $this->assertArrayHasKey($groupedKey, $result[Constants::CHILD_PRODUCT_ARRAY]);
+        $this->assertSame(Constants::VARIANT, $result[Constants::CHILD_PRODUCT_ARRAY][$groupedKey][Constants::OBJECTTYPE]);
+        $this->assertSame(500, $result[Constants::CHILD_PRODUCT_ARRAY][$groupedKey][Constants::EC_ITEM_GROUP_ID]);
+        $this->assertArrayNotHasKey($standaloneKey, $result['standaloneProductArray']);
+    }
 }

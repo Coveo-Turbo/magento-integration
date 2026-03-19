@@ -88,7 +88,12 @@ class CatalogProductDeleteAfterObserver implements ObserverInterface
                     $sourceId = $this->configHelper->getSourceId();
                     $tableName = Constants::COVEO_RECORD_TABLE;
                     if (!empty($apiKey) && !empty($sourceId)) {
-                        $this->syncTableHelper->setDisableProduct($tableName, $sku);
+                        $productId = (int)$eventProduct->getId();
+                        $syncProductKey = $productId ? (string)$productId : (string)$sku;
+                        $this->syncTableHelper->setDisableProduct($tableName, $syncProductKey);
+                        if ($productId) {
+                            $this->syncTableHelper->setDisableProduct($tableName, $syncProductKey . Constants::STANDALONE_DOCID_SUFFIX);
+                        }
                     }
                 }
             } catch (\Exception $e) {

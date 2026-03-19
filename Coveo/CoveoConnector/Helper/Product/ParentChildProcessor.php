@@ -253,10 +253,6 @@ class ParentChildProcessor
                                 $parentProductArray[$childId] = $this->productDataBuilder->build($child);
                             }
 
-                            if ($useItemGroupId && isset($parentProductArray[$childId][Constants::EC_ITEM_GROUP_ID])) {
-                                $parentProductArray[$childId][Constants::EC_ITEM_GROUP_ID] = $parentId;
-                            }
-
                             $groupedCopy = $parentProductArray[$childId];
                             $groupedCopy[Constants::EC_PARENT_ID] = $parentId;
 
@@ -273,6 +269,7 @@ class ParentChildProcessor
                                 $standaloneCopy[Constants::DOCUMENTID] = 'product://' . $childId . Constants::STANDALONE_DOCID_SUFFIX;
 
                                 $standaloneProductArray[$childId . Constants::STANDALONE_DOCID_SUFFIX] = $standaloneCopy;
+                                $unsetChildArray[$childId] = $childId;
 
                                 if ($this->configHelper->getDebugMode() == 1) {
                                     $this->coveoLogger->info(
