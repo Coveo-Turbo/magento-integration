@@ -439,6 +439,7 @@ class Product implements ActionInterface, MviewActionInterface
             // We keep the historical column name for backward compatibility.
             $syncProductKey = (string)$productId;
 
+            $rowsInserted = 0;
             $queuedCount = 0;
             try {
                 // Build minimal JSON with documentId for deletion

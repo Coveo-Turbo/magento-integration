@@ -1025,8 +1025,9 @@ class ParentChildProcessor
     {
         try {
             $connection = $this->resourceConnection->getConnection();
+            $resolvedTableName = $connection->getTableName($tableName);
             $select = $connection->select()
-                ->from($tableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID, Constants::JSON_STRING, Constants::RECORD_ID, Constants::ACTION]);
+                ->from($resolvedTableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID, Constants::JSON_STRING, Constants::RECORD_ID, Constants::ACTION]);
             if ($parentId) {
                 $select->where(Constants::PARENT_ID . ' = ?', $parentId);
             }
