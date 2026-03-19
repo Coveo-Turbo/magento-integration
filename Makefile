@@ -138,6 +138,7 @@ test-coverage-unit: ## Run unit tests with code coverage
 		docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
 			$(PHPUNIT_CMD) \
 			--bootstrap dev/tests/unit/framework/bootstrap.php \
+			--coverage-filter $(MODULE_PATH) \
 			--coverage-text \
 			--coverage-html $(MODULE_PATH)/Test/coverage-unit \
 			$(MODULE_PATH)/Test/Unit"; \
@@ -161,6 +162,7 @@ test-coverage-integration: ## Run integration tests with code coverage
 		docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
 			$(PHPUNIT_CMD) \
 			--configuration dev/tests/integration/phpunit.xml.dist \
+			--coverage-filter $(MODULE_PATH) \
 			--coverage-text \
 			--coverage-html $(MODULE_PATH)/Test/coverage-integration \
 			$(MODULE_PATH)/Test/Integration"; \
