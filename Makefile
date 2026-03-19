@@ -11,6 +11,7 @@ DB_CONTAINER ?= $(shell docker ps --format '{{.Names}}' | grep -E '(^|[-_])(db|m
 MAGENTO_ROOT ?= $(shell if [ -n "$(PHP_CONTAINER)" ]; then docker exec $(PHP_CONTAINER) sh -lc 'for p in /app /var/www/html; do if [ -f "$$p/app/etc/env.php" ]; then echo "$$p"; exit 0; fi; done; if [ -d /app ]; then echo /app; else echo /var/www/html; fi' 2>/dev/null; else echo /var/www/html; fi)
 MODULE_PATH = app/code/Coveo/CoveoConnector
 PHPUNIT_CMD ?= $(shell if [ -n "$(PHP_CONTAINER)" ]; then docker exec $(PHP_CONTAINER) sh -lc 'cd $(MAGENTO_ROOT) 2>/dev/null || exit 0; if [ -x vendor/bin/phpunit ]; then echo vendor/bin/phpunit; elif [ -x vendor/phpunit/phpunit/phpunit ]; then echo vendor/phpunit/phpunit/phpunit; elif command -v phpunit >/dev/null 2>&1; then echo phpunit; fi' 2>/dev/null; fi)
+COVERAGE_ENABLED ?= $(shell if [ -n "$(PHP_CONTAINER)" ]; then docker exec $(PHP_CONTAINER) sh -lc 'php -m 2>/dev/null | grep -Eiq "^(xdebug|pcov)$$" && echo 1 || echo 0' 2>/dev/null; else echo 0; fi)
 
 # Colors for output
 GREEN = \033[0;32m
@@ -49,7 +50,16 @@ sync: ## Quick file sync to Docker (no compilation) - use for development/testin
 
 deploy: ## Full deployment with DI compilation (use before production/PR)
 	@echo "$(YELLOW)Deploying connector to Docker (full)...$(NC)"
-	@cd tests && ./update_connector.sh
+	@if [ -n "$(CUSTOMER)" ] && [ -x "scripts/full_update_$(CUSTOMER).sh" ]; then \
+		echo "$(YELLOW)Using customer wrapper: scripts/full_update_$(CUSTOMER).sh$(NC)"; \
+		CUSTOMER=$(CUSTOMER) scripts/full_update_$(CUSTOMER).sh; \
+	elif [ -x "scripts/full_update.sh" ]; then \
+		echo "$(YELLOW)Using generic wrapper: scripts/full_update.sh$(NC)"; \
+		scripts/full_update.sh; \
+	else \
+		echo "$(RED)Error: No full_update script found in scripts/$(NC)"; \
+		exit 1; \
+	fi
 	@echo "$(GREEN)✓ Connector deployed$(NC)"
 
 test-unit: ## Run unit tests (fast, no DB)
@@ -124,24 +134,45 @@ test-coverage-unit: ## Run unit tests with code coverage
 	@echo "$(BLUE)Running Unit Tests with Coverage$(NC)"
 	@if [ -z "$(PHP_CONTAINER)" ]; then echo "$(RED)Error: No running PHP container detected. Set PHP_CONTAINER=<name>$(NC)"; exit 1; fi
 	@if [ -z "$(PHPUNIT_CMD)" ]; then echo "$(RED)Error: PHPUnit not found in container $(PHP_CONTAINER) at $(MAGENTO_ROOT). Install dev dependencies or set PHPUNIT_CMD=<path>$(NC)"; exit 1; fi
-	@docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
-		$(PHPUNIT_CMD) \
-		--bootstrap dev/tests/unit/framework/bootstrap.php \
-		--coverage-text \
-		--coverage-html $(MODULE_PATH)/Test/coverage-unit \
-		$(MODULE_PATH)/Test/Unit"
+	@if [ "$(COVERAGE_ENABLED)" = "1" ]; then \
+		docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
+			$(PHPUNIT_CMD) \
+			--bootstrap dev/tests/unit/framework/bootstrap.php \
+			--coverage-text \
+			--coverage-html $(MODULE_PATH)/Test/coverage-unit \
+			$(MODULE_PATH)/Test/Unit"; \
+	else \
+		echo "$(YELLOW)Warning: No coverage driver (xdebug/pcov) detected. Running tests without coverage.$(NC)"; \
+		docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
+			$(PHPUNIT_CMD) \
+			--bootstrap dev/tests/unit/framework/bootstrap.php \
+			--testdox \
+			--colors=always \
+			$(MODULE_PATH)/Test/Unit"; \
+		echo "$(YELLOW)Coverage skipped (no driver).$(NC)"; \
+	fi
 	@echo "$(GREEN)✓ Coverage report generated at Test/coverage-unit$(NC)"
 
 test-coverage-integration: ## Run integration tests with code coverage
 	@echo "$(BLUE)Running Integration Tests with Coverage$(NC)"
 	@if [ -z "$(PHP_CONTAINER)" ]; then echo "$(RED)Error: No running PHP container detected. Set PHP_CONTAINER=<name>$(NC)"; exit 1; fi
 	@if [ -z "$(PHPUNIT_CMD)" ]; then echo "$(RED)Error: PHPUnit not found in container $(PHP_CONTAINER) at $(MAGENTO_ROOT). Install dev dependencies or set PHPUNIT_CMD=<path>$(NC)"; exit 1; fi
-	@docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
-		$(PHPUNIT_CMD) \
-		--configuration dev/tests/integration/phpunit.xml.dist \
-		--coverage-text \
-		--coverage-html $(MODULE_PATH)/Test/coverage-integration \
-		$(MODULE_PATH)/Test/Integration"
+	@if [ "$(COVERAGE_ENABLED)" = "1" ]; then \
+		docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
+			$(PHPUNIT_CMD) \
+			--configuration dev/tests/integration/phpunit.xml.dist \
+			--coverage-text \
+			--coverage-html $(MODULE_PATH)/Test/coverage-integration \
+			$(MODULE_PATH)/Test/Integration"; \
+	else \
+		echo "$(YELLOW)Warning: No coverage driver (xdebug/pcov) detected. Running tests without coverage.$(NC)"; \
+		docker exec $(PHP_CONTAINER) sh -c "cd $(MAGENTO_ROOT) && \
+			$(PHPUNIT_CMD) \
+			--configuration dev/tests/integration/phpunit.xml.dist \
+			--testdox \
+			$(MODULE_PATH)/Test/Integration"; \
+		echo "$(YELLOW)Coverage skipped (no driver).$(NC)"; \
+	fi
 	@echo "$(GREEN)✓ Coverage report generated at Test/coverage-integration$(NC)"
 
 # AI Agent specific targets
