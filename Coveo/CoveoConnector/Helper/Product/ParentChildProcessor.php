@@ -630,8 +630,14 @@ class ParentChildProcessor
                 }
                 
                 if ($productData[Constants::OBJECTTYPE] == Constants::VARIANT) {
-                    $variantId = $productData[Constants::EC_SKUS] . '_' . $productData[Constants::EC_PARENT_ID];
-                    $productData[Constants::EC_VARIANT_ID] = $variantId;
+                    $variantId = $this->buildVariantId(
+                        $productData,
+                        (int)$productData[Constants::EC_PARENT_ID],
+                        is_numeric((string)$key) ? (string)$key : null
+                    );
+                    if ($variantId !== null) {
+                        $productData[Constants::EC_VARIANT_ID] = $variantId;
+                    }
                 }
                 if ($sharedCatalogPrice) {
                     $productData[Constants::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
@@ -740,7 +746,14 @@ class ParentChildProcessor
                             $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_PARENT_ID] = $keyArray[1];
 
                             if ($childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::OBJECTTYPE] == Constants::VARIANT) {
-                                $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_VARIANT_ID] = $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_SKUS] . '_' . $keyArray[1];
+                                $variantId = $this->buildVariantId(
+                                    $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key],
+                                    (int)$keyArray[1],
+                                    $keyArray[0]
+                                );
+                                if ($variantId !== null) {
+                                    $childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_VARIANT_ID] = $variantId;
+                                }
                             } else {
                                 unset($childProductArray[Constants::CHILD_PRODUCT_ARRAY][$key][Constants::EC_VARIANT_ID]);
                             }
@@ -818,8 +831,10 @@ class ParentChildProcessor
                     if ($useItemGroupId) {
                         $productDataArray[$sku . '_' . $parentId][Constants::EC_ITEM_GROUP_ID] = $parentId;
                     }
-                    $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
-                    $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
+                    $variantId = $this->buildVariantId($productDataArray[$sku . '_' . $parentId], (int)$parentId, (string)$productId);
+                    if ($variantId !== null) {
+                        $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
+                    }
                 }
             }
 
@@ -839,8 +854,10 @@ class ParentChildProcessor
                 $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                 $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;
                 $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID] = $parentId;
-                $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
-                $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
+                $variantId = $this->buildVariantId($productDataArray[$sku . '_' . $parentId], (int)$parentId, (string)$productId);
+                if ($variantId !== null) {
+                    $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
+                }
             }
 
             foreach ($this->parentProductHelper->getGroupedParentIds($productId) ?? [] as $parentId) {
@@ -848,8 +865,10 @@ class ParentChildProcessor
                 $productDataArray[$sku . '_' . $parentId] = $productDataArray[$productId];
                 $productDataArray[$sku . '_' . $parentId][Constants::OBJECTTYPE] = Constants::VARIANT;
                 $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID] = $parentId;
-                $variantId = $productDataArray[$sku . '_' . $parentId][Constants::EC_SKUS] . '_' . $productDataArray[$sku . '_' . $parentId][Constants::EC_PARENT_ID];
-                $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
+                $variantId = $this->buildVariantId($productDataArray[$sku . '_' . $parentId], (int)$parentId, (string)$productId);
+                if ($variantId !== null) {
+                    $productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID] = $variantId;
+                }
             }
             if (!empty($unsetArray)) {
                 foreach ($unsetArray as $child) {
@@ -882,6 +901,33 @@ class ParentChildProcessor
 
         $documentProductId = (int)$matches[1];
         return ((int)$productData[Constants::EC_ITEM_GROUP_ID] !== $documentProductId);
+    }
+
+    /**
+     * Build variant ID from child entity identifier and parent ID.
+     *
+     * @param array $productData
+     * @param int $parentId
+     * @param string|null $fallbackChildId
+     * @return string|null
+     */
+    private function buildVariantId(array $productData, int $parentId, ?string $fallbackChildId = null): ?string
+    {
+        $childIdentifier = null;
+        if (!empty($productData[Constants::EC_ENTITY_ID])) {
+            $childIdentifier = (string)$productData[Constants::EC_ENTITY_ID];
+        } elseif (!empty($productData[Constants::DOCUMENTID])
+            && preg_match('/^product:\/\/(\d+)/', (string)$productData[Constants::DOCUMENTID], $matches)) {
+            $childIdentifier = (string)$matches[1];
+        } elseif ($fallbackChildId !== null && $fallbackChildId !== '' && ctype_digit($fallbackChildId)) {
+            $childIdentifier = $fallbackChildId;
+        }
+
+        if ($childIdentifier === null) {
+            return null;
+        }
+
+        return $childIdentifier . '_' . $parentId;
     }
 
     /**
