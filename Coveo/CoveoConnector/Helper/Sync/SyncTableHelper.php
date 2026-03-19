@@ -211,8 +211,9 @@ class SyncTableHelper
             }
 
             $connection = $this->resourceConnection->getConnection();
+            $resolvedTableName = $connection->getTableName($tableName);
             $select = $connection->select()
-                ->from($tableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID, Constants::JSON_STRING, Constants::RECORD_ID]);
+                ->from($resolvedTableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID, Constants::JSON_STRING, Constants::RECORD_ID]);
             if ($sku) {
                 $select->where(Constants::PRODUCT_SKU . ' = ?', $sku);
             }

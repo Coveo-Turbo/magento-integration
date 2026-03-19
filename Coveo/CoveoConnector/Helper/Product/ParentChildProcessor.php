@@ -499,9 +499,6 @@ class ParentChildProcessor
             $productDataArray = array();
             $availableChildDataArray = array();
             $connection = $this->resourceConnection->getConnection();
-            if (!$deltaSync) {
-                $connection->truncateTable($tableName);
-            }
             if ($deltaSync) {
                 if (array_key_exists(Constants::CHILD_PRODUCT_ARRAY, $childProductArray)) {
                     foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $existingChildData) {

@@ -45,6 +45,7 @@ Coveo/CoveoConnector/Test/
 ## Test Types
 
 ### Item Group Regression Scenarios
+- Operational prerequisite after upgrade: run `bin/magento coveo:sync:full` once to clear legacy SKU-keyed rows, because sync-table identity now uses entity ID (optionally with `_standalone` suffix).
 - Scenario 1: simple product without configurable parent indexes once as `Product` with `ec_item_group_id = entity_id`.
 - Scenario 2: simple product with configurable parent and `Not Visible Individually` indexes once as grouped entry (`objecttype = Variant` when variants are enabled, otherwise parent-scoped product behavior).
 - Scenario 3: simple product with configurable parent and visible individually (`Catalog`, `Search`, or `Catalog, Search`) indexes twice:
