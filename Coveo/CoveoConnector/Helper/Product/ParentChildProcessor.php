@@ -544,7 +544,15 @@ class ParentChildProcessor
                                 $productDataDecodeArray[Constants::EC_ITEM_GROUP_ID] = $keyArray[1];
                                 unset($productDataDecodeArray[Constants::EC_VARIANT_ID]);
                             } else {
-                                $variantId = $productDataDecodeArray[Constants::EC_SKUS] . '_' . $keyArray[1];
+                                $variantSku = '';
+                                if (!empty($productDataDecodeArray[Constants::EC_SKUS])) {
+                                    $variantSku = (string)$productDataDecodeArray[Constants::EC_SKUS];
+                                } elseif ($productData && $productData->getSku()) {
+                                    $variantSku = (string)$productData->getSku();
+                                } else {
+                                    $variantSku = $syncProductKey;
+                                }
+                                $variantId = $variantSku . '_' . $keyArray[1];
                                 $productDataDecodeArray[Constants::OBJECTTYPE] = Constants::VARIANT;
                                 $productDataDecodeArray[Constants::EC_VARIANT_ID] = $variantId;
                             }
@@ -591,7 +599,15 @@ class ParentChildProcessor
                                 $childProductData[Constants::EC_ITEM_GROUP_ID] = $keyArray[1];
                                 unset($childProductData[Constants::EC_VARIANT_ID]);
                             } else {
-                                $variantId = $childProductData[Constants::EC_SKUS] . '_' . $keyArray[1];
+                                $variantSku = '';
+                                if (!empty($childProductData[Constants::EC_SKUS])) {
+                                    $variantSku = (string)$childProductData[Constants::EC_SKUS];
+                                } elseif ($productData && $productData->getSku()) {
+                                    $variantSku = (string)$productData->getSku();
+                                } else {
+                                    $variantSku = $syncProductKey;
+                                }
+                                $variantId = $variantSku . '_' . $keyArray[1];
                                 $childProductData[Constants::OBJECTTYPE] = Constants::VARIANT;
                                 $childProductData[Constants::EC_VARIANT_ID] = $variantId;
                             }

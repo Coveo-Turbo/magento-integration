@@ -358,10 +358,6 @@ class SyncTableHelper
                         } elseif (!empty($productData[Constants::DOCUMENTID])
                             && preg_match('/^product:\/\/(\d+)/', (string)$productData[Constants::DOCUMENTID], $matches)) {
                             $parentIdentifier = (int)$matches[1];
-                        } elseif (!empty($productData[Constants::PERMANENTID])
-                            && ctype_digit((string)$productData[Constants::PERMANENTID])) {
-                            // Backward compatibility for older payloads where permanentid carried entity_id.
-                            $parentIdentifier = (int)$productData[Constants::PERMANENTID];
                         }
 
                         $tableChildRecordArray = [];
