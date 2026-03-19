@@ -8,7 +8,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 INTEGRATION_DIR="$( cd "${SCRIPT_DIR}/.." && pwd )"
-COMPOSE_DIR="${COMPOSE_DIR:-/Users/acherney2/repos/ps_mitre10/mitre10}"
+COMPOSE_DIR="${COMPOSE_DIR:-${INTEGRATION_DIR}/../mitre10}"
 SERVICE_NAME="${SERVICE_NAME:-fpm}"
 CONNECTOR_SOURCE="${CONNECTOR_SOURCE:-${INTEGRATION_DIR}/Coveo}"
 TARGET_CODE_DIR="${TARGET_CODE_DIR:-${COMPOSE_DIR}/app/code/Coveo}"

@@ -156,7 +156,7 @@ make deploy && make test-all           # ~45 sec
 
 ### Infrastructure
 - `Makefile` - Test execution targets
-- `tests/sync_files.sh` - Fast file sync (~2 sec)
+- `make sync` - Fast customer-aware deploy/sync via `scripts/dev_update*.sh`
 - `tests/update_connector.sh` - Full deployment (~40 sec)
 - `TESTING.md` - Comprehensive testing guide
 - `AI_AGENT_REFERENCE.md` - Quick reference for AI agents
