@@ -408,7 +408,7 @@ class ProductTest extends TestCase
         $method->setAccessible(true);
         $result = $method->invoke($this->indexer, 123, $connectionMock, 'coveo_record_sync', 'SKU-123');
 
-        $this->assertSame(0, $result);
+        $this->assertSame(1, $result);
     }
 
     public function testQueueProductDeletionUpdatesStandalonePendingRowsWhenEnabled(): void
@@ -447,6 +447,6 @@ class ProductTest extends TestCase
         $method->setAccessible(true);
         $result = $method->invoke($this->indexer, 456, $connectionMock, 'coveo_record_sync', 'SKU-456');
 
-        $this->assertSame(0, $result);
+        $this->assertSame(2, $result);
     }
 }

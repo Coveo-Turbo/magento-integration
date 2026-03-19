@@ -420,7 +420,7 @@ class Product implements ActionInterface, MviewActionInterface
      * @param int $productId
      * @param \Magento\Framework\DB\Adapter\AdapterInterface $connection
      * @param string $tableName
-     * @return int Number of records queued (0 or 1)
+    * @return int Number of document identities queued (0, 1, or 2)
      */
     protected function queueProductDeletion($productId, $connection, $tableName, ?string $sku = null): int
     {
@@ -442,6 +442,7 @@ class Product implements ActionInterface, MviewActionInterface
             $syncProductKey = (string)$productId;
 
             $rowsInserted = 0;
+            $queuedCount = 0;
             try {
                 // Build minimal JSON with documentId for deletion
                 $deleteData = [
@@ -476,7 +477,11 @@ class Product implements ActionInterface, MviewActionInterface
                         $this->coveoLogger->warning(
                             "Coveo MView Indexer: Insert returned 0 rows for deletion SKU {$sku} (ID: {$productId})"
                         );
+                    } else {
+                        $queuedCount++;
                     }
+                } else {
+                    $queuedCount++;
                 }
 
                 if ($this->configHelper->getUseItemGroupId()) {
@@ -499,7 +504,7 @@ class Product implements ActionInterface, MviewActionInterface
                     );
 
                     if ($updatedStandaloneCount === 0) {
-                        $rowsInserted += (int)$connection->insert($tableName, [
+                        $standaloneRowsInserted = (int)$connection->insert($tableName, [
                             'product_sku' => $standaloneSku,
                             'parent_id' => null,
                             'sync_status' => Constants::PENDING,
@@ -507,6 +512,12 @@ class Product implements ActionInterface, MviewActionInterface
                             'action' => 'D',
                             'timestamp' => $this->dateTime->gmtDate()
                         ]);
+                        $rowsInserted += $standaloneRowsInserted;
+                        if ($standaloneRowsInserted > 0) {
+                            $queuedCount++;
+                        }
+                    } else {
+                        $queuedCount++;
                     }
                 }
             } catch (\Exception $e) {
@@ -516,7 +527,7 @@ class Product implements ActionInterface, MviewActionInterface
                 return 0;
             }
 
-            return $rowsInserted;
+            return $queuedCount;
         } else {
             $this->coveoLogger->warning(
                 "Coveo MView Indexer: Could not find SKU for deleted product ID {$productId}"
