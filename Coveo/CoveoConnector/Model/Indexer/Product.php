@@ -420,12 +420,10 @@ class Product implements ActionInterface, MviewActionInterface
      * @param int $productId
      * @param \Magento\Framework\DB\Adapter\AdapterInterface $connection
      * @param string $tableName
-        * @return int Number of document identities queued (0, 1, or 2)
+     * @return int Number of document identities queued (0, 1, or 2)
      */
     protected function queueProductDeletion($productId, $connection, $tableName, ?string $sku = null): int
     {
-        $debugMode = $this->configHelper->getDebugMode();
-
         if ($sku === null || $sku === '') {
             // Try to get SKU from the product entity table directly
             $productTable = $this->resourceConnection->getTableName('catalog_product_entity');
@@ -441,7 +439,6 @@ class Product implements ActionInterface, MviewActionInterface
             // We keep the historical column name for backward compatibility.
             $syncProductKey = (string)$productId;
 
-            $rowsInserted = 0;
             $queuedCount = 0;
             try {
                 // Build minimal JSON with documentId for deletion
