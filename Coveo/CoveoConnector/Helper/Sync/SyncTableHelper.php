@@ -329,12 +329,16 @@ class SyncTableHelper
     public function setDisableProduct($tableName, $sku, $parentId = null)
     {
         try {
-            $tableRecord = $this->checkDataExist($tableName, $sku, $parentId);
-            if (!empty($tableRecord)) {
-                $productData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
-                if (array_key_exists(Constants::CAT . Constants::STATUS, $productData)) {
+            $tableRecordArray = $this->checkDataExist($tableName, $sku, $parentId, 'All');
+            if (!empty($tableRecordArray)) {
+                $connection = $this->resourceConnection->getConnection();
+                foreach ($tableRecordArray as $tableRecord) {
+                    $productData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
+                    if (!array_key_exists(Constants::CAT . Constants::STATUS, $productData)) {
+                        continue;
+                    }
+
                     $productData[Constants::CAT . Constants::STATUS] = 0;
-                    $connection = $this->resourceConnection->getConnection();
                     $connection->update(
                         $connection->getTableName($tableName),
                         [
@@ -345,6 +349,7 @@ class SyncTableHelper
                         ],
                         [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]
                     );
+
                     if ($productData[Constants::OBJECTTYPE] == Constants::PRODUCT) {
                         $parentIdentifier = null;
                         if (!empty($productData[Constants::EC_ENTITY_ID])) {
