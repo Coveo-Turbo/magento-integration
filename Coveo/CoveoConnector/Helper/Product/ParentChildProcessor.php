@@ -499,6 +499,7 @@ class ParentChildProcessor
             $productDataArray = array();
             $availableChildDataArray = array();
             $connection = $this->resourceConnection->getConnection();
+            $resolvedTableName = $connection->getTableName($tableName);
             if ($deltaSync) {
                 if (array_key_exists(Constants::CHILD_PRODUCT_ARRAY, $childProductArray)) {
                     foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $existingChildData) {
@@ -566,18 +567,18 @@ class ParentChildProcessor
                                 if (empty($parentChildTableRecord)) {
                                     $checkChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $syncProductKey, $keyArray[1]);
                                     if (empty($checkChildTableRecord)) {
-                                        $connection->insert($tableName, $data);
+                                        $connection->insert($resolvedTableName, $data);
                                     }
                                 }
                             } else {
                                 if ($tableRecord[Constants::PARENT_ID] == null) {
-                                    $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
+                                    $connection->update($resolvedTableName, $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                                 } else {
                                     $checkTableRecord = $this->syncTableHelper->checkDataExist($tableName, $syncProductKey, $keyArray[1]);
                                     if (empty($checkTableRecord)) {
-                                        $connection->insert($tableName, $data);
+                                        $connection->insert($resolvedTableName, $data);
                                     } else {
-                                        $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $checkTableRecord[Constants::RECORD_ID]]);
+                                        $connection->update($resolvedTableName, $data, [Constants::RECORD_ID . ' = ?' => $checkTableRecord[Constants::RECORD_ID]]);
                                     }
                                 }
                             }
@@ -609,7 +610,7 @@ class ParentChildProcessor
                             if ($isGroupedProductMode || $childProductData[Constants::OBJECTTYPE] == Constants::VARIANT) {
                                 $data[Constants::PARENT_ID] = $keyArray[1];
                             }
-                            $connection->insert($tableName, $data);
+                            $connection->insert($resolvedTableName, $data);
                         }
                     }
                 }
@@ -635,7 +636,6 @@ class ParentChildProcessor
                 // Full sync sends data directly via Stream API, so no need to cache in DB
                 if ($deltaSync) {
                     try {
-                        $connection->getTableName($tableName);
                         $syncParentId = null;
                         // Remove cat_ container before saving to sync table
                         unset($productData[Constants::CAT]);
@@ -661,9 +661,9 @@ class ParentChildProcessor
                         $checkParentScope = $syncParentId !== null ? $syncParentId : Constants::PARENT_ID_IS_NULL;
                         $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $data[Constants::PRODUCT_SKU], $checkParentScope);
                         if (!empty($tableRecord)) {
-                            $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
+                            $connection->update($resolvedTableName, $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                         } else {
-                            $connection->insert($tableName, $data);
+                            $connection->insert($resolvedTableName, $data);
                         }
                         if (!empty($availableChildDataArray) && !empty($productData[Constants::EC_PARENT_ID])) {
                             $this->unsetChildFromParent($tableName, $productData[Constants::EC_PARENT_ID], $availableChildDataArray);

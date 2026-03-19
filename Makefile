@@ -4,8 +4,8 @@
 .PHONY: help test-unit test-integration test-all test-e2e test-quick clean-test-data
 
 # Configuration
-PHP_CONTAINER ?= $(shell docker ps --format '{{.Names}}' | grep -E '(^|[-_])(phpfpm|fpm|php|app)([-_]|$$)' | head -n 1)
-DB_CONTAINER ?= $(shell docker ps --format '{{.Names}}' | grep -E '(^|[-_])(db|mysql|mariadb)([-_]|$$)' | head -n 1)
+PHP_CONTAINER := $(shell if command -v docker >/dev/null 2>&1; then docker ps --format '{{.Names}}' 2>/dev/null | grep -E '(^|[-_])(phpfpm|fpm|php|app)([-_]|$$)' | head -n 1; fi)
+DB_CONTAINER := $(shell if command -v docker >/dev/null 2>&1; then docker ps --format '{{.Names}}' 2>/dev/null | grep -E '(^|[-_])(db|mysql|mariadb)([-_]|$$)' | head -n 1; fi)
 MAGENTO_ROOT ?= $(shell if [ -n "$(PHP_CONTAINER)" ]; then docker exec $(PHP_CONTAINER) sh -lc 'for p in /app /var/www/html; do if [ -f "$$p/app/etc/env.php" ]; then echo "$$p"; exit 0; fi; done; if [ -d /app ]; then echo /app; else echo /var/www/html; fi' 2>/dev/null; else echo /var/www/html; fi)
 MODULE_PATH = app/code/Coveo/CoveoConnector
 PHPUNIT_CMD ?= $(shell if [ -n "$(PHP_CONTAINER)" ]; then docker exec $(PHP_CONTAINER) sh -lc 'cd $(MAGENTO_ROOT) 2>/dev/null || exit 0; if [ -x vendor/bin/phpunit ]; then echo vendor/bin/phpunit; elif [ -x vendor/phpunit/phpunit/phpunit ]; then echo vendor/phpunit/phpunit/phpunit; elif command -v phpunit >/dev/null 2>&1; then echo phpunit; fi' 2>/dev/null; fi)
@@ -96,7 +96,9 @@ clean-test-data: ## Clean up test data from integration tests
 	@echo "$(YELLOW)Cleaning test data...$(NC)"
 	@if [ -z "$(DB_CONTAINER)" ]; then echo "$(RED)Error: No running DB container detected. Set DB_CONTAINER=<name>$(NC)"; exit 1; fi
 	@docker exec $(DB_CONTAINER) mysql -uroot -pmagento magento -e "\
-		DELETE FROM coveo_record_sync WHERE product_id >= 888880; \
+		DELETE FROM coveo_record_sync \
+		WHERE product_sku REGEXP '^[0-9]+(_standalone)?$$' \
+		  AND CAST(SUBSTRING_INDEX(product_sku, '_', 1) AS UNSIGNED) >= 888880; \
 		DELETE FROM catalog_product_entity WHERE entity_id >= 999990;"
 	@echo "$(GREEN)✓ Test data cleaned$(NC)"
 
