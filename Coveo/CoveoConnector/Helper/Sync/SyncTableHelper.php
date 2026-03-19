@@ -204,7 +204,7 @@ class SyncTableHelper
     public function checkDataExist($tableName, $sku, $parentId, $allRow = null, $recordId = null)
     {
         try {
-            if (($sku === null || $sku === '') && !$recordId) {
+            if (($sku === null || $sku === '') && ($parentId === null || $parentId === '') && !$recordId) {
                 return false;
             }
 
