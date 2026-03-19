@@ -419,33 +419,40 @@ class ProductTest extends TestCase
         $this->configHelperMock->method('getUseItemGroupId')->willReturn(true);
         $this->dateTimeMock->method('gmtDate')->willReturn('2026-03-19 10:00:00');
 
+        $updateCalls = [];
         $connectionMock->expects($this->exactly(2))
             ->method('update')
-            ->withConsecutive(
-                [
-                    'coveo_record_sync',
-                    $this->arrayHasKey('action'),
-                    [
-                        'product_sku = ?' => '456',
-                        'sync_status = ?' => Constants::PENDING
-                    ]
-                ],
-                [
-                    'coveo_record_sync',
-                    $this->arrayHasKey('action'),
-                    [
-                        'product_sku = ?' => '456' . Constants::STANDALONE_DOCID_SUFFIX,
-                        'sync_status = ?' => Constants::PENDING
-                    ]
-                ]
-            )
-            ->willReturnOnConsecutiveCalls(1, 1);
+            ->willReturnCallback(function ($table, $data, $where) use (&$updateCalls) {
+                $updateCalls[] = [$table, $data, $where];
+                return 1;
+            });
 
         $connectionMock->expects($this->never())->method('insert');
 
         $method = new \ReflectionMethod(Product::class, 'queueProductDeletion');
         $method->setAccessible(true);
         $result = $method->invoke($this->indexer, 456, $connectionMock, 'coveo_record_sync', 'SKU-456');
+
+        $this->assertCount(2, $updateCalls);
+        $this->assertSame('coveo_record_sync', $updateCalls[0][0]);
+        $this->assertArrayHasKey('action', $updateCalls[0][1]);
+        $this->assertSame(
+            [
+                'product_sku = ?' => '456',
+                'sync_status = ?' => Constants::PENDING
+            ],
+            $updateCalls[0][2]
+        );
+
+        $this->assertSame('coveo_record_sync', $updateCalls[1][0]);
+        $this->assertArrayHasKey('action', $updateCalls[1][1]);
+        $this->assertSame(
+            [
+                'product_sku = ?' => '456' . Constants::STANDALONE_DOCID_SUFFIX,
+                'sync_status = ?' => Constants::PENDING
+            ],
+            $updateCalls[1][2]
+        );
 
         $this->assertSame(2, $result);
     }
