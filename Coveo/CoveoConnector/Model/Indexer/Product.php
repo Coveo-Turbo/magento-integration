@@ -440,14 +440,6 @@ class Product implements ActionInterface, MviewActionInterface
             // `product_sku` is an internal sync-table identity key (entity_id-based).
             // We keep the historical column name for backward compatibility.
             $syncProductKey = (string)$productId;
-            // Check if a pending row already exists for this SKU (any action), then convert it to deletion.
-            $existingRecordId = $connection->fetchOne(
-                $connection->select()
-                    ->from($tableName, ['record_id'])
-                    ->where('product_sku = ?', $syncProductKey)
-                    ->where('sync_status = ?', Constants::PENDING)
-                    ->where('parent_id IS NULL')
-            );
 
             $rowsInserted = 0;
             try {
@@ -456,17 +448,21 @@ class Product implements ActionInterface, MviewActionInterface
                     Constants::DOCUMENTID => 'product://' . $productId
                 ];
 
-                if ($existingRecordId) {
-                    $connection->update(
-                        $tableName,
-                        [
-                            'action' => 'D',
-                            'json_string' => json_encode($deleteData),
-                            'timestamp' => $this->dateTime->gmtDate()
-                        ],
-                        ['record_id = ?' => (int)$existingRecordId]
-                    );
-                } else {
+                // Convert all pending rows for this product key to deletion, regardless of parent scope.
+                $updatedCount = (int)$connection->update(
+                    $tableName,
+                    [
+                        'action' => 'D',
+                        'json_string' => json_encode($deleteData),
+                        'timestamp' => $this->dateTime->gmtDate()
+                    ],
+                    [
+                        'product_sku = ?' => $syncProductKey,
+                        'sync_status = ?' => Constants::PENDING
+                    ]
+                );
+
+                if ($updatedCount === 0) {
                     $rowsInserted = (int)$connection->insert($tableName, [
                         'product_sku' => $syncProductKey,
                         'parent_id' => null,
@@ -485,29 +481,24 @@ class Product implements ActionInterface, MviewActionInterface
 
                 if ($this->configHelper->getUseItemGroupId()) {
                     $standaloneSku = $syncProductKey . Constants::STANDALONE_DOCID_SUFFIX;
-                    $existingStandaloneRecordId = $connection->fetchOne(
-                        $connection->select()
-                            ->from($tableName, ['record_id'])
-                            ->where('product_sku = ?', $standaloneSku)
-                            ->where('sync_status = ?', Constants::PENDING)
-                            ->where('parent_id IS NULL')
-                    );
-
                     $standaloneDeleteData = [
                         Constants::DOCUMENTID => 'product://' . $productId . Constants::STANDALONE_DOCID_SUFFIX
                     ];
 
-                    if ($existingStandaloneRecordId) {
-                        $connection->update(
-                            $tableName,
-                            [
-                                'action' => 'D',
-                                'json_string' => json_encode($standaloneDeleteData),
-                                'timestamp' => $this->dateTime->gmtDate()
-                            ],
-                            ['record_id = ?' => (int)$existingStandaloneRecordId]
-                        );
-                    } else {
+                    $updatedStandaloneCount = (int)$connection->update(
+                        $tableName,
+                        [
+                            'action' => 'D',
+                            'json_string' => json_encode($standaloneDeleteData),
+                            'timestamp' => $this->dateTime->gmtDate()
+                        ],
+                        [
+                            'product_sku = ?' => $standaloneSku,
+                            'sync_status = ?' => Constants::PENDING
+                        ]
+                    );
+
+                    if ($updatedStandaloneCount === 0) {
                         $rowsInserted += (int)$connection->insert($tableName, [
                             'product_sku' => $standaloneSku,
                             'parent_id' => null,
