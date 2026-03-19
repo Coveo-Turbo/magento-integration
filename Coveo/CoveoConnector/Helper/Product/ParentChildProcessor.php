@@ -217,14 +217,21 @@ class ParentChildProcessor
                 if (count($groupChildren) > 0) {
                     $counts['grouped']++;
                     foreach ($groupChildren as $child) {
-                        $parentProductArray[$child->getId()][Constants::OBJECTTYPE] = Constants::VARIANT;
-                        $parentProductArray[$child->getId()][Constants::EC_PARENT_ID] = $product->getEntityId();
-                        $childProductArray[$child->getId() . '_' . $product->getEntityId()] = $parentProductArray[$child->getId()];
-                        $unsetChildArray[$child->getId()] = $child->getId();
+                        $childId = (int)$child->getId();
+                        $childPayload = $this->getOrBuildChildPayload($parentProductArray, $childId, $child);
+                        if ($childPayload === null) {
+                            continue;
+                        }
+
+                        $childPayload[Constants::OBJECTTYPE] = Constants::VARIANT;
+                        $childPayload[Constants::EC_PARENT_ID] = $product->getEntityId();
+                        $parentProductArray[$childId] = $childPayload;
+                        $childProductArray[$childId . '_' . $product->getEntityId()] = $childPayload;
+                        $unsetChildArray[$childId] = $childId;
                         // Collect child SKU for this parent
                         $parentChildSkus[$product->getEntityId()][] = $child->getSku();
                         // Track child ID for price range calculation (dictionary or simple)
-                        $parentChildIds[$product->getEntityId()][] = $child->getId();
+                        $parentChildIds[$product->getEntityId()][] = $childId;
                         // For non-dictionary mode, also collect price directly
                         if (!$isPriceDictionary) {
                             $childPrice = $child->getFinalPrice();
@@ -317,16 +324,23 @@ class ParentChildProcessor
                     if (count($bundleChildren) > 0) {
                         $counts['bundleApi']++;
                         foreach ($bundleChildren as $child) {
-                            $parentProductArray[$child->getEntityId()][Constants::OBJECTTYPE] = Constants::VARIANT;
-                            $parentProductArray[$child->getEntityId()][Constants::EC_PARENT_ID] = $product->getEntityId();
-                            $childProductArray[$child->getEntityId() . '_' . $product->getEntityId()] = $parentProductArray[$child->getEntityId()];
-                            $unsetChildArray[$child->getEntityId()] = $child->getEntityId();
+                            $childId = (int)$child->getEntityId();
+                            $childPayload = $this->getOrBuildChildPayload($parentProductArray, $childId);
+                            if ($childPayload === null) {
+                                continue;
+                            }
+
+                            $childPayload[Constants::OBJECTTYPE] = Constants::VARIANT;
+                            $childPayload[Constants::EC_PARENT_ID] = $product->getEntityId();
+                            $parentProductArray[$childId] = $childPayload;
+                            $childProductArray[$childId . '_' . $product->getEntityId()] = $childPayload;
+                            $unsetChildArray[$childId] = $childId;
                             // Collect child SKU for this parent
                             $parentChildSkus[$product->getEntityId()][] = $child->getSku();
                             // Track child ID for price range calculation (dictionary or simple)
-                            $parentChildIds[$product->getEntityId()][] = $child->getEntityId();
+                            $parentChildIds[$product->getEntityId()][] = $childId;
                             // Track this child ID for batch price lookup (API doesn't return price)
-                            $bundleChildIdsForPriceLookup[$child->getEntityId()] = $product->getEntityId();
+                            $bundleChildIdsForPriceLookup[$childId] = $product->getEntityId();
                         }
                     } else {
                         $counts['bundleFallback']++;
@@ -338,16 +352,23 @@ class ParentChildProcessor
                         
                         foreach ($requiredChildrenIds as $childrenKey => $childrenValue) {
                             foreach ($childrenValue as $key => $value) {
-                                $parentProductArray[$value][Constants::OBJECTTYPE] = Constants::VARIANT;
-                                $parentProductArray[$value][Constants::EC_PARENT_ID] = $product->getEntityId();
-                                $childProductArray[$value . '_' . $product->getEntityId()] = $parentProductArray[$value];
-                                $unsetChildArray[$value] = $value;
+                                $childId = (int)$value;
+                                $childPayload = $this->getOrBuildChildPayload($parentProductArray, $childId);
+                                if ($childPayload === null) {
+                                    continue;
+                                }
+
+                                $childPayload[Constants::OBJECTTYPE] = Constants::VARIANT;
+                                $childPayload[Constants::EC_PARENT_ID] = $product->getEntityId();
+                                $parentProductArray[$childId] = $childPayload;
+                                $childProductArray[$childId . '_' . $product->getEntityId()] = $childPayload;
+                                $unsetChildArray[$childId] = $childId;
                                 // Track this child ID for batch SKU lookup later
-                                $bundleChildIdsToLookup[$value] = $product->getEntityId();
+                                $bundleChildIdsToLookup[$childId] = $product->getEntityId();
                                 // Track child ID for price range calculation (dictionary or simple)
-                                $parentChildIds[$product->getEntityId()][] = $value;
+                                $parentChildIds[$product->getEntityId()][] = $childId;
                                 // Track this child ID for batch price lookup later
-                                $bundleChildIdsForPriceLookup[$value] = $product->getEntityId();
+                                $bundleChildIdsForPriceLookup[$childId] = $product->getEntityId();
                             }
                         }
                     }
@@ -928,6 +949,35 @@ class ParentChildProcessor
         }
 
         return $childIdentifier . '_' . $parentId;
+    }
+
+    /**
+     * Return a complete child payload from cache or by building/loading the product.
+     *
+     * @param array $parentProductArray
+     * @param int $childId
+     * @param object|null $childProduct
+     * @return array|null
+     */
+    private function getOrBuildChildPayload(array &$parentProductArray, int $childId, $childProduct = null): ?array
+    {
+        if (isset($parentProductArray[$childId]) && count($parentProductArray[$childId]) > 2) {
+            return $parentProductArray[$childId];
+        }
+
+        $product = $childProduct;
+        if ($product === null) {
+            $product = $this->productLookupHelper->getProductsById($childId);
+        }
+
+        if (!$product) {
+            return null;
+        }
+
+        $payload = $this->productDataBuilder->build($product);
+        $parentProductArray[$childId] = $payload;
+
+        return $payload;
     }
 
     /**
