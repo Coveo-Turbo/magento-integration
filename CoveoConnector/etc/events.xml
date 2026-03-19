@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Defines global events (applies to all areas: frontend, adminhtml, etc)
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient and Coveo
+ * @keywords: Module Coveo_CoveoConnector
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <!-- Product save observers disabled - using MView triggers for change detection -->
+    <!--
+    <event name="catalog_product_save_after">
+        <observer name="product_save_after"
+                  instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductSaveAfterObserver"/>
+    </event>
+    <event name="catalog_product_save_before">
+        <observer name="product_save_before"
+                  instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductSaveBeforeObserver"/>
+    </event>
+    -->
+    <!-- Keep delete observer enabled: MView changelog processing cannot reliably queue deletions because SKU
+             is typically removed from catalog_product_entity by the time the changelog is processed. -->
+    <event name="catalog_product_delete_after">
+        <observer name="product_delete_after" instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductDeleteAfterObserver" />
+    </event>
+    <!-- Mass attribute update observer disabled - using MView triggers for change detection -->
+    <!--
+    <event name="catalog_product_attribute_update_before">
+        <observer name="product_attribute_mass_update"
+                  instance="Coveo\CoveoConnector\Observer\Backend\CatalogProductAttributeUpdateObserver"/>
+    </event>
+    -->
+</config>

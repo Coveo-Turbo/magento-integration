@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Defines routes
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient and Coveo
+ * @keywords: Module Coveo_CoveoConnector
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:App/etc/routes.xsd">
+    <router id="admin">
+        <route id="coveo_coveoconnector" frontName="coveo_coveoconnector">
+            <module name="Coveo_CoveoConnector" before="Magento_Backend"/>
+        </route>
+        <route id="coveo" frontName="coveo">
+            <module name="Coveo_CoveoConnector" before="Magento_Backend"/>
+        </route>
+    </router>
+</config>

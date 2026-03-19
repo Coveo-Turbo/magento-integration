@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
+    <menu>
+        <add id="Coveo_CoveoConnector::coveo" 
+             title="Coveo" 
+             module="Coveo_CoveoConnector" 
+             sortOrder="80" 
+             resource="Coveo_CoveoConnector::config"/>
+        <add id="Coveo_CoveoConnector::config" 
+             title="Configuration" 
+             module="Coveo_CoveoConnector" 
+             sortOrder="10" 
+             action="adminhtml/system_config/edit/section/coveo_coveoconnector" 
+             resource="Coveo_CoveoConnector::config" 
+             parent="Coveo_CoveoConnector::coveo"/>
+        <add id="Coveo_CoveoConnector::monitor" 
+             title="Product Sync" 
+             module="Coveo_CoveoConnector" 
+             sortOrder="20" 
+             action="coveo/monitor/index" 
+             resource="Coveo_CoveoConnector::config" 
+             parent="Coveo_CoveoConnector::coveo"/>
+    </menu>
+</config>

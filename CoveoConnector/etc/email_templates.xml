@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/**
+ * Email Template for coveo connector
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient and Coveo
+ * @keywords: Module Coveo_CoveoConnector
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="../../../Magento/Email/etc/email_templates.xsd">
+    <template id="coveoconnector_debug_tab_email_template" label="coveo_connector_email_template" file="coveo_coveoconnector_email.html" type="html" module="Coveo_CoveoConnector" area="frontend" />
+</config>

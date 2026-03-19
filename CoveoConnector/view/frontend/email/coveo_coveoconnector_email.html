@@ -1,0 +1,45 @@
+<!--@subject {{trans "Email from Coveo Connector module"}} @-->
+<!--@vars
+{"store url=\"\"":"Store Url",
+"skin url=\"images/logo_email.gif\" _area='frontend'":"Email Logo Image"}
+@-->
+<!--@styles
+body,td { color:#2f2f2f; font:11px/1.35em Verdana, Arial, Helvetica, sans-serif; }
+@-->
+{{template config_path="design/email/header_template"}}
+
+<table>
+    <tr class="email-intro">
+        <td>
+            <p class="greeting">{{trans "Hello"}},</p>
+        </td>
+    </tr>
+    <tr class="email-summary">
+        <td>
+            <p>
+                {{trans "This Email is from Coveo Connector module."}}
+            </p>
+            <p>
+                {{if success}}
+                    {{trans "Success Message."}}
+                {{else}}
+                    {{trans "Error Message."}}
+                {{/if}}
+            </p>
+        </td>
+    </tr>
+    <tr class="email-information">
+        <td>
+            <p>{{var message}}</p>
+        </td>
+    </tr>
+    <tr>
+        <td>
+            <p>
+                {{trans "Thank You."}}
+            </p>
+        </td>
+    </tr>
+</table>
+
+{{template config_path="design/email/footer_template"}}

@@ -1,0 +1,80 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * MView configuration for Coveo product sync
+ * 
+ * This creates database triggers that automatically capture product changes
+ * to a changelog table (coveo_products_cl). This works with ALL product
+ * modifications including:
+ * - Admin UI saves (catalog_product_save_after)
+ * - API updates
+ * - Direct database imports (RapidFlow, etc.)
+ * - Mass actions
+ * 
+ * Note: For Magento EE with row_id, some EAV tables use row_id instead of entity_id.
+ * However, the triggers still capture entity_id because that's what we need.
+ * 
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * @author: Perficient and Coveo
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Mview/etc/mview.xsd">
+    <view id="coveo_products" class="Coveo\CoveoConnector\Model\Indexer\Product" group="indexer">
+        <subscriptions>
+            <!-- Main product entity table -->
+            <!-- Main product entity table -->
+            <table name="catalog_product_entity" entity_column="entity_id" />
+            
+            <!-- EAV attribute value tables
+                 NOTE: Using entity_id for compatibility with BOTH OSS and Commerce editions
+                 - OSS: Only has entity_id
+                 - Commerce: Has both entity_id and row_id, but entity_id works for change tracking
+                 This configuration works in both OSS (Community) and Commerce (Enterprise) editions
+            -->
+            <table name="catalog_product_entity_datetime" entity_column="entity_id" />
+            <table name="catalog_product_entity_decimal" entity_column="entity_id" />
+            <table name="catalog_product_entity_int" entity_column="entity_id" />
+            <table name="catalog_product_entity_text" entity_column="entity_id" />
+            <table name="catalog_product_entity_varchar" entity_column="entity_id" />
+            
+            <!-- Product associations -->
+            <table name="catalog_product_website" entity_column="product_id" />
+            <table name="catalog_category_product" entity_column="product_id" />
+            
+            <!-- Inventory -->
+            <table name="cataloginventory_stock_item" entity_column="product_id" />
+            
+            <!-- Pricing -->
+            <!--
+                We intentionally subscribe to the computed price tables:
+                - catalog_product_index_price
+                - catalogrule_product_price
+
+                Reason: product prices used by the connector (e.g., final price) can change due to
+                catalog price rules / price reindexing without any change to the base EAV price
+                (catalog_product_entity_decimal). The <dependencies> on catalog_product_price only
+                affects indexer execution order; it does not cause Coveo's MView to record changes
+                unless the relevant tables are subscribed.
+
+                Race concern: these subscriptions only write product IDs to coveo_products_cl.
+                Processing happens later (cron / explicit command), so in practice it captures the
+                post-indexed price state.
+            -->
+            <table name="catalog_product_index_price" entity_column="entity_id" />
+            <table name="catalogrule_product_price" entity_column="product_id" />
+            
+            <!-- Media gallery
+                 - catalog_product_entity_media_gallery: base gallery table, uses value_id
+                 - catalog_product_entity_media_gallery_value: gallery values with entity_id
+                 
+                 NOTE: We do NOT subscribe to catalog_product_entity_media_gallery_value_to_entity
+                 because in Magento Commerce (EE) it only has (value_id, row_id) - no entity_id column
+            -->
+            <table name="catalog_product_entity_media_gallery" entity_column="value_id" />
+            <table name="catalog_product_entity_media_gallery_value" entity_column="entity_id" />
+        </subscriptions>
+    </view>
+</config>

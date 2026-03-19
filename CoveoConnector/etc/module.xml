@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!--
+/**
+* Coveo Connector module for Search Functionality
+*
+* @package: Coveo/CoveoConnector
+* @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+* See COPYING.txt for license details.
+* @license: Magento Enterprise Edition (MEE) license
+* @author: Perficient and Coveo
+* @keywords: Module Coveo_CoveoConnector
+*/
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
+    <module name="Coveo_CoveoConnector" setup_version='2.0.1'>
+        <sequence>
+            <module name="Magento_CatalogSearch"/>
+            <module name="Magento_Search"/>
+            <module name="Magento_AdvancedSearch"/>
+            <module name="Magento_Store"/>
+        </sequence>
+    </module>
+</config>

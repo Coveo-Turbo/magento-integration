@@ -1,0 +1,285 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Default config value for Coveo Connector settings.
+ *
+ * @category: Magento
+ * @package: Coveo/CoveoConnector
+ * @copyright: Copyright © 2022 Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ * @author: Perficient and Coveo
+ * @keywords: Module Coveo_CoveoConnector
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <system>
+        <tab id="coveo" translate="label" sortOrder="10">
+            <label>Coveo</label>
+        </tab>
+        <section id="coveoconnector" translate="label" sortOrder="130" showInDefault="1" showInWebsite="1"
+                 showInStore="1">
+            <class>separator-top</class>
+            <label>Coveo Connector</label>
+            <tab>coveo</tab>
+            <resource>Coveo_CoveoConnector::coveoconnector_config</resource>
+            <group id="general" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1"
+                   showInStore="1">
+                <label>General Configuration</label>
+                <field id="enable" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Enabled</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>To Enabled/Disable Module</comment>
+                </field>
+                <field id="api_key" translate="label" type="obscure" sortOrder="2" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>API Key</label>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <comment>Catalog source API Key</comment>
+                </field>
+                <field id="platform_url" translate="label" type="text" sortOrder="3" showInDefault="1" showInWebsite="1"
+                       showInStore="1">
+                    <label>Platform URL</label>
+                    <comment>Coveo Platform URL</comment>
+                </field>
+                <field id="push_api_url" translate="label" type="text" sortOrder="4" showInDefault="1" showInWebsite="1"
+                       showInStore="1">
+                    <label>Push API URL</label>
+                    <comment>Coveo Push API URL</comment>
+                </field>
+                <!--<field id="search_api_url" translate="label" type="text" sortOrder="5" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Search API URL</label>
+                    <comment>Search Push API URL</comment>
+                </field>
+                <field id="enable_search" translate="label" type="select" sortOrder="6" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Enable Search</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>To Enabled/Disable Search</comment>
+                </field>
+                <field id="query_suggestion" translate="label" type="select" sortOrder="7" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Query Suggestion</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>-->
+                <field id="organization_id" translate="label" type="text" sortOrder="8" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Organization ID</label>
+                    <comment>Coveo Organization ID</comment>
+                </field>
+                <field id="source_id" translate="label" type="text" sortOrder="9" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Source ID</label>
+                    <comment>Coveo Source ID for the catalog</comment>
+                </field>
+                <field id="use_product_variants" translate="label" type="select" sortOrder="10" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Use Product Variants</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When set to No, variants (child products) will be treated as individual products. When set to Yes, variants will be grouped under their parent product.</comment>
+                </field>
+                <field id="sync_enabled_only" translate="label" type="select" sortOrder="11" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Sync Enabled Products Only</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When enabled, only products with status "Enabled" will be synced to Coveo. Disabled products will be excluded.</comment>
+                </field>
+            </group>
+            <group id="field_configuration_tab" translate="label" type="text" sortOrder="20" showInDefault="1"
+                   showInWebsite="1" showInStore="1">
+                <label>Field Configuration</label>
+                <!--<field id="field_creation" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Field Creation</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>-->
+                <field id="fields_to_map" translate="label" type="multiselect" sortOrder="2" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Fields to map</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\ProductAttributes</source_model>
+                    <comment>Selected attributes will be used to sync product data</comment>
+                </field>
+                <field id="dictionary_fields" translate="label" type="multiselect" sortOrder="3" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Dictionary Fields (Multi-Store)</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\DictionaryAttributes</source_model>
+                    <comment><![CDATA[Select attributes that should include values from ALL store views as a dictionary.<br/>
+                    Example output: <code>{"default": "value1", "store_au": "value2"}</code><br/>
+                    Works with any store-scoped attribute. Requires dictionary-enabled fields in Coveo.<br/>
+                    <strong>Note:</strong> Fields must also be selected in "Fields to map" above to be synced.]]></comment>
+                </field>
+            </group>
+            <group id="store_sync_tab" translate="label" type="text" sortOrder="25" showInDefault="1"
+                   showInWebsite="0" showInStore="0">
+                <label>Multi-Store Sync Settings</label>
+                <field id="primary_store_view" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Primary Store View for Sync</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\StoreViews</source_model>
+                    <comment><![CDATA[Products will be synced from this store view only.<br/>
+                    Dictionary fields will pull values from all selected stores below.]]></comment>
+                </field>
+                <field id="dictionary_stores" translate="label" type="multiselect" sortOrder="2" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Store Views for Dictionary Values</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\StoreViews</source_model>
+                    <comment><![CDATA[Select which store views to include in dictionary field values.<br/>
+                    Leave empty to include all store views. Store code will be used as the dictionary key.]]></comment>
+                </field>
+            </group>
+            <group id="category_filter_tab" translate="label" type="text" sortOrder="27" showInDefault="1"
+                   showInWebsite="0" showInStore="0">
+                <label>Category Filter Settings</label>
+                <comment><![CDATA[Configure which categories to include/exclude from the ec_category field sent to Coveo.<br/>
+                Categories are always filtered by <strong>Enable Category (is_active) = Yes</strong>. Use the rules below to add additional filtering.]]></comment>
+                <field id="category_filter_enabled" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Enable Category Filtering</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When enabled, additional category filtering rules will be applied.</comment>
+                </field>
+                <field id="category_filter_action" translate="label" type="select" sortOrder="2" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Filter Action</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\CategoryFilterAction</source_model>
+                    <depends>
+                        <field id="category_filter_enabled">1</field>
+                    </depends>
+                </field>
+                <field id="category_filter_attribute" translate="label" type="select" sortOrder="3" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Category Attribute</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\CategoryAttributes</source_model>
+                    <comment><![CDATA[Common: <strong>include_in_menu</strong>, <strong>am_exclude_from_filter</strong> (Amasty)]]></comment>
+                    <depends>
+                        <field id="category_filter_enabled">1</field>
+                    </depends>
+                </field>
+                <field id="category_filter_condition" translate="label" type="select" sortOrder="4" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Attribute Value</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\CategoryFilterValue</source_model>
+                    <depends>
+                        <field id="category_filter_enabled">1</field>
+                    </depends>
+                </field>
+                <field id="category_filter_preview" translate="label" type="note" sortOrder="5" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Examples</label>
+                    <comment><![CDATA[
+                        <div style="background: #f5f5f5; padding: 10px; border-radius: 4px; margin-top: 5px;">
+                        <strong>Common configurations:</strong><br/><br/>
+                        • <strong>Only show menu categories:</strong><br/>
+                        &nbsp;&nbsp;Include categories where <code>include_in_menu</code> = Yes<br/><br/>
+                        • <strong>Exclude Amasty filtered categories:</strong><br/>
+                        &nbsp;&nbsp;Exclude categories where <code>am_exclude_from_filter</code> = Yes<br/><br/>
+                        • <strong>Only include anchor categories:</strong><br/>
+                        &nbsp;&nbsp;Include categories where <code>is_anchor</code> = Yes
+                        </div>
+                    ]]></comment>
+                    <depends>
+                        <field id="category_filter_enabled">1</field>
+                    </depends>
+                </field>
+            </group>
+            <group id="data_index_tab" translate="label" type="text" sortOrder="30" showInDefault="1" showInWebsite="1"
+                   showInStore="1">
+                <label>Data Index</label>
+                <field id="enable_product_data_index" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Enable product data index</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="full_sync_batch" translate="label" type="text" sortOrder="2" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Full Sync Batch Size</label>
+                    <comment>Number of products to send in a batch (default: 500)</comment>
+                    <frontend_class>validate-number</frontend_class>
+                    <validate>validate-number</validate>
+                </field>
+                <field id="full_sync_frequency" translate="label" type="select" sortOrder="3" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Full Sync Frequency</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
+                    <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
+                </field>
+                <field id="full_sync_time" translate="label comment" sortOrder="4" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Full Sync Start Time</label>
+                </field>
+                <field id="delta_sync_batch" translate="label" type="text" sortOrder="8" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Delta Sync Batch Size</label>
+                    <comment>Number of products to send in a batch (default: 500)</comment>
+                    <frontend_class>validate-number</frontend_class>
+                    <validate>validate-number</validate>
+                </field>
+                <field id="delta_sync_frequency" translate="label" type="select" sortOrder="9" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Delta Sync Frequency</label>
+                    <source_model>Coveo\CoveoConnector\Model\Config\Source\Frequency</source_model>
+                    <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
+                </field>
+                <field id="delta_sync_time" translate="label comment" sortOrder="10" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Delta Sync Start Time</label>
+                </field>
+            </group>
+            <!--<group id="enable_stock_index_tab" translate="label" type="text" sortOrder="10" showInDefault="1"
+                   showInWebsite="1" showInStore="1">
+                <label>Stock Index</label>
+                <field id="product_stock_index" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Enable product stock index</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Can be inactive in case of no manage stock</comment>
+                </field>
+            </group>
+            <group id="configurable_cron" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="0">
+                <label>Cron Settings</label>
+                <field id="frequency" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Frequency</label>
+                    <source_model>Magento\Cron\Model\Config\Source\Frequency</source_model>
+                    <backend_model>Coveo\CoveoConnector\Model\Config\CronConfig</backend_model>
+                </field>
+                <field id="time" translate="label comment" sortOrder="2" type="time" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Start Time</label>
+                </field>
+            </group>-->
+            <group id="debug_tab" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1"
+                   showInStore="1">
+                <label>Debug</label>
+                <field id="debug_mode" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="1"
+                       showInStore="1">
+                    <label>Debug mode</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>To log the requests/responses in a log file</comment>
+                </field>
+                <field id="enable_email_delta" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Enable email on delta sync</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Error email will always be send irrespective of this setting.</comment>
+                </field>
+                <field id="email_template" showInDefault="1" showInWebsite="0" showInStore="1" sortOrder="10" translate="label comment" type="select">
+                    <label>Send Email Template</label>
+                    <source_model>Magento\Config\Model\Config\Source\Email\Template</source_model>
+                </field>
+                <field id="sender_name" translate="label" type="text" sortOrder="11" showInDefault="1" showInWebsite="0"
+                       showInStore="1">
+                    <label>Sender Name</label>
+                    <comment>Email Sender Name</comment>
+                </field>
+                <field id="sender_email" translate="label" type="text" sortOrder="12" showInDefault="1" showInWebsite="0"
+                       showInStore="1">
+                    <label>Sender Email</label>
+                    <comment>Send Email Address</comment>
+                </field>
+                <field id="receiver_email" translate="label" type="text" sortOrder="13" showInDefault="1" showInWebsite="0"
+                       showInStore="1">
+                    <label>Receiver Email</label>
+                    <comment>Receiver Email Address, For Multiple receiver add email address with comma(,).</comment>
+                </field>
+                <field id="test_product_limit" translate="label" type="text" sortOrder="14" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Test Product Limit</label>
+                    <comment><![CDATA[<strong>FOR TESTING ONLY:</strong> Limit the number of products synced. Leave empty or 0 to sync all products. Set to a number (e.g., 100) to limit products for testing purposes.]]></comment>
+                    <validate>validate-digits</validate>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>
