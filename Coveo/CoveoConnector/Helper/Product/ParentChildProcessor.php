@@ -481,8 +481,8 @@ class ParentChildProcessor
      * @param array $parentProductArray
      * @param array $childProductArray
      * @param string $tableName
-    * @param array $standaloneProductArray
-    * @param string|null $deltaSync
+     * @param array $standaloneProductArray
+     * @param string|bool|null $deltaSync
      * @param string|null $sharedCatalogPrice
      * @return array|null Merged parent/child product data; returns null on error.
      */
@@ -540,7 +540,7 @@ class ParentChildProcessor
                         if ($productType == Constants::GROUPED || $productType == Constants::BUNDLE) {
                             $parentChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $syncProductKey, $keyArray[1]);
                         }
-                        $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $syncProductKey, null);
+                        $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $syncProductKey, Constants::PARENT_ID_IS_NULL);
                         if (!empty($tableRecord)) {
                             $productDataDecodeArray = (array)json_decode($tableRecord[Constants::JSON_STRING]);
                             $productDataDecodeArray[Constants::EC_PARENT_ID] = $keyArray[1];
@@ -664,7 +664,8 @@ class ParentChildProcessor
                         if ($syncParentId !== null) {
                             $data[Constants::PARENT_ID] = $syncParentId;
                         }
-                        $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $data[Constants::PRODUCT_SKU], $syncParentId);
+                        $checkParentScope = $syncParentId !== null ? $syncParentId : Constants::PARENT_ID_IS_NULL;
+                        $tableRecord = $this->syncTableHelper->checkDataExist($tableName, $data[Constants::PRODUCT_SKU], $checkParentScope);
                         if (!empty($tableRecord)) {
                             $connection->update($connection->getTableName($tableName), $data, [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                         } else {
@@ -821,12 +822,12 @@ class ParentChildProcessor
             }
 
             if ($useItemGroupId && $hasConfigurableParent && !$isVisibleIndividually) {
-                $tableRecord = $this->syncTableHelper->checkDataExist($tableName, (string)$productId, null);
+                $tableRecord = $this->syncTableHelper->checkDataExist($tableName, (string)$productId, Constants::PARENT_ID_IS_NULL);
                 if (!empty($tableRecord)) {
                     $recordData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
                     $docId = (string)($recordData[Constants::DOCUMENTID] ?? '');
                     if (substr($docId, -strlen(Constants::STANDALONE_DOCID_SUFFIX)) === Constants::STANDALONE_DOCID_SUFFIX) {
-                        $this->syncTableHelper->setDisableProduct($tableName, (string)$productId, null);
+                        $this->syncTableHelper->setDisableProduct($tableName, (string)$productId, Constants::PARENT_ID_IS_NULL);
                     }
                 }
             }

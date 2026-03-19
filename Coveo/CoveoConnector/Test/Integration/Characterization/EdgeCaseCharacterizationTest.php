@@ -210,6 +210,7 @@ class EdgeCaseCharacterizationTest extends TestCase
             [], // Empty parent array
             [], // Empty child array
             'coveo_record_sync',
+            [],
             false
         );
 

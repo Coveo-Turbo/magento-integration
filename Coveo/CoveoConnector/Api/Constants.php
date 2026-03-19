@@ -141,6 +141,7 @@ interface Constants
     const PARENT_PRODUCT_ARRAY = 'parentProductArray';
     const CHILD_PRODUCT_ARRAY = 'childProductArray';
     const IS_CHANGED = 'is_changed';
+    const PARENT_ID_IS_NULL = '__PARENT_ID_IS_NULL__';
     
     // Category fields (cat_ prefix)
     const CAT = 'cat_';

@@ -195,8 +195,8 @@ class SyncTableHelper
      * Check if data exists
      *
      * @param string $tableName
-     * @param string $sku
-     * @param int $parentId
+     * @param string|null $sku
+     * @param int|string|null $parentId Use Constants::PARENT_ID_IS_NULL to apply explicit parent_id IS NULL filter.
      * @param string|null $allRow
      * @param int|null $recordId
      * @return array|false|null
@@ -204,6 +204,8 @@ class SyncTableHelper
     public function checkDataExist($tableName, $sku, $parentId, $allRow = null, $recordId = null)
     {
         try {
+            $isNullParentFilter = ($parentId === Constants::PARENT_ID_IS_NULL);
+
             if (($sku === null || $sku === '') && ($parentId === null || $parentId === '') && !$recordId) {
                 return false;
             }
@@ -214,9 +216,9 @@ class SyncTableHelper
             if ($sku) {
                 $select->where(Constants::PRODUCT_SKU . ' = ?', $sku);
             }
-            if ($parentId === null) {
+            if ($isNullParentFilter) {
                 $select->where(Constants::PARENT_ID . ' IS NULL');
-            } elseif ($parentId !== '') {
+            } elseif ($parentId !== null && $parentId !== '') {
                 $select->where(Constants::PARENT_ID . ' = ?', $parentId);
             }
             if ($recordId) {
