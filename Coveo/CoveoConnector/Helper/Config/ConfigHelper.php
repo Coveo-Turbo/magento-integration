@@ -31,6 +31,8 @@ class ConfigHelper
     const XML_PATH_ORGANIZATION_ID = 'coveoconnector/general/organization_id';
     const XML_PATH_SOURCE_ID = 'coveoconnector/general/source_id';
     const XML_PATH_PRODUCT_ATTRIBUTE_CODE = 'coveoconnector/field_configuration_tab/fields_to_map';
+    const XML_PATH_EC_SKUS_ATTRIBUTE = 'coveoconnector/field_configuration_tab/ec_skus_attribute';
+    const XML_PATH_PERMANENTID_ATTRIBUTE = 'coveoconnector/field_configuration_tab/permanentid_attribute';
     const XML_PATH_DEBUG_MODE = 'coveoconnector/debug_tab/debug_mode';
     const XML_PATH_DATA_INDEX = 'coveoconnector/data_index_tab/enable_product_data_index';
     const XML_PATH_FULL_SYNC_BATCH = 'coveoconnector/data_index_tab/full_sync_batch';
@@ -43,6 +45,7 @@ class ConfigHelper
     const XML_PATH_TEST_PRODUCT_LIMIT = 'coveoconnector/debug_tab/test_product_limit';
     const XML_PATH_PRIMARY_STORE_VIEW = 'coveoconnector/store_sync_tab/primary_store_view';
     const XML_PATH_USE_PRODUCT_VARIANTS = 'coveoconnector/general/use_product_variants';
+    const XML_PATH_USE_ITEM_GROUP_ID = 'coveoconnector/general/use_item_group_id';
     const XML_PATH_EC_CATEGORY_TRIM_START = 'coveoconnector/category_filter_tab/ec_category_trim_start';
     const XML_PATH_EC_CATEGORY_TRIM_END = 'coveoconnector/category_filter_tab/ec_category_trim_end';
 
@@ -173,6 +176,34 @@ class ConfigHelper
             ScopeInterface::SCOPE_STORE,
             $storeId
         );
+    }
+
+    /**
+     * Source Magento attribute code for ec_skus payload field.
+     *
+     * @return string
+     */
+    public function getEcSkusAttribute(): string
+    {
+        $value = (string)$this->scopeConfig->getValue(
+            self::XML_PATH_EC_SKUS_ATTRIBUTE
+        );
+
+        return trim($value) !== '' ? trim($value) : 'sku';
+    }
+
+    /**
+     * Source Magento attribute code for permanentid payload field.
+     *
+     * @return string
+     */
+    public function getPermanentIdAttribute(): string
+    {
+        $value = (string)$this->scopeConfig->getValue(
+            self::XML_PATH_PERMANENTID_ATTRIBUTE
+        );
+
+        return trim($value) !== '' ? trim($value) : 'sku';
     }
 
     /**
@@ -357,6 +388,19 @@ class ConfigHelper
     {
         return (bool)$this->scopeConfig->getValue(
             self::XML_PATH_USE_PRODUCT_VARIANTS,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
+    }
+
+    /**
+     * Check if ec_item_group_id support should be applied.
+     *
+     * @return bool
+     */
+    public function getUseItemGroupId()
+    {
+        return (bool)$this->scopeConfig->getValue(
+            self::XML_PATH_USE_ITEM_GROUP_ID,
             ScopeConfigInterface::SCOPE_TYPE_DEFAULT
         );
     }

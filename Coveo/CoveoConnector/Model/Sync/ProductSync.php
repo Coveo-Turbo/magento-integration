@@ -645,7 +645,8 @@ class ProductSync
         $productDataArray = $this->parentChildProcessor->getMergeParentChildData(
             $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY],
             $productCollectionArray[Constants::CHILD_PRODUCT_ARRAY],
-            $tableName
+            $tableName,
+            $productCollectionArray['standaloneProductArray'] ?? []
         );
         $batchTimings['merge_parent_child'] = round((microtime(true) - $sectionStart) * 1000);
         $sectionStart = microtime(true);

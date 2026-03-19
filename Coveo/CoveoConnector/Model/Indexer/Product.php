@@ -420,12 +420,10 @@ class Product implements ActionInterface, MviewActionInterface
      * @param int $productId
      * @param \Magento\Framework\DB\Adapter\AdapterInterface $connection
      * @param string $tableName
-     * @return int Number of records queued (0 or 1)
+     * @return int Number of document identities queued (0, 1, or 2)
      */
     protected function queueProductDeletion($productId, $connection, $tableName, ?string $sku = null): int
     {
-        $debugMode = $this->configHelper->getDebugMode();
-
         if ($sku === null || $sku === '') {
             // Try to get SKU from the product entity table directly
             $productTable = $this->resourceConnection->getTableName('catalog_product_entity');
@@ -437,25 +435,35 @@ class Product implements ActionInterface, MviewActionInterface
         }
         
         if ($sku) {
-            // Check if already queued for deletion
-            $existingRecord = $connection->fetchOne(
-                $connection->select()
-                    ->from($tableName, ['record_id'])
-                    ->where('product_sku = ?', $sku)
-                    ->where('sync_status = ?', Constants::PENDING)
-                    ->where('action = ?', 'D')
-            );
-            
-            if (!$existingRecord) {
-                $rowsInserted = 0;
-                try {
-                    // Build minimal JSON with documentId for deletion
-                    $deleteData = [
-                        Constants::DOCUMENTID => 'product://' . $productId
-                    ];
-                    
+            // `product_sku` is an internal sync-table identity key (entity_id-based).
+            // We keep the historical column name for backward compatibility.
+            $syncProductKey = (string)$productId;
+
+            $rowsInserted = 0;
+            $queuedCount = 0;
+            try {
+                // Build minimal JSON with documentId for deletion
+                $deleteData = [
+                    Constants::DOCUMENTID => 'product://' . $productId
+                ];
+
+                // Convert all pending rows for this product key to deletion, regardless of parent scope.
+                $updatedCount = (int)$connection->update(
+                    $tableName,
+                    [
+                        'action' => 'D',
+                        'json_string' => json_encode($deleteData),
+                        'timestamp' => $this->dateTime->gmtDate()
+                    ],
+                    [
+                        'product_sku = ?' => $syncProductKey,
+                        'sync_status = ?' => Constants::PENDING
+                    ]
+                );
+
+                if ($updatedCount === 0) {
                     $rowsInserted = (int)$connection->insert($tableName, [
-                        'product_sku' => $sku,
+                        'product_sku' => $syncProductKey,
                         'parent_id' => null,
                         'sync_status' => Constants::PENDING,
                         'json_string' => json_encode($deleteData),
@@ -467,18 +475,57 @@ class Product implements ActionInterface, MviewActionInterface
                         $this->coveoLogger->warning(
                             "Coveo MView Indexer: Insert returned 0 rows for deletion SKU {$sku} (ID: {$productId})"
                         );
+                    } else {
+                        $queuedCount++;
                     }
-                } catch (\Exception $e) {
-                    $this->coveoLogger->error(
-                        "Coveo MView Indexer: Failed to queue product SKU {$sku} (ID: {$productId}) for deletion. Error: " . $e->getMessage()
-                    );
-                    return 0;
+                } else {
+                    $queuedCount++;
                 }
-                
-                return $rowsInserted;
+
+                if ($this->configHelper->getUseItemGroupId()) {
+                    $standaloneSku = $syncProductKey . Constants::STANDALONE_DOCID_SUFFIX;
+                    $standaloneDeleteData = [
+                        Constants::DOCUMENTID => 'product://' . $productId . Constants::STANDALONE_DOCID_SUFFIX
+                    ];
+
+                    $updatedStandaloneCount = (int)$connection->update(
+                        $tableName,
+                        [
+                            'action' => 'D',
+                            'json_string' => json_encode($standaloneDeleteData),
+                            'timestamp' => $this->dateTime->gmtDate()
+                        ],
+                        [
+                            'product_sku = ?' => $standaloneSku,
+                            'sync_status = ?' => Constants::PENDING
+                        ]
+                    );
+
+                    if ($updatedStandaloneCount === 0) {
+                        $standaloneRowsInserted = (int)$connection->insert($tableName, [
+                            'product_sku' => $standaloneSku,
+                            'parent_id' => null,
+                            'sync_status' => Constants::PENDING,
+                            'json_string' => json_encode($standaloneDeleteData),
+                            'action' => 'D',
+                            'timestamp' => $this->dateTime->gmtDate()
+                        ]);
+                        $rowsInserted += $standaloneRowsInserted;
+                        if ($standaloneRowsInserted > 0) {
+                            $queuedCount++;
+                        }
+                    } else {
+                        $queuedCount++;
+                    }
+                }
+            } catch (\Exception $e) {
+                $this->coveoLogger->error(
+                    "Coveo MView Indexer: Failed to queue product SKU {$sku} (ID: {$productId}) for deletion. Error: " . $e->getMessage()
+                );
+                return 0;
             }
 
-            return 0;
+            return $queuedCount;
         } else {
             $this->coveoLogger->warning(
                 "Coveo MView Indexer: Could not find SKU for deleted product ID {$productId}"

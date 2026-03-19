@@ -195,22 +195,31 @@ class SyncTableHelper
      * Check if data exists
      *
      * @param string $tableName
-     * @param string $sku
-     * @param int $parentId
+     * @param string|null $sku
+     * @param int|string|null $parentId Use Constants::PARENT_ID_IS_NULL to apply explicit parent_id IS NULL filter.
      * @param string|null $allRow
      * @param int|null $recordId
-     * @return array|null
+     * @return array|false|null
      */
     public function checkDataExist($tableName, $sku, $parentId, $allRow = null, $recordId = null)
     {
         try {
+            $isNullParentFilter = ($parentId === Constants::PARENT_ID_IS_NULL);
+
+            if (($sku === null || $sku === '') && ($parentId === null || $parentId === '') && !$recordId) {
+                return false;
+            }
+
             $connection = $this->resourceConnection->getConnection();
+            $resolvedTableName = $connection->getTableName($tableName);
             $select = $connection->select()
-                ->from($tableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID, Constants::JSON_STRING, Constants::RECORD_ID]);
+                ->from($resolvedTableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID, Constants::JSON_STRING, Constants::RECORD_ID]);
             if ($sku) {
                 $select->where(Constants::PRODUCT_SKU . ' = ?', $sku);
             }
-            if ($parentId) {
+            if ($isNullParentFilter) {
+                $select->where(Constants::PARENT_ID . ' IS NULL');
+            } elseif ($parentId !== null && $parentId !== '') {
                 $select->where(Constants::PARENT_ID . ' = ?', $parentId);
             }
             if ($recordId) {
@@ -321,12 +330,16 @@ class SyncTableHelper
     public function setDisableProduct($tableName, $sku, $parentId = null)
     {
         try {
-            $tableRecord = $this->checkDataExist($tableName, $sku, $parentId);
-            if (!empty($tableRecord)) {
-                $productData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
-                if (array_key_exists(Constants::CAT . Constants::STATUS, $productData)) {
+            $tableRecordArray = $this->checkDataExist($tableName, $sku, $parentId, 'All');
+            if (!empty($tableRecordArray)) {
+                $connection = $this->resourceConnection->getConnection();
+                foreach ($tableRecordArray as $tableRecord) {
+                    $productData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
+                    if (!array_key_exists(Constants::CAT . Constants::STATUS, $productData)) {
+                        continue;
+                    }
+
                     $productData[Constants::CAT . Constants::STATUS] = 0;
-                    $connection = $this->resourceConnection->getConnection();
                     $connection->update(
                         $connection->getTableName($tableName),
                         [
@@ -337,9 +350,20 @@ class SyncTableHelper
                         ],
                         [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]
                     );
+
                     if ($productData[Constants::OBJECTTYPE] == Constants::PRODUCT) {
-                        $productId = $productData[Constants::PERMANENTID];
-                        $tableChildRecordArray = $this->checkDataExist($tableName, null, $productId, 'All');
+                        $parentIdentifier = null;
+                        if (!empty($productData[Constants::EC_ENTITY_ID])) {
+                            $parentIdentifier = (int)$productData[Constants::EC_ENTITY_ID];
+                        } elseif (!empty($productData[Constants::DOCUMENTID])
+                            && preg_match('/^product:\/\/(\d+)/', (string)$productData[Constants::DOCUMENTID], $matches)) {
+                            $parentIdentifier = (int)$matches[1];
+                        }
+
+                        $tableChildRecordArray = [];
+                        if ($parentIdentifier !== null) {
+                            $tableChildRecordArray = $this->checkDataExist($tableName, null, $parentIdentifier, 'All');
+                        }
                         if (!empty($tableChildRecordArray)) {
                             foreach ($tableChildRecordArray as $tableChildRecord) {
                                 $productChildData = (array)json_decode($tableChildRecord[Constants::JSON_STRING]);

@@ -82,6 +82,12 @@
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <comment>When enabled, only products with status "Enabled" will be synced to Coveo. Disabled products will be excluded.</comment>
                 </field>
+                <field id="use_item_group_id" translate="label" type="select" sortOrder="12" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Use ec_item_group_id Grouping Logic</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When enabled, simple products with configurable parents can be grouped and dual-indexed based on visibility.</comment>
+                </field>
             </group>
             <group id="field_configuration_tab" translate="label" type="text" sortOrder="20" showInDefault="1"
                    showInWebsite="1" showInStore="1">
@@ -104,6 +110,16 @@
                     Example output: <code>{"default": "value1", "store_au": "value2"}</code><br/>
                     Works with any store-scoped attribute. Requires dictionary-enabled fields in Coveo.<br/>
                     <strong>Note:</strong> Fields must also be selected in "Fields to map" above to be synced.]]></comment>
+                </field>
+                  <field id="ec_skus_attribute" translate="label" type="text" sortOrder="4" showInDefault="1"
+                      showInWebsite="0" showInStore="0">
+                    <label>ec_skus Source Attribute Code</label>
+                    <comment><![CDATA[Magento attribute code used to populate <code>ec_skus</code>. Default: <code>sku</code>.]]></comment>
+                </field>
+                  <field id="permanentid_attribute" translate="label" type="text" sortOrder="5" showInDefault="1"
+                      showInWebsite="0" showInStore="0">
+                    <label>permanentid Source Attribute Code</label>
+                    <comment><![CDATA[Magento attribute code used to populate <code>permanentid</code>. Default: <code>sku</code> (with leading dots trimmed).]]></comment>
                 </field>
             </group>
             <group id="store_sync_tab" translate="label" type="text" sortOrder="25" showInDefault="1"
