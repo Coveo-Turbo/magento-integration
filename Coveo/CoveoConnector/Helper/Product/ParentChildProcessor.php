@@ -512,16 +512,34 @@ class ParentChildProcessor
                 if (array_key_exists(Constants::CHILD_PRODUCT_ARRAY, $childProductArray)) {
                     foreach ($childProductArray[Constants::CHILD_PRODUCT_ARRAY] as $key => $existingChildData) {
                         $keyArray = explode('_', $key);
+                        if (count($keyArray) < 2) {
+                            continue;
+                        }
+
+                        $syncProductKey = (string)$keyArray[0];
+                        $syncParentId = (int)$keyArray[1];
                         $productData = $this->productLookupHelper->getProductsById($keyArray[0]);
                         $availableChildDataArray[(string)$keyArray[0]] = $keyArray[1];
+                        $parentProductData = $this->productLookupHelper->getProductsById($keyArray[1]);
+
+                        if (!$productData || !$parentProductData) {
+                            $this->coveoLogger->warning(
+                                sprintf(
+                                    'Delta sync skipped missing child/parent product lookup (child_id=%s, parent_id=%s). Disabling sync-table row for safety.',
+                                    $syncProductKey,
+                                    (string)$syncParentId
+                                )
+                            );
+                            $this->syncTableHelper->setDisableProduct($tableName, $syncProductKey, $syncParentId);
+                            continue;
+                        }
+
                         $isGroupedProductMode = (
                             $useItemGroupId
                             && isset($existingChildData[Constants::OBJECTTYPE])
                             && $existingChildData[Constants::OBJECTTYPE] == Constants::PRODUCT
                         );
-                        $parentProductData = $this->productLookupHelper->getProductsById($keyArray[1]);
                         $productType = $parentProductData->getTypeId();
-                        $syncProductKey = (string)$keyArray[0];
                         if ($productType == Constants::GROUPED || $productType == Constants::BUNDLE) {
                             $parentChildTableRecord = $this->syncTableHelper->checkDataExist($tableName, $syncProductKey, $keyArray[1]);
                         }
