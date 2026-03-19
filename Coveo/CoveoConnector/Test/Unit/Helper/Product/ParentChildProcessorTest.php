@@ -18,6 +18,7 @@ use Coveo\CoveoConnector\Helper\Product\ProductLookupHelper;
 use Coveo\CoveoConnector\Helper\Sync\SyncTableHelper;
 use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 use Magento\Bundle\Api\ProductLinkManagementInterface;
+use Magento\Catalog\Model\Product;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -75,8 +76,9 @@ class ParentChildProcessorTest extends TestCase
             ->getMock();
         $typeInstance->method('getAssociatedProducts')->willReturn([]);
 
-        $simple = $this->getMockBuilder(\stdClass::class)
-            ->addMethods(['getEntityId', 'getTypeId', 'getTypeInstance'])
+        $simple = $this->getMockBuilder(Product::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getEntityId', 'getTypeId', 'getTypeInstance'])
             ->getMock();
         $simple->method('getEntityId')->willReturn(101);
         $simple->method('getTypeId')->willReturn('simple');
@@ -101,8 +103,9 @@ class ParentChildProcessorTest extends TestCase
 
     public function testGetParentChildDataConfigurableChildNotVisibleCreatesGroupedVariantOnly(): void
     {
-        $child = $this->getMockBuilder(\stdClass::class)
-            ->addMethods(['getId', 'getEntityId', 'getVisibility', 'getSku', 'getFinalPrice'])
+        $child = $this->getMockBuilder(Product::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getId', 'getEntityId', 'getVisibility', 'getSku', 'getFinalPrice'])
             ->getMock();
         $child->method('getId')->willReturn(201);
         $child->method('getEntityId')->willReturn(201);
@@ -110,12 +113,15 @@ class ParentChildProcessorTest extends TestCase
         $child->method('getSku')->willReturn('SKU201');
         $child->method('getFinalPrice')->willReturn(10.0);
 
-        $typeInstance = $this->createMock(\stdClass::class);
+        $typeInstance = $this->getMockBuilder(\stdClass::class)
+            ->addMethods(['getAssociatedProducts', 'getUsedProducts'])
+            ->getMock();
         $typeInstance->method('getAssociatedProducts')->willReturn([]);
         $typeInstance->method('getUsedProducts')->willReturn([$child]);
 
-        $configurable = $this->getMockBuilder(\stdClass::class)
-            ->addMethods(['getEntityId', 'getTypeId', 'getTypeInstance'])
+        $configurable = $this->getMockBuilder(Product::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getEntityId', 'getTypeId', 'getTypeInstance'])
             ->getMock();
         $configurable->method('getEntityId')->willReturn(200);
         $configurable->method('getTypeId')->willReturn(Constants::CONFIGURABLE);
@@ -151,8 +157,9 @@ class ParentChildProcessorTest extends TestCase
 
     public function testGetParentChildDataConfigurableChildVisibleCreatesGroupedAndStandaloneProducts(): void
     {
-        $child = $this->getMockBuilder(\stdClass::class)
-            ->addMethods(['getId', 'getEntityId', 'getVisibility', 'getSku', 'getFinalPrice'])
+        $child = $this->getMockBuilder(Product::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getId', 'getEntityId', 'getVisibility', 'getSku', 'getFinalPrice'])
             ->getMock();
         $child->method('getId')->willReturn(301);
         $child->method('getEntityId')->willReturn(301);
@@ -160,12 +167,15 @@ class ParentChildProcessorTest extends TestCase
         $child->method('getSku')->willReturn('SKU301');
         $child->method('getFinalPrice')->willReturn(12.0);
 
-        $typeInstance = $this->createMock(\stdClass::class);
+        $typeInstance = $this->getMockBuilder(\stdClass::class)
+            ->addMethods(['getAssociatedProducts', 'getUsedProducts'])
+            ->getMock();
         $typeInstance->method('getAssociatedProducts')->willReturn([]);
         $typeInstance->method('getUsedProducts')->willReturn([$child]);
 
-        $configurable = $this->getMockBuilder(\stdClass::class)
-            ->addMethods(['getEntityId', 'getTypeId', 'getTypeInstance'])
+        $configurable = $this->getMockBuilder(Product::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getEntityId', 'getTypeId', 'getTypeInstance'])
             ->getMock();
         $configurable->method('getEntityId')->willReturn(300);
         $configurable->method('getTypeId')->willReturn(Constants::CONFIGURABLE);

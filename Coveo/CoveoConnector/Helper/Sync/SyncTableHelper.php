@@ -199,13 +199,13 @@ class SyncTableHelper
      * @param int $parentId
      * @param string|null $allRow
      * @param int|null $recordId
-     * @return array|null
+     * @return array|false|null
      */
     public function checkDataExist($tableName, $sku, $parentId, $allRow = null, $recordId = null)
     {
         try {
             if (($sku === null || $sku === '') && !$recordId) {
-                return [];
+                return false;
             }
 
             $connection = $this->resourceConnection->getConnection();
