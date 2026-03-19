@@ -213,5 +213,6 @@ class ParentChildProcessorTest extends TestCase
         $this->assertSame(301, $result['standaloneProductArray'][$standaloneKey][Constants::EC_PARENT_ID]);
         $this->assertSame(301, $result['standaloneProductArray'][$standaloneKey][Constants::EC_ITEM_GROUP_ID]);
         $this->assertSame('product://301' . Constants::STANDALONE_DOCID_SUFFIX, $result['standaloneProductArray'][$standaloneKey][Constants::DOCUMENTID]);
+        $this->assertArrayNotHasKey($standaloneKey, $result[Constants::PARENT_PRODUCT_ARRAY]);
     }
 }

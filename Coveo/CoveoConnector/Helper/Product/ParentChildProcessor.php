@@ -468,10 +468,6 @@ class ParentChildProcessor
         ));
         
         $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY] = $parentProductArray;
-        if (!empty($standaloneProductArray)) {
-            // Preserve numeric product IDs as keys while appending standalone string keys.
-            $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY] = array_replace($parentProductArray, $standaloneProductArray);
-        }
         $productCollectionArray[Constants::CHILD_PRODUCT_ARRAY] = $childProductArray;
         $productCollectionArray['standaloneProductArray'] = $standaloneProductArray;
         $productCollectionArray[Constants::UNSET_CHILD_ARRAY] = $unsetChildArray;
@@ -485,11 +481,12 @@ class ParentChildProcessor
      * @param array $parentProductArray
      * @param array $childProductArray
      * @param string $tableName
-     * @param string|null $deltaSync
+    * @param array $standaloneProductArray
+    * @param string|null $deltaSync
      * @param string|null $sharedCatalogPrice
      * @return array|null Merged parent/child product data; returns null on error.
      */
-    public function getMergeParentChildData($parentProductArray, $childProductArray, $tableName, $deltaSync = null, $sharedCatalogPrice = null)
+    public function getMergeParentChildData($parentProductArray, $childProductArray, $tableName, $standaloneProductArray = [], $deltaSync = null, $sharedCatalogPrice = null)
     {
         try {
             // Check if variants should be used - when false, treat all products as independent products
@@ -500,7 +497,7 @@ class ParentChildProcessor
                 $parentChildArray = $parentProductArray;
 
             } else {
-                $parentChildArray = array_merge($parentProductArray, $childProductArray);
+                $parentChildArray = array_merge($parentProductArray, $childProductArray, $standaloneProductArray);
             }
             $productDataArray = array();
             $availableChildDataArray = array();
@@ -856,7 +853,7 @@ class ParentChildProcessor
                     unset($productDataArray[$child]);
                 }
             }
-            $this->getMergeParentChildData($productDataArray, $childProductArray, $tableName, 'DeltaSync', $sharedCatalogPrice);
+            $this->getMergeParentChildData($productDataArray, $childProductArray, $tableName, [], 'DeltaSync', $sharedCatalogPrice);
         } catch (\Exception $e) {
             $this->coveoLogger->error($e->getMessage());
             $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
