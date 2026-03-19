@@ -437,23 +437,33 @@ class Product implements ActionInterface, MviewActionInterface
         }
         
         if ($sku) {
-            // Check if already queued for deletion
-            $existingRecord = $connection->fetchOne(
+            // Check if a pending row already exists for this SKU (any action), then convert it to deletion.
+            $existingRecordId = $connection->fetchOne(
                 $connection->select()
                     ->from($tableName, ['record_id'])
                     ->where('product_sku = ?', $sku)
                     ->where('sync_status = ?', Constants::PENDING)
-                    ->where('action = ?', 'D')
+                    ->where('parent_id IS NULL')
             );
-            
-            if (!$existingRecord) {
-                $rowsInserted = 0;
-                try {
-                    // Build minimal JSON with documentId for deletion
-                    $deleteData = [
-                        Constants::DOCUMENTID => 'product://' . $productId
-                    ];
-                    
+
+            $rowsInserted = 0;
+            try {
+                // Build minimal JSON with documentId for deletion
+                $deleteData = [
+                    Constants::DOCUMENTID => 'product://' . $productId
+                ];
+
+                if ($existingRecordId) {
+                    $connection->update(
+                        $tableName,
+                        [
+                            'action' => 'D',
+                            'json_string' => json_encode($deleteData),
+                            'timestamp' => $this->dateTime->gmtDate()
+                        ],
+                        ['record_id = ?' => (int)$existingRecordId]
+                    );
+                } else {
                     $rowsInserted = (int)$connection->insert($tableName, [
                         'product_sku' => $sku,
                         'parent_id' => null,
@@ -468,42 +478,51 @@ class Product implements ActionInterface, MviewActionInterface
                             "Coveo MView Indexer: Insert returned 0 rows for deletion SKU {$sku} (ID: {$productId})"
                         );
                     }
-
-                    if ($this->configHelper->getUseItemGroupId()) {
-                        $standaloneSku = $sku . '_standalone';
-                        $existingStandaloneRecord = $connection->fetchOne(
-                            $connection->select()
-                                ->from($tableName, ['record_id'])
-                                ->where('product_sku = ?', $standaloneSku)
-                                ->where('sync_status = ?', Constants::PENDING)
-                                ->where('action = ?', 'D')
-                        );
-
-                        if (!$existingStandaloneRecord) {
-                            $standaloneDeleteData = [
-                                Constants::DOCUMENTID => 'product://' . $productId . '_standalone'
-                            ];
-                            $rowsInserted += (int)$connection->insert($tableName, [
-                                'product_sku' => $standaloneSku,
-                                'parent_id' => null,
-                                'sync_status' => Constants::PENDING,
-                                'json_string' => json_encode($standaloneDeleteData),
-                                'action' => 'D',
-                                'timestamp' => $this->dateTime->gmtDate()
-                            ]);
-                        }
-                    }
-                } catch (\Exception $e) {
-                    $this->coveoLogger->error(
-                        "Coveo MView Indexer: Failed to queue product SKU {$sku} (ID: {$productId}) for deletion. Error: " . $e->getMessage()
-                    );
-                    return 0;
                 }
-                
-                return $rowsInserted;
+
+                if ($this->configHelper->getUseItemGroupId()) {
+                    $standaloneSku = $sku . Constants::STANDALONE_DOCID_SUFFIX;
+                    $existingStandaloneRecordId = $connection->fetchOne(
+                        $connection->select()
+                            ->from($tableName, ['record_id'])
+                            ->where('product_sku = ?', $standaloneSku)
+                            ->where('sync_status = ?', Constants::PENDING)
+                            ->where('parent_id IS NULL')
+                    );
+
+                    $standaloneDeleteData = [
+                        Constants::DOCUMENTID => 'product://' . $productId . Constants::STANDALONE_DOCID_SUFFIX
+                    ];
+
+                    if ($existingStandaloneRecordId) {
+                        $connection->update(
+                            $tableName,
+                            [
+                                'action' => 'D',
+                                'json_string' => json_encode($standaloneDeleteData),
+                                'timestamp' => $this->dateTime->gmtDate()
+                            ],
+                            ['record_id = ?' => (int)$existingStandaloneRecordId]
+                        );
+                    } else {
+                        $rowsInserted += (int)$connection->insert($tableName, [
+                            'product_sku' => $standaloneSku,
+                            'parent_id' => null,
+                            'sync_status' => Constants::PENDING,
+                            'json_string' => json_encode($standaloneDeleteData),
+                            'action' => 'D',
+                            'timestamp' => $this->dateTime->gmtDate()
+                        ]);
+                    }
+                }
+            } catch (\Exception $e) {
+                $this->coveoLogger->error(
+                    "Coveo MView Indexer: Failed to queue product SKU {$sku} (ID: {$productId}) for deletion. Error: " . $e->getMessage()
+                );
+                return 0;
             }
 
-            return 0;
+            return $rowsInserted;
         } else {
             $this->coveoLogger->warning(
                 "Coveo MView Indexer: Could not find SKU for deleted product ID {$productId}"

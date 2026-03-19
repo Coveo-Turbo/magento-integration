@@ -44,6 +44,15 @@ Coveo/CoveoConnector/Test/
 
 ## Test Types
 
+### Item Group Regression Scenarios
+- Scenario 1: simple product without configurable parent indexes once as `Product` with `ec_item_group_id = entity_id`.
+- Scenario 2: simple product with configurable parent and `Not Visible Individually` indexes once as grouped entry (`objecttype = Variant` when variants are enabled, otherwise parent-scoped product behavior).
+- Scenario 3: simple product with configurable parent and visible individually (`Catalog`, `Search`, or `Catalog, Search`) indexes twice:
+    - grouped copy with `documentId = product://{id}` and `ec_item_group_id = parent_id`
+    - standalone copy with `documentId = product://{id}_standalone` and `ec_item_group_id = entity_id`
+- Delta sync regression check: ensure only grouped + standalone updates are queued for Scenario 3 (no duplicate base `product://{id}` entry in the same batch).
+- Sync table regression check: when queuing deletes, pending `U` rows for base/standalone SKUs are converted to `D` instead of inserting duplicate key rows.
+
 ### **Unit Tests** - Fast, Isolated
 - **Runtime:** ~5 seconds
 - **Dependencies:** None (mocked)

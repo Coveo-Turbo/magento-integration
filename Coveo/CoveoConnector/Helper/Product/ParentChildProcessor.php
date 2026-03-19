@@ -40,11 +40,6 @@ use Coveo\CoveoConnector\Logger\Logger as CoveoLogger;
 class ParentChildProcessor
 {
     /**
-     * Suffix used for standalone copies of dual-indexed products.
-     */
-    private const STANDALONE_DOCID_SUFFIX = '_standalone';
-
-    /**
      * @var ProductLinkManagementInterface
      */
     protected $productLinkManagement;
@@ -275,9 +270,9 @@ class ParentChildProcessor
                                 $standaloneCopy[Constants::OBJECTTYPE] = Constants::PRODUCT;
                                 $standaloneCopy[Constants::EC_PARENT_ID] = $childId;
                                 $standaloneCopy[Constants::EC_ITEM_GROUP_ID] = $childId;
-                                $standaloneCopy[Constants::DOCUMENTID] = 'product://' . $childId . self::STANDALONE_DOCID_SUFFIX;
+                                $standaloneCopy[Constants::DOCUMENTID] = 'product://' . $childId . Constants::STANDALONE_DOCID_SUFFIX;
 
-                                $standaloneProductArray[$childId . self::STANDALONE_DOCID_SUFFIX] = $standaloneCopy;
+                                $standaloneProductArray[$childId . Constants::STANDALONE_DOCID_SUFFIX] = $standaloneCopy;
 
                                 if ($this->configHelper->getDebugMode() == 1) {
                                     $this->coveoLogger->info(
@@ -474,7 +469,8 @@ class ParentChildProcessor
         
         $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY] = $parentProductArray;
         if (!empty($standaloneProductArray)) {
-            $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY] = array_merge($parentProductArray, $standaloneProductArray);
+            // Preserve numeric product IDs as keys while appending standalone string keys.
+            $productCollectionArray[Constants::PARENT_PRODUCT_ARRAY] = array_replace($parentProductArray, $standaloneProductArray);
         }
         $productCollectionArray[Constants::CHILD_PRODUCT_ARRAY] = $childProductArray;
         $productCollectionArray['standaloneProductArray'] = $standaloneProductArray;
@@ -769,13 +765,16 @@ class ParentChildProcessor
                     $productDataArray[$sku . '_' . $parentId][Constants::EC_ITEM_GROUP_ID] = $parentId;
                     unset($productDataArray[$sku . '_' . $parentId][Constants::EC_VARIANT_ID]);
 
-                    $standaloneKey = $sku . self::STANDALONE_DOCID_SUFFIX;
+                    $standaloneKey = $sku . Constants::STANDALONE_DOCID_SUFFIX;
                     $productDataArray[$standaloneKey] = $productDataArray[$productId];
                     $productDataArray[$standaloneKey][Constants::OBJECTTYPE] = Constants::PRODUCT;
                     $productDataArray[$standaloneKey][Constants::EC_PARENT_ID] = $productId;
                     $productDataArray[$standaloneKey][Constants::EC_ITEM_GROUP_ID] = $productId;
-                    $productDataArray[$standaloneKey][Constants::DOCUMENTID] = 'product://' . $productId . self::STANDALONE_DOCID_SUFFIX;
+                    $productDataArray[$standaloneKey][Constants::DOCUMENTID] = 'product://' . $productId . Constants::STANDALONE_DOCID_SUFFIX;
                     unset($productDataArray[$standaloneKey][Constants::EC_VARIANT_ID]);
+
+                    // Avoid queuing two updates for the same grouped documentId (product://{id}).
+                    $unsetArray[$productId] = $productId;
 
                     if ($this->configHelper->getDebugMode() == 1) {
                         $this->coveoLogger->info(
@@ -807,7 +806,7 @@ class ParentChildProcessor
                 if (!empty($tableRecord)) {
                     $recordData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
                     $docId = (string)($recordData[Constants::DOCUMENTID] ?? '');
-                    if (substr($docId, -strlen(self::STANDALONE_DOCID_SUFFIX)) === self::STANDALONE_DOCID_SUFFIX) {
+                    if (substr($docId, -strlen(Constants::STANDALONE_DOCID_SUFFIX)) === Constants::STANDALONE_DOCID_SUFFIX) {
                         $this->syncTableHelper->setDisableProduct($tableName, $sku, null);
                     }
                 }

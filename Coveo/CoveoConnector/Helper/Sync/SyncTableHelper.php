@@ -204,6 +204,10 @@ class SyncTableHelper
     public function checkDataExist($tableName, $sku, $parentId, $allRow = null, $recordId = null)
     {
         try {
+            if (($sku === null || $sku === '') && !$recordId) {
+                return [];
+            }
+
             $connection = $this->resourceConnection->getConnection();
             $select = $connection->select()
                 ->from($tableName, [Constants::PRODUCT_SKU, Constants::PARENT_ID, Constants::JSON_STRING, Constants::RECORD_ID]);

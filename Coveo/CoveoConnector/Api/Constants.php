@@ -166,4 +166,7 @@ interface Constants
     
     // Technical limits
     const MAX_JSON_PAYLOAD_SIZE_IN_MB = 250;
+
+    // Document ID suffixes
+    const STANDALONE_DOCID_SUFFIX = '_standalone';
 }
