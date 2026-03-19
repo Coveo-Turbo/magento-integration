@@ -163,7 +163,9 @@ class CatalogProductSaveAfterObserver implements ObserverInterface
                     if (!empty($apiKey) && !empty($sourceId) && $productId) {
                         $syncProductKey = (string)$productId;
                         $this->syncTableHelper->setDisableProduct($tableName, $syncProductKey);
-                        $this->syncTableHelper->setDisableProduct($tableName, $syncProductKey . Constants::STANDALONE_DOCID_SUFFIX);
+                        if ($this->configHelper->getUseItemGroupId()) {
+                            $this->syncTableHelper->setDisableProduct($tableName, $syncProductKey . Constants::STANDALONE_DOCID_SUFFIX);
+                        }
                     }
                 }
             } catch (\Exception $e) {

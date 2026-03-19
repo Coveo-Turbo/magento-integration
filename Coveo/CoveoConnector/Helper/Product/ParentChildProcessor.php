@@ -668,7 +668,9 @@ class ParentChildProcessor
                         } else {
                             $connection->insert($tableName, $data);
                         }
-                        $this->unsetChildFromParent($tableName, $productData[Constants::EC_PARENT_ID], $availableChildDataArray);
+                        if (!empty($availableChildDataArray) && !empty($productData[Constants::EC_PARENT_ID])) {
+                            $this->unsetChildFromParent($tableName, $productData[Constants::EC_PARENT_ID], $availableChildDataArray);
+                        }
                     } catch (\Exception $e) {
                         $this->coveoLogger->error($e->getMessage());
                         $this->emailHelper->sendEmail($e->getMessage(), Constants::ERROR, null);
