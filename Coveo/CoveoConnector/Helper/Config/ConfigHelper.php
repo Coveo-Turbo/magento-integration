@@ -181,15 +181,12 @@ class ConfigHelper
     /**
      * Source Magento attribute code for ec_skus payload field.
      *
-     * @param int|null $storeId
      * @return string
      */
-    public function getEcSkusAttribute($storeId = null): string
+    public function getEcSkusAttribute(): string
     {
         $value = (string)$this->scopeConfig->getValue(
-            self::XML_PATH_EC_SKUS_ATTRIBUTE,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
+            self::XML_PATH_EC_SKUS_ATTRIBUTE
         );
 
         return trim($value) !== '' ? trim($value) : 'sku';
@@ -198,15 +195,12 @@ class ConfigHelper
     /**
      * Source Magento attribute code for permanentid payload field.
      *
-     * @param int|null $storeId
      * @return string
      */
-    public function getPermanentIdAttribute($storeId = null): string
+    public function getPermanentIdAttribute(): string
     {
         $value = (string)$this->scopeConfig->getValue(
-            self::XML_PATH_PERMANENTID_ATTRIBUTE,
-            ScopeInterface::SCOPE_STORE,
-            $storeId
+            self::XML_PATH_PERMANENTID_ATTRIBUTE
         );
 
         return trim($value) !== '' ? trim($value) : 'sku';

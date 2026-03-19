@@ -112,12 +112,12 @@
                     <strong>Note:</strong> Fields must also be selected in "Fields to map" above to be synced.]]></comment>
                 </field>
                   <field id="ec_skus_attribute" translate="label" type="text" sortOrder="4" showInDefault="1"
-                      showInWebsite="1" showInStore="1">
+                      showInWebsite="0" showInStore="0">
                     <label>ec_skus Source Attribute Code</label>
                     <comment><![CDATA[Magento attribute code used to populate <code>ec_skus</code>. Default: <code>sku</code>.]]></comment>
                 </field>
                   <field id="permanentid_attribute" translate="label" type="text" sortOrder="5" showInDefault="1"
-                      showInWebsite="1" showInStore="1">
+                      showInWebsite="0" showInStore="0">
                     <label>permanentid Source Attribute Code</label>
                     <comment><![CDATA[Magento attribute code used to populate <code>permanentid</code>. Default: <code>sku</code> (with leading dots trimmed).]]></comment>
                 </field>
