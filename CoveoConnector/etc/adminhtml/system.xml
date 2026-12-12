@@ -290,6 +290,15 @@
                         <field id="enable_ui">1</field>
                     </depends>
                 </field>
+                <field id="enable_listing" translate="label" type="select" sortOrder="5" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Use Coveo on Category Pages</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment><![CDATA[Replaces the product list and layered navigation on category pages with a Coveo product listing. Each category URL must exist as a listing page in your Coveo organization (Merchandising Hub).]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
                 <field id="token_lifetime" translate="label" type="text" sortOrder="6" showInDefault="1"
                        showInWebsite="0" showInStore="0">
                     <label>Token Lifetime (seconds)</label>

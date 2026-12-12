@@ -52,6 +52,19 @@ class ClientConfigTest extends TestCase
         $this->assertSame('https://shop.test/coveoui/token', $config['tokenUrl']);
     }
 
+    public function testSampleModeUsesSampleViewUrls(): void
+    {
+        $model = $this->build(true);
+        $this->assertSame(
+            ClientConfig::SAMPLE_LISTING_URL,
+            $model->build('https://shop.test/cat', true, 'product-listing')['context']['view']['url']
+        );
+        $this->assertSame(
+            ClientConfig::SAMPLE_SEARCH_URL,
+            $model->build('https://shop.test/coveoui/search', true)['context']['view']['url']
+        );
+    }
+
     public function testStoreLocaleAndCurrency(): void
     {
         $config = $this->build(false, [

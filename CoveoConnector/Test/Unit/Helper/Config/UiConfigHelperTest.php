@@ -74,6 +74,13 @@ class UiConfigHelperTest extends TestCase
         $this->assertSame('real-site', $helper->getUiTrackingId());
     }
 
+    public function testListingDisabledByDefaultAndEnabled(): void
+    {
+        $this->assertFalse($this->build([])->isListingEnabled());
+        $on = $this->build([UiConfigHelper::XML_PATH_UI_LISTING => '1']);
+        $this->assertTrue($on->isListingEnabled());
+    }
+
     public function testAtomicVersionDefault(): void
     {
         $this->assertSame('v3', $this->build([])->getAtomicVersion());

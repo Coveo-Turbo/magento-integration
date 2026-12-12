@@ -19,6 +19,14 @@
                 </arguments>
             </block>
         </referenceBlock>
+        <referenceContainer name="before.body.end">
+            <block class="Magento\Framework\View\Element\Template" name="coveoui.tracking"
+                   template="Coveo_CoveoConnector::ui/tracking.phtml">
+                <arguments>
+                    <argument name="tracking" xsi:type="object">Coveo\CoveoConnector\ViewModel\Tracking</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
         <referenceContainer name="header-wrapper">
             <block class="Magento\Framework\View\Element\Template" name="coveoui.searchbox"
                    template="Coveo_CoveoConnector::ui/searchbox.phtml">

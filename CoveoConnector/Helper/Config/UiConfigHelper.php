@@ -26,6 +26,7 @@ class UiConfigHelper
     const XML_PATH_UI_TOKEN_LIFETIME = 'coveoconnector/ui_tab/token_lifetime';
 
     const XML_PATH_UI_SAMPLE_MODE = 'coveoconnector/ui_tab/sample_mode';
+    const XML_PATH_UI_LISTING = 'coveoconnector/ui_tab/enable_listing';
     const XML_PATH_ORGANIZATION_ID = 'coveoconnector/general/organization_id';
 
     // Coveo's public sample organization. Published on purpose by Coveo (see
@@ -69,6 +70,17 @@ class UiConfigHelper
     public function isUiEnabled($storeId = null): bool
     {
         return (bool)$this->getValue(self::XML_PATH_UI_ENABLE, $storeId);
+    }
+
+    /**
+     * Should category pages use the Coveo product listing.
+     *
+     * @param int|string|null $storeId
+     * @return bool
+     */
+    public function isListingEnabled($storeId = null): bool
+    {
+        return (bool)$this->getValue(self::XML_PATH_UI_LISTING, $storeId);
     }
 
     /**

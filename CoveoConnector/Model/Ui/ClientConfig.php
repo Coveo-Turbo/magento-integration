@@ -17,6 +17,10 @@ use Magento\Store\Model\StoreManagerInterface;
 
 class ClientConfig
 {
+    // A listing page that exists in the public sample org (used by Coveo's own ui-kit stories).
+    const SAMPLE_LISTING_URL = 'https://sports.barca.group/browse/promotions/ui-kit-testing';
+    const SAMPLE_SEARCH_URL = 'https://sports.barca.group/search';
+
     /**
      * @var UiConfigHelper
      */
@@ -50,9 +54,10 @@ class ClientConfig
     /**
      * @param string $viewUrl URL of the page the interface is on
      * @param bool $firstRequest Run the first request on load (results page)
+     * @param string $type search or product-listing
      * @return array
      */
-    public function build(string $viewUrl, bool $firstRequest): array
+    public function build(string $viewUrl, bool $firstRequest, string $type = 'search'): array
     {
         $store = $this->storeManager->getStore();
         $storeId = $store->getId();
@@ -61,6 +66,8 @@ class ClientConfig
             $language = 'en';
             $country = 'US';
             $currency = 'USD';
+            // The sample org only knows its own pages.
+            $viewUrl = $type === 'product-listing' ? self::SAMPLE_LISTING_URL : self::SAMPLE_SEARCH_URL;
         } else {
             $locale = (string)$this->scopeConfig->getValue(
                 'general/locale/code',

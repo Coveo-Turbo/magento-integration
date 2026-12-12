@@ -1,0 +1,37 @@
+<?php
+/**
+ * Category page: Coveo product listing with facets, sort, product list and pager.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$ui = $block->getUi();
+if (!$ui->isListingEnabled()) {
+    return;
+}
+?>
+<atomic-commerce-interface type="product-listing"
+                           data-coveo-config="<?= $escaper->escapeHtmlAttr($ui->getConfigJson(true, 'product-listing')) ?>">
+    <atomic-commerce-layout>
+        <atomic-layout-section section="facets">
+            <atomic-commerce-facets></atomic-commerce-facets>
+        </atomic-layout-section>
+        <atomic-layout-section section="main">
+            <atomic-layout-section section="status">
+                <atomic-commerce-breadbox></atomic-commerce-breadbox>
+                <atomic-commerce-query-summary></atomic-commerce-query-summary>
+                <atomic-commerce-sort-dropdown></atomic-commerce-sort-dropdown>
+            </atomic-layout-section>
+            <atomic-layout-section section="products">
+                <atomic-commerce-product-list display="grid" density="comfortable"
+                                              image-size="small"
+                                              number-of-placeholders="12"></atomic-commerce-product-list>
+                <atomic-commerce-query-error></atomic-commerce-query-error>
+                <atomic-commerce-no-products></atomic-commerce-no-products>
+            </atomic-layout-section>
+            <atomic-layout-section section="pagination">
+                <atomic-commerce-pager></atomic-commerce-pager>
+            </atomic-layout-section>
+        </atomic-layout-section>
+    </atomic-commerce-layout>
+</atomic-commerce-interface>

@@ -20,6 +20,7 @@ use Magento\Store\Model\StoreManagerInterface;
 class Ui implements ArgumentInterface
 {
     const ATOMIC_CDN = 'https://static.cloud.coveo.com/atomic/';
+    const HEADLESS_CDN = 'https://static.cloud.coveo.com/headless/';
 
     /**
      * @var ConfigHelper
@@ -94,14 +95,64 @@ class Ui implements ArgumentInterface
     }
 
     /**
-     * JSON for a data attribute. Escape it with escapeHtmlAttr in the template.
+     * @return bool
+     */
+    public function isListingEnabled(): bool
+    {
+        return $this->isEnabled()
+            && $this->uiConfig->isListingEnabled($this->storeManager->getStore()->getId());
+    }
+
+    /**
+     * @return bool
+     */
+    public function isSampleMode(): bool
+    {
+        return $this->uiConfig->isSampleMode($this->storeManager->getStore()->getId());
+    }
+
+    /**
+     * URL of the current page without query string or fragment.
+     * Coveo matches listing pages by path.
      *
-     * @param bool $firstRequest
      * @return string
      */
-    public function getConfigJson(bool $firstRequest): string
+    public function getViewUrl(): string
     {
-        return $this->json->serialize($this->clientConfig->build($this->url->getCurrentUrl(), $firstRequest));
+        return (string)strtok($this->url->getCurrentUrl(), '?#');
+    }
+
+    /**
+     * Base URL of the Headless library that matches the Atomic version.
+     *
+     * @return string
+     */
+    public function getHeadlessBaseUrl(): string
+    {
+        $version = $this->uiConfig->getAtomicVersion($this->storeManager->getStore()->getId());
+        return self::HEADLESS_CDN . rawurlencode($version) . '/';
+    }
+
+    /**
+     * Client config as JSON. Escape it with escapeHtmlAttr in the template.
+     *
+     * @param bool $firstRequest
+     * @param string $type search or product-listing
+     * @return string
+     */
+    public function getConfigJson(bool $firstRequest, string $type = 'search'): string
+    {
+        return $this->json->serialize($this->getConfig($firstRequest, $type));
+    }
+
+    /**
+     * @param bool $firstRequest
+     * @param string $type
+     * @return array
+     */
+    public function getConfig(bool $firstRequest, string $type = 'search'): array
+    {
+        return $this->clientConfig->build($this->getViewUrl(), $firstRequest, $type);
     }
 
     /**

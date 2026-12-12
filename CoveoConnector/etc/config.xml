@@ -35,6 +35,7 @@
             <ui_tab>
                 <enable_ui>0</enable_ui>
                 <sample_mode>0</sample_mode>
+                <enable_listing>0</enable_listing>
                 <search_hub>magento-search</search_hub>
                 <atomic_version>v3</atomic_version>
                 <token_lifetime>3600</token_lifetime>
