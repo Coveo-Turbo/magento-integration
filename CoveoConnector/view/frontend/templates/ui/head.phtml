@@ -1,0 +1,19 @@
+<?php
+/**
+ * Loads Atomic for Commerce, its theme and the Magento start-up script.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$ui = $block->getUi();
+if (!$ui->isEnabled()) {
+    return;
+}
+$base = $ui->getAtomicBaseUrl();
+?>
+<link rel="stylesheet" href="<?= $escaper->escapeUrl($base . 'themes/coveo.css') ?>"/>
+<link rel="stylesheet"
+      href="<?= $escaper->escapeUrl($block->getViewFileUrl('Coveo_CoveoConnector::css/coveo-ui.css')) ?>"/>
+<script type="module" src="<?= $escaper->escapeUrl($base . 'atomic.esm.js') ?>"></script>
+<script type="module"
+        src="<?= $escaper->escapeUrl($block->getViewFileUrl('Coveo_CoveoConnector::js/coveo-init.js')) ?>"></script>

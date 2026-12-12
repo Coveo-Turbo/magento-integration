@@ -239,6 +239,67 @@
                     <label>Start Time</label>
                 </field>
             </group>-->
+            <group id="ui_tab" translate="label" type="text" sortOrder="30" showInDefault="1" showInWebsite="1"
+                   showInStore="1">
+                <label>Storefront UI (Atomic for Commerce)</label>
+                <field id="enable_ui" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="1"
+                       showInStore="1">
+                    <label>Enable Storefront UI</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Serve search tokens to the Coveo Atomic for Commerce components on this store view.</comment>
+                </field>
+                <field id="sample_mode" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Sample Mode (testing only)</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment><![CDATA[Uses Coveo's public sample organization (<code>searchuisamples</code>) and its public sample token. The storefront shows sample sports products, not your catalog. Do not use in production.]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="search_api_key" translate="label" type="obscure" sortOrder="2" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Search Token API Key</label>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <comment><![CDATA[Server-side key with the privilege to create search tokens (impersonate). Kept on the server, never sent to the browser. Do not reuse the catalog source key.]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="search_hub" translate="label" type="text" sortOrder="3" showInDefault="1" showInWebsite="1"
+                       showInStore="1">
+                    <label>Search Hub</label>
+                    <comment>Search hub name used by the search interface and for analytics.</comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="tracking_id" translate="label" type="text" sortOrder="4" showInDefault="1" showInWebsite="1"
+                       showInStore="1">
+                    <label>Tracking ID</label>
+                    <comment>Commerce tracking ID (property) for this store view.</comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="atomic_version" translate="label" type="text" sortOrder="5" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Atomic Version</label>
+                    <comment>Atomic version to load (for example v3). Pin an exact version for production.</comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="token_lifetime" translate="label" type="text" sortOrder="6" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Token Lifetime (seconds)</label>
+                    <comment>Between 60 and 86400. Default 3600.</comment>
+                    <validate>validate-digits</validate>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+            </group>
             <group id="debug_tab" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1"
                    showInStore="1">
                 <label>Debug</label>

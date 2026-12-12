@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Loads Atomic for Commerce and adds the Coveo search box to every page.
+ * Both blocks render nothing unless the storefront UI is enabled for the store view.
+ *
+ * @package: Coveo/CoveoConnector
+ * @author: Perficient and Coveo
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="head.additional">
+            <block class="Magento\Framework\View\Element\Template" name="coveoui.head"
+                   template="Coveo_CoveoConnector::ui/head.phtml">
+                <arguments>
+                    <argument name="ui" xsi:type="object">Coveo\CoveoConnector\ViewModel\Ui</argument>
+                </arguments>
+            </block>
+        </referenceBlock>
+        <referenceContainer name="header-wrapper">
+            <block class="Magento\Framework\View\Element\Template" name="coveoui.searchbox"
+                   template="Coveo_CoveoConnector::ui/searchbox.phtml">
+                <arguments>
+                    <argument name="ui" xsi:type="object">Coveo\CoveoConnector\ViewModel\Ui</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

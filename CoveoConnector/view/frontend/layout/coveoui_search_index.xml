@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Coveo search results page. The page has its own search box, so the header one is removed.
+ *
+ * @package: Coveo/CoveoConnector
+ * @author: Perficient and Coveo
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      layout="1column"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="coveoui.searchbox" remove="true"/>
+        <referenceContainer name="content">
+            <block class="Magento\Framework\View\Element\Template" name="coveoui.results"
+                   template="Coveo_CoveoConnector::ui/results.phtml">
+                <arguments>
+                    <argument name="ui" xsi:type="object">Coveo\CoveoConnector\ViewModel\Ui</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

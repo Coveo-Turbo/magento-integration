@@ -1,0 +1,10 @@
+/* Coveo Atomic for Commerce in the Magento theme. */
+.coveo-search-box {
+    min-width: 280px;
+    max-width: 520px;
+    flex: 1 1 320px;
+}
+
+atomic-commerce-interface {
+    display: block;
+}

@@ -1,0 +1,24 @@
+<?php
+/**
+ * Header search box. Sends the shopper to the Coveo results page on submit.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$ui = $block->getUi();
+if (!$ui->isEnabled()) {
+    return;
+}
+?>
+<div class="block block-search coveo-search-box">
+    <atomic-commerce-interface type="search"
+                               data-coveo-config="<?= $escaper->escapeHtmlAttr($ui->getConfigJson(false)) ?>">
+        <atomic-commerce-search-box
+            redirection-url="<?= $escaper->escapeUrl($ui->getSearchPageUrl()) ?>">
+            <atomic-commerce-search-box-recent-queries></atomic-commerce-search-box-recent-queries>
+            <atomic-commerce-search-box-query-suggestions></atomic-commerce-search-box-query-suggestions>
+            <atomic-commerce-search-box-instant-products
+                image-size="small"></atomic-commerce-search-box-instant-products>
+        </atomic-commerce-search-box>
+    </atomic-commerce-interface>
+</div>

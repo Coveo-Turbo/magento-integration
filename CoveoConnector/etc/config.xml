@@ -32,6 +32,13 @@
                 <primary_store_view></primary_store_view>
                 <dictionary_stores></dictionary_stores>
             </store_sync_tab>
+            <ui_tab>
+                <enable_ui>0</enable_ui>
+                <sample_mode>0</sample_mode>
+                <search_hub>magento-search</search_hub>
+                <atomic_version>v3</atomic_version>
+                <token_lifetime>3600</token_lifetime>
+            </ui_tab>
             <category_filter_tab>
                 <category_filter_enabled>0</category_filter_enabled>
                 <category_filter_action>exclude</category_filter_action>
