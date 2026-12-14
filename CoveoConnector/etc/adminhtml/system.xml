@@ -309,6 +309,50 @@
                     </depends>
                 </field>
             </group>
+            <group id="listing_sync_tab" translate="label" type="text" sortOrder="35" showInDefault="1"
+                   showInWebsite="1" showInStore="1">
+                <label>Listing Page Sync (Merchandising Hub)</label>
+                <comment><![CDATA[Creates one Coveo listing page per Magento category, so category pages using the Coveo listing work. Run <code>bin/magento coveo:listing:sync</code> (dry run by default, add <code>--apply</code> to write). Uses the Organization ID and Platform URL above and the Tracking ID from Storefront UI.]]></comment>
+                <field id="enable_listing_sync" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Enable Listing Page Sync</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="merch_api_key" translate="label" type="obscure" sortOrder="2" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Merchandising Hub API Key</label>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <comment>Key with the privilege Merchandising Hub - Edit. Server-side only.</comment>
+                    <depends>
+                        <field id="enable_listing_sync">1</field>
+                    </depends>
+                </field>
+                <field id="category_field" translate="label" type="text" sortOrder="3" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Category Field</label>
+                    <comment><![CDATA[Coveo field the listing rule filters on. The value is the category path, for example <code>Power Tools|Drills</code>. Default <code>ec_category</code>.]]></comment>
+                    <depends>
+                        <field id="enable_listing_sync">1</field>
+                    </depends>
+                </field>
+                <field id="name_prefix" translate="label" type="text" sortOrder="4" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Listing Name Prefix</label>
+                    <comment>Listing pages whose name starts with this prefix are managed by Magento. Default "Magento".</comment>
+                    <depends>
+                        <field id="enable_listing_sync">1</field>
+                    </depends>
+                </field>
+                <field id="delete_orphans" translate="label" type="select" sortOrder="5" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Delete Listing Pages of Removed Categories</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Only deletes pages with the prefix above. Pages created in the Merchandising Hub by hand are never touched.</comment>
+                    <depends>
+                        <field id="enable_listing_sync">1</field>
+                    </depends>
+                </field>
+            </group>
             <group id="debug_tab" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1"
                    showInStore="1">
                 <label>Debug</label>

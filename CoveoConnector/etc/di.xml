@@ -28,6 +28,13 @@
         </arguments>
     </type>
     
+    <!-- Load the listing sync only when the command runs, not on every bin/magento call -->
+    <type name="Coveo\CoveoConnector\Console\Command\ListingSyncCommand">
+        <arguments>
+            <argument name="sync" xsi:type="object">Coveo\CoveoConnector\Model\Listing\ListingSync\Proxy</argument>
+        </arguments>
+    </type>
+
     <!-- Register CLI Commands -->
     <type name="Magento\Framework\Console\CommandListInterface">
         <arguments>
@@ -36,6 +43,7 @@
                 <item name="coveo_delta_sync" xsi:type="object">Coveo\CoveoConnector\Console\Command\DeltaSyncCommand</item>
                 <item name="coveo_stop_sync" xsi:type="object">Coveo\CoveoConnector\Console\Command\StopSyncCommand</item>
                 <item name="coveo_changelog_sync" xsi:type="object">Coveo\CoveoConnector\Console\Command\ProcessChangelogCommand</item>
+                <item name="coveo_listing_sync" xsi:type="object">Coveo\CoveoConnector\Console\Command\ListingSyncCommand</item>
             </argument>
         </arguments>
     </type>

@@ -40,6 +40,12 @@
                 <atomic_version>v3</atomic_version>
                 <token_lifetime>3600</token_lifetime>
             </ui_tab>
+            <listing_sync_tab>
+                <enable_listing_sync>0</enable_listing_sync>
+                <category_field>ec_category</category_field>
+                <name_prefix>Magento</name_prefix>
+                <delete_orphans>0</delete_orphans>
+            </listing_sync_tab>
             <category_filter_tab>
                 <category_filter_enabled>0</category_filter_enabled>
                 <category_filter_action>exclude</category_filter_action>
