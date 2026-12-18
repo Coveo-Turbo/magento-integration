@@ -2,7 +2,7 @@
   "name": "coveo/module-coveo-connector",
   "description": "Coveo Connector for Magento 2 - Product synchronization and search integration with Coveo Cloud Platform",
   "type": "magento2-module",
-  "version": "2.0.1",
+  "version": "3.0.0-beta1",
   "license": [
     "OSL-3.0",
     "AFL-3.0"
