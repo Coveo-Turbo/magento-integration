@@ -1,4 +1,4 @@
-# Coveo Connector for Magento 2
+# Coveo Connector for Magento 3.0.0-beta
 
 > **Beta:** version 3.0.0-beta adds the Atomic for Commerce storefront UI. See the [3.0.0-beta release notes](#version-300-beta).
 
