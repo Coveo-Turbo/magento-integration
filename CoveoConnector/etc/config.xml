@@ -38,7 +38,7 @@
                 <enable_listing>0</enable_listing>
                 <search_hub>magento-search</search_hub>
                 <atomic_version>v3</atomic_version>
-                <token_lifetime>3600</token_lifetime>
+                <token_lifetime>86400</token_lifetime>
             </ui_tab>
             <listing_sync_tab>
                 <enable_listing_sync>0</enable_listing_sync>

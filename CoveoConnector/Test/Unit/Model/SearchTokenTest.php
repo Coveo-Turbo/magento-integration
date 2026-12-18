@@ -54,7 +54,7 @@ class SearchTokenTest extends TestCase
         $this->configured();
         $this->curl->expects($this->once())->method('post')->with(
             'https://platform.cloud.coveo.com/rest/search/v2/token?organizationId=myorg',
-            '{"validFor":600000,"searchHub":"hub"}'
+            '{"userIds":[{"name":"anonymous","provider":"Email Security Provider","type":"User"}],"validFor":600000,"searchHub":"hub"}'
         );
         $this->curl->method('getStatus')->willReturn(200);
         $this->curl->method('getBody')->willReturn('{"token":"eyJ.abc"}');

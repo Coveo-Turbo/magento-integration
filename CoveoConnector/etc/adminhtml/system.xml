@@ -290,6 +290,30 @@
                         <field id="enable_ui">1</field>
                     </depends>
                 </field>
+                <field id="context_language" translate="label" type="text" sortOrder="4" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Language</label>
+                    <comment><![CDATA[2 letters, for example <code>en</code>. Leave empty to use the store locale. Must match a catalog in Coveo (language + country + currency).]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="context_country" translate="label" type="text" sortOrder="4" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Country</label>
+                    <comment><![CDATA[2 letters, for example <code>US</code>. Leave empty to use the store country.]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="context_currency" translate="label" type="text" sortOrder="4" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Currency</label>
+                    <comment><![CDATA[3 letters, for example <code>USD</code>. Leave empty to use the store currency.]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
                 <field id="enable_listing" translate="label" type="select" sortOrder="5" showInDefault="1"
                        showInWebsite="1" showInStore="1">
                     <label>Use Coveo on Category Pages</label>
@@ -302,7 +326,7 @@
                 <field id="token_lifetime" translate="label" type="text" sortOrder="6" showInDefault="1"
                        showInWebsite="0" showInStore="0">
                     <label>Token Lifetime (seconds)</label>
-                    <comment>Between 60 and 86400. Default 3600.</comment>
+                    <comment>Between 900 (15 minutes) and 86400 (24 hours). Default 86400.</comment>
                     <validate>validate-digits</validate>
                     <depends>
                         <field id="enable_ui">1</field>
@@ -339,6 +363,14 @@
                        showInWebsite="1" showInStore="1">
                     <label>Listing Name Prefix</label>
                     <comment>Listing pages whose name starts with this prefix are managed by Magento. Default "Magento".</comment>
+                    <depends>
+                        <field id="enable_listing_sync">1</field>
+                    </depends>
+                </field>
+                <field id="sync_actions" translate="label" type="button" sortOrder="6" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Sync</label>
+                    <frontend_model>Coveo\CoveoConnector\Block\Adminhtml\System\Config\ListingSyncButtons</frontend_model>
                     <depends>
                         <field id="enable_listing_sync">1</field>
                     </depends>

@@ -85,6 +85,11 @@ class ClientConfig
                 $country = $parts[1] ?? 'US';
             }
             $currency = (string)$store->getCurrentCurrencyCode();
+
+            // Settings win over the store values. Coveo needs a catalog for this exact trio.
+            $language = $this->uiConfig->getContextLanguage($storeId) ?: $language;
+            $country = $this->uiConfig->getContextCountry($storeId) ?: $country;
+            $currency = $this->uiConfig->getContextCurrency($storeId) ?: $currency;
         }
 
         return [

@@ -14,12 +14,15 @@ use PHPUnit\Framework\TestCase;
 
 class ClientConfigTest extends TestCase
 {
-    private function build(bool $sample, array $scope = []): ClientConfig
+    private function build(bool $sample, array $scope = [], array $context = []): ClientConfig
     {
         $ui = $this->createMock(UiConfigHelper::class);
         $ui->method('isSampleMode')->willReturn($sample);
         $ui->method('getUiOrganizationId')->willReturn($sample ? 'searchuisamples' : 'myorg');
         $ui->method('getUiTrackingId')->willReturn($sample ? 'sports-ui-samples' : 'site');
+        $ui->method('getContextLanguage')->willReturn($context['language'] ?? '');
+        $ui->method('getContextCountry')->willReturn($context['country'] ?? '');
+        $ui->method('getContextCurrency')->willReturn($context['currency'] ?? '');
 
         $store = $this->getMockBuilder(\Magento\Store\Model\Store::class)
             ->disableOriginalConstructor()
@@ -77,6 +80,31 @@ class ClientConfigTest extends TestCase
         $this->assertSame('CAD', $config['context']['currency']);
         $this->assertSame('https://shop.test/', $config['context']['view']['url']);
         $this->assertFalse($config['firstRequest']);
+    }
+
+    public function testSettingsOverrideStoreLanguageCountryAndCurrency(): void
+    {
+        $config = $this->build(
+            false,
+            ['general/locale/code' => 'fr_CA', 'general/country/default' => 'CA'],
+            ['language' => 'en', 'country' => 'US', 'currency' => 'USD']
+        )->build('https://shop.test/', false);
+
+        $this->assertSame(['language' => 'en', 'country' => 'US', 'currency' => 'USD'],
+            array_diff_key($config['context'], ['view' => 1]));
+    }
+
+    public function testPartialOverrideKeepsOtherStoreValues(): void
+    {
+        $config = $this->build(
+            false,
+            ['general/locale/code' => 'fr_CA', 'general/country/default' => 'CA'],
+            ['currency' => 'USD']
+        )->build('https://shop.test/', false);
+
+        $this->assertSame('fr', $config['context']['language']);
+        $this->assertSame('CA', $config['context']['country']);
+        $this->assertSame('USD', $config['context']['currency']);
     }
 
     public function testConfigNeverContainsAnApiKey(): void

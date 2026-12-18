@@ -89,7 +89,11 @@ class SearchToken
         }
 
         $lifetime = $this->uiConfig->getTokenLifetime($storeId);
-        $payload = ['validFor' => $lifetime * 1000];
+        // userIds is required by the API. Shoppers are anonymous: no identity is impersonated.
+        $payload = [
+            'userIds' => [['name' => 'anonymous', 'provider' => 'Email Security Provider', 'type' => 'User']],
+            'validFor' => $lifetime * 1000,
+        ];
         $hub = $this->uiConfig->getSearchHub($storeId);
         if ($hub !== '') {
             $payload['searchHub'] = $hub;
@@ -111,8 +115,8 @@ class SearchToken
         $body = $this->curl->getBody();
 
         if ($status < 200 || $status >= 300) {
-            // Log the status only, never the body or the key.
-            $this->logger->error('Coveo search token request failed with HTTP ' . $status);
+            // Log the status and Coveo's error text only, never the request or the key.
+            $this->logger->error('Coveo search token request failed with HTTP ' . $status . $this->errorText($body));
             throw new LocalizedException(__('Could not get a Coveo search token.'));
         }
 
@@ -123,5 +127,25 @@ class SearchToken
         }
 
         return ['token' => $data['token'], 'expiresIn' => $lifetime];
+    }
+
+    /**
+     * Error code and message from a Coveo error body, for the log.
+     *
+     * @param string $body
+     * @return string
+     */
+    private function errorText(string $body): string
+    {
+        try {
+            $data = $this->json->unserialize($body);
+        } catch (\InvalidArgumentException $e) {
+            return '';
+        }
+        if (!is_array($data)) {
+            return '';
+        }
+        $text = trim(($data['errorCode'] ?? '') . ' ' . mb_substr((string)($data['message'] ?? ''), 0, 300));
+        return $text === '' ? '' : ': ' . $text;
     }
 }

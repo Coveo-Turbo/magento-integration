@@ -26,6 +26,9 @@ class UiConfigHelper
     const XML_PATH_UI_TOKEN_LIFETIME = 'coveoconnector/ui_tab/token_lifetime';
 
     const XML_PATH_UI_SAMPLE_MODE = 'coveoconnector/ui_tab/sample_mode';
+    const XML_PATH_UI_LANGUAGE = 'coveoconnector/ui_tab/context_language';
+    const XML_PATH_UI_COUNTRY = 'coveoconnector/ui_tab/context_country';
+    const XML_PATH_UI_CURRENCY = 'coveoconnector/ui_tab/context_currency';
     const XML_PATH_UI_LISTING = 'coveoconnector/ui_tab/enable_listing';
     const XML_PATH_ORGANIZATION_ID = 'coveoconnector/general/organization_id';
 
@@ -36,7 +39,8 @@ class UiConfigHelper
     const SAMPLE_TRACKING_ID = 'sports-ui-samples';
 
     const DEFAULT_ATOMIC_VERSION = 'v3';
-    const DEFAULT_TOKEN_LIFETIME = 3600;
+    const DEFAULT_TOKEN_LIFETIME = 86400;
+    const MIN_TOKEN_LIFETIME = 900;
     const MAX_TOKEN_LIFETIME = 86400;
 
     /**
@@ -70,6 +74,42 @@ class UiConfigHelper
     public function isUiEnabled($storeId = null): bool
     {
         return (bool)$this->getValue(self::XML_PATH_UI_ENABLE, $storeId);
+    }
+
+    /**
+     * Language sent to Coveo (2 letters, lower case), or empty to use the store locale.
+     *
+     * @param int|string|null $storeId
+     * @return string
+     */
+    public function getContextLanguage($storeId = null): string
+    {
+        $value = strtolower(trim((string)$this->getValue(self::XML_PATH_UI_LANGUAGE, $storeId)));
+        return preg_match('/^[a-z]{2}$/', $value) ? $value : '';
+    }
+
+    /**
+     * Country sent to Coveo (2 letters, upper case), or empty to use the store country.
+     *
+     * @param int|string|null $storeId
+     * @return string
+     */
+    public function getContextCountry($storeId = null): string
+    {
+        $value = strtoupper(trim((string)$this->getValue(self::XML_PATH_UI_COUNTRY, $storeId)));
+        return preg_match('/^[A-Z]{2}$/', $value) ? $value : '';
+    }
+
+    /**
+     * Currency sent to Coveo (3 letters, upper case), or empty to use the store currency.
+     *
+     * @param int|string|null $storeId
+     * @return string
+     */
+    public function getContextCurrency($storeId = null): string
+    {
+        $value = strtoupper(trim((string)$this->getValue(self::XML_PATH_UI_CURRENCY, $storeId)));
+        return preg_match('/^[A-Z]{3}$/', $value) ? $value : '';
     }
 
     /**
@@ -160,7 +200,7 @@ class UiConfigHelper
     }
 
     /**
-     * Token lifetime in seconds, between 60 and 24 hours.
+     * Token lifetime in seconds, between 15 minutes and 24 hours.
      *
      * @param int|string|null $storeId
      * @return int
@@ -171,7 +211,7 @@ class UiConfigHelper
         if ($value <= 0) {
             return self::DEFAULT_TOKEN_LIFETIME;
         }
-        return max(60, min($value, self::MAX_TOKEN_LIFETIME));
+        return max(self::MIN_TOKEN_LIFETIME, min($value, self::MAX_TOKEN_LIFETIME));
     }
 
     /**

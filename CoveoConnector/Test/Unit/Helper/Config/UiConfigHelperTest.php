@@ -81,6 +81,30 @@ class UiConfigHelperTest extends TestCase
         $this->assertTrue($on->isListingEnabled());
     }
 
+    public function testContextOverridesAreNormalisedAndValidated(): void
+    {
+        $helper = $this->build([
+            UiConfigHelper::XML_PATH_UI_LANGUAGE => ' EN ',
+            UiConfigHelper::XML_PATH_UI_COUNTRY => 'us',
+            UiConfigHelper::XML_PATH_UI_CURRENCY => 'usd',
+        ]);
+        $this->assertSame('en', $helper->getContextLanguage());
+        $this->assertSame('US', $helper->getContextCountry());
+        $this->assertSame('USD', $helper->getContextCurrency());
+    }
+
+    public function testBadOrEmptyContextOverridesGiveEmpty(): void
+    {
+        $helper = $this->build([
+            UiConfigHelper::XML_PATH_UI_LANGUAGE => 'english',
+            UiConfigHelper::XML_PATH_UI_COUNTRY => 'U1',
+            UiConfigHelper::XML_PATH_UI_CURRENCY => '',
+        ]);
+        $this->assertSame('', $helper->getContextLanguage());
+        $this->assertSame('', $helper->getContextCountry());
+        $this->assertSame('', $helper->getContextCurrency());
+    }
+
     public function testAtomicVersionDefault(): void
     {
         $this->assertSame('v3', $this->build([])->getAtomicVersion());
@@ -89,8 +113,8 @@ class UiConfigHelperTest extends TestCase
     public function testTokenLifetimeDefaultAndBounds(): void
     {
         $path = UiConfigHelper::XML_PATH_UI_TOKEN_LIFETIME;
-        $this->assertSame(3600, $this->build([])->getTokenLifetime());
-        $this->assertSame(60, $this->build([$path => '5'])->getTokenLifetime());
+        $this->assertSame(86400, $this->build([])->getTokenLifetime());
+        $this->assertSame(900, $this->build([$path => '5'])->getTokenLifetime());
         $this->assertSame(86400, $this->build([$path => '999999'])->getTokenLifetime());
         $this->assertSame(1200, $this->build([$path => '1200'])->getTokenLifetime());
     }
