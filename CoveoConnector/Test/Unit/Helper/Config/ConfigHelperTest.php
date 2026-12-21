@@ -241,4 +241,40 @@ class ConfigHelperTest extends TestCase
 
         $this->assertTrue($this->configHelper->getUseProductVariants());
     }
+
+    public function testFieldPrefixDefaultsToEc(): void
+    {
+        $this->scopeConfigMock->method('getValue')->willReturn(null);
+        $this->assertSame('ec_', $this->configHelper->getFieldPrefix());
+    }
+
+    public function testFieldPrefixUsesConfiguredValue(): void
+    {
+        $this->scopeConfigMock->expects($this->once())
+            ->method('getValue')
+            ->with(ConfigHelper::XML_PATH_FIELD_PREFIX, ScopeConfigInterface::SCOPE_TYPE_DEFAULT)
+            ->willReturn(' CAT_ ');
+
+        $this->assertSame('cat_', $this->configHelper->getFieldPrefix());
+    }
+
+    /**
+     * @dataProvider invalidPrefixProvider
+     */
+    public function testInvalidFieldPrefixFallsBackToEc(string $value): void
+    {
+        $this->scopeConfigMock->method('getValue')->willReturn($value);
+        $this->assertSame('ec_', $this->configHelper->getFieldPrefix());
+    }
+
+    public function invalidPrefixProvider(): array
+    {
+        return [
+            'no trailing underscore' => ['ec'],
+            'starts with digit' => ['1ec_'],
+            'space' => ['my prefix_'],
+            'empty' => [''],
+            'only underscore' => ['_'],
+        ];
+    }
 }

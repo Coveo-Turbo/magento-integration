@@ -241,21 +241,18 @@ class ProductDataBuilder implements Constants
         $ecCategoryParts = array_filter($allCategoryLevels, function($v) { return !empty($v); });
         $productDataArray[self::EC_CATEGORY] = implode('; ', $ecCategoryParts);
         
-        // Levels 1-3 use constant keys for backward compatibility
-        $productDataArray[self::CAT_CATEGORY_LEVEL_1_NAME] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_1_NAME] ?? [], JSON_UNESCAPED_SLASHES);
-        $productDataArray[self::CAT_CATEGORY_LEVEL_2_NAME] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_2_NAME] ?? [], JSON_UNESCAPED_SLASHES);
-        $productDataArray[self::CAT_CATEGORY_LEVEL_3_NAME] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_3_NAME] ?? [], JSON_UNESCAPED_SLASHES);
-        $productDataArray[self::CAT_CATEGORY_LEVEL_1_URL] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_1_URL] ?? [], JSON_UNESCAPED_SLASHES);
-        $productDataArray[self::CAT_CATEGORY_LEVEL_2_URL] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_2_URL] ?? [], JSON_UNESCAPED_SLASHES);
-        $productDataArray[self::CAT_CATEGORY_LEVEL_3_URL] = json_encode($categoryLevelArray[self::CAT_CATEGORY_LEVEL_3_URL] ?? [], JSON_UNESCAPED_SLASHES);
-        
-        // Dynamic fields for levels 4+
-        for ($level = 4; $level <= self::MAX_CATEGORY_DEPTH; $level++) {
-            $nameKey = 'cat_category_level_' . $level . '_name';
-            $urlKey = 'cat_category_level_' . $level . '_url';
-            if (isset($categoryLevelArray[$nameKey]) && !empty($categoryLevelArray[$nameKey])) {
-                $productDataArray[$nameKey] = json_encode($categoryLevelArray[$nameKey], JSON_UNESCAPED_SLASHES);
-                $productDataArray[$urlKey] = json_encode($categoryLevelArray[$urlKey] ?? [], JSON_UNESCAPED_SLASHES);
+        // The category helper returns keys named cat_category_level_N_name / _url.
+        // They leave here under the configured field prefix.
+        $prefix = $this->configHelper->getFieldPrefix();
+        for ($level = 1; $level <= self::MAX_CATEGORY_DEPTH; $level++) {
+            foreach (['name', 'url'] as $kind) {
+                $inKey = 'cat_category_level_' . $level . '_' . $kind;
+                $values = $categoryLevelArray[$inKey] ?? [];
+                // Levels 1-3 are always sent, deeper levels only when they have values.
+                if ($level > 3 && empty($categoryLevelArray['cat_category_level_' . $level . '_name'])) {
+                    continue;
+                }
+                $productDataArray[$prefix . 'category_level_' . $level . '_' . $kind] = json_encode($values, JSON_UNESCAPED_SLASHES);
             }
         }
     }
@@ -266,20 +263,21 @@ class ProductDataBuilder implements Constants
     private function processCustomAttribute($product, string $productAttribute, array &$productDataArray): void
     {
         $storeId = $this->storeManager->getStore()->getId();
-        $catKey = self::CAT . $productAttribute;
+        $prefix = $this->configHelper->getFieldPrefix();
+        $catKey = $this->fieldKey($prefix, $productAttribute);
         
         // Handle special prefixed attributes
-        if ($catKey === self::CAT . self::SMALL_IMAGE) {
+        if ($catKey === $prefix . self::SMALL_IMAGE) {
             $productDataArray[$catKey] = $this->productUrlHelper->getProductImageUrl($product, self::PRODUCT_SMALL_IMAGE, [$this, 'sendErrorEmail']);
             return;
         }
         
-        if ($catKey === self::CAT . self::URL_KEY) {
+        if ($catKey === $prefix . self::URL_KEY) {
             $this->processUrlKeyAttribute($product, $productDataArray, $storeId);
             return;
         }
         
-        if ($catKey === self::CAT . self::VISIBILITY) {
+        if ($catKey === $prefix . self::VISIBILITY) {
             $visText = $this->attributeCacheHelper->getAttributeTextCached($product, self::VISIBILITY, $product->getData(self::VISIBILITY));
             if ($visText !== null && $visText !== '') {
                 $productDataArray[$catKey] = str_replace(', ', '; ', (string)$visText);
@@ -287,12 +285,12 @@ class ProductDataBuilder implements Constants
             return;
         }
         
-        if ($catKey === self::CAT . self::STATUS) {
+        if ($catKey === $prefix . self::STATUS) {
             $productDataArray[$catKey] = $product->getStatus();
             return;
         }
         
-        if ($catKey === self::CAT . self::MANUFACTURE) {
+        if ($catKey === $prefix . self::MANUFACTURE) {
             $customAttr = $product->getCustomAttribute(self::MANUFACTURE);
             if ($customAttr !== null) {
                 $productDataArray[$catKey] = $customAttr->getValue();
@@ -300,17 +298,17 @@ class ProductDataBuilder implements Constants
             return;
         }
         
-        if ($catKey === self::CAT . self::META_TITLE) {
+        if ($catKey === $prefix . self::META_TITLE) {
             $productDataArray[$catKey] = $product->getMetaTitle();
             return;
         }
         
-        if ($catKey === self::CAT . self::META_KEYWORD) {
+        if ($catKey === $prefix . self::META_KEYWORD) {
             $productDataArray[$catKey] = $product->getMetaKeyword();
             return;
         }
         
-        if ($catKey === self::CAT . self::META_DESCRIPTION) {
+        if ($catKey === $prefix . self::META_DESCRIPTION) {
             $productDataArray[$catKey] = $product->getMetaDescription();
             return;
         }
@@ -320,11 +318,21 @@ class ProductDataBuilder implements Constants
     }
 
     /**
+     * Output key of an attribute: the field prefix plus the attribute code.
+     * An empty attribute code (an empty entry in the "fields to map" list) keeps the internal
+     * cat_ container key, which the sync code reads and removes before sending to Coveo.
+     */
+    private function fieldKey(string $prefix, string $attributeCode): string
+    {
+        return $attributeCode === '' ? self::CAT : $prefix . $attributeCode;
+    }
+
+    /**
      * Process url_key attribute with dictionary support.
      */
     private function processUrlKeyAttribute($product, array &$productDataArray, int $storeId): void
     {
-        $catKey = self::CAT . self::URL_KEY;
+        $catKey = $this->configHelper->getFieldPrefix() . self::URL_KEY;
         
         if ($this->dictionaryStoreHelper->isDictionaryField(self::URL_KEY)) {
             $dictionaryValue = $this->dictionaryFieldHelper->getUrlDictionaryFieldValue($product->getEntityId(), $storeId);
@@ -342,7 +350,7 @@ class ProductDataBuilder implements Constants
      */
     private function processGenericAttribute($product, string $productAttribute, array &$productDataArray, int $storeId): void
     {
-        $catKey = self::CAT . $productAttribute;
+        $catKey = $this->fieldKey($this->configHelper->getFieldPrefix(), $productAttribute);
         
         if ($this->dictionaryStoreHelper->isDictionaryField($productAttribute)) {
             $dictionaryValue = $this->dictionaryFieldHelper->getDictionaryFieldValueCached($product->getEntityId(), $productAttribute, $storeId);

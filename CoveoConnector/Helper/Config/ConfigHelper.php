@@ -43,6 +43,9 @@ class ConfigHelper
     const XML_PATH_TEST_PRODUCT_LIMIT = 'coveoconnector/debug_tab/test_product_limit';
     const XML_PATH_PRIMARY_STORE_VIEW = 'coveoconnector/store_sync_tab/primary_store_view';
     const XML_PATH_USE_PRODUCT_VARIANTS = 'coveoconnector/general/use_product_variants';
+    const XML_PATH_FIELD_PREFIX = 'coveoconnector/general/field_prefix';
+    const DEFAULT_FIELD_PREFIX = 'ec_';
+    const LEGACY_FIELD_PREFIX = 'cat_';
 
     /**
      * @var ScopeConfigInterface
@@ -357,5 +360,21 @@ class ConfigHelper
             self::XML_PATH_USE_PRODUCT_VARIANTS,
             ScopeConfigInterface::SCOPE_TYPE_DEFAULT
         );
+    }
+
+    /**
+     * Prefix of the Coveo fields built from Magento attributes (for example ec_brand).
+     * Lower case letters, digits and underscores, ending with an underscore.
+     * Falls back to ec_ when empty or not valid.
+     *
+     * @return string
+     */
+    public function getFieldPrefix(): string
+    {
+        $value = strtolower(trim((string)$this->scopeConfig->getValue(
+            self::XML_PATH_FIELD_PREFIX,
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        )));
+        return preg_match('/^[a-z][a-z0-9_]*_$/', $value) ? $value : self::DEFAULT_FIELD_PREFIX;
     }
 }

@@ -411,6 +411,7 @@ For technical support:
 - Sample mode for testing with Coveo's public sample organization (not for production)
 - Event tracking with Headless for Commerce: product view, add to cart, quantity change, remove from cart and purchase. Search and click events come from Atomic. Tracking is off in sample mode
 - New command `bin/magento coveo:listing:sync [--store=<code>] [--apply]` creates and updates Merchandising Hub listing pages from Magento categories. Dry run by default. New admin group **Listing Page Sync (Merchandising Hub)**
+- Custom attribute fields now use the prefix `ec_` by default (for example `ec_brand` instead of `cat_brand`), including category level fields (`ec_category_level_1_name`) and the shared catalog price field. The prefix is a new setting, **Custom Field Prefix**, in General Configuration. Existing installs that already have a source ID are kept on `cat_` by an upgrade patch, so nothing changes until you change the setting. After changing it, create the new fields in your Coveo organization and run a full sync
 - Known limits: Luma theme only (Hyva not tested), no server-side rendering, the old `/catalogsearch/result` page is not redirected, event product ID is the SKU
 
 ---

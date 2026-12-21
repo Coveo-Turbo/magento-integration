@@ -163,8 +163,32 @@ class DictionaryStoreHelperTest extends TestCase
      */
     public function testGetCatPrefixReturnsCorrectPrefix(): void
     {
-        $result = $this->helper->getCatPrefix();
-        $this->assertEquals('cat_', $result);
+        // Nothing saved: the default prefix is ec_
+        $this->assertEquals('ec_', $this->helper->getCatPrefix());
+    }
+
+    /**
+     * Test getCatPrefix returns the configured prefix and ignores bad values
+     */
+    public function testGetCatPrefixUsesConfiguredPrefix(): void
+    {
+        $this->scopeConfigMock->method('getValue')->willReturnOnConsecutiveCalls('cat_', 'Bad Prefix', '');
+        $this->assertEquals('cat_', $this->helper->getCatPrefix());
+        $this->assertEquals('ec_', $this->helper->getCatPrefix());
+        $this->assertEquals('ec_', $this->helper->getCatPrefix());
+    }
+
+    /**
+     * Test isDictionaryField accepts the configured prefix and the old cat_ prefix
+     */
+    public function testIsDictionaryFieldAcceptsCurrentAndLegacyPrefix(): void
+    {
+        $this->scopeConfigMock->method('getValue')->willReturnCallback(function ($path) {
+            return $path === DictionaryStoreHelper::XML_PATH_DICTIONARY_FIELDS ? 'ec_price,cat_cost' : null;
+        });
+        $this->assertTrue($this->helper->isDictionaryField('price'));
+        $this->assertTrue($this->helper->isDictionaryField('cost'));
+        $this->assertFalse($this->helper->isDictionaryField('weight'));
     }
 
     /**

@@ -59,13 +59,17 @@ class DictionaryStoreHelper
     }
 
     /**
-     * Get the CAT prefix constant value
+     * Get the field prefix (for example ec_), as configured in General settings.
      *
      * @return string
      */
     public function getCatPrefix()
     {
-        return self::CAT;
+        $value = strtolower(trim((string)$this->scopeConfig->getValue(
+            'coveoconnector/general/field_prefix',
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        )));
+        return preg_match('/^[a-z][a-z0-9_]*_$/', $value) ? $value : 'ec_';
     }
 
     /**
@@ -128,8 +132,11 @@ class DictionaryStoreHelper
      */
     public function isDictionaryField($attributeCode)
     {
-        // Dictionary fields are stored with cat_ prefix, so we need to check for cat_attributecode
-        return in_array(self::CAT . $attributeCode, $this->getDictionaryFields());
+        // Dictionary fields are stored with the field prefix. Values saved before the prefix
+        // became a setting still carry the old cat_ prefix, so both are accepted.
+        $fields = $this->getDictionaryFields();
+        return in_array($this->getCatPrefix() . $attributeCode, $fields)
+            || in_array(self::CAT . $attributeCode, $fields);
     }
 
     /**
