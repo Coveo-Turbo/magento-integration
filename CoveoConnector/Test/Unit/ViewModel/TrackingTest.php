@@ -171,6 +171,33 @@ class TrackingTest extends TestCase
         );
     }
 
+    public function testPurchasePageKeepsDecimalQuantities(): void
+    {
+        $item = $this->getMockBuilder(\Magento\Sales\Model\Order\Item::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getSku', 'getName', 'getPrice', 'getQtyOrdered'])
+            ->getMock();
+        $item->method('getSku')->willReturn('CABLE');
+        $item->method('getName')->willReturn('Cable per metre');
+        $item->method('getPrice')->willReturn(4.0);
+        $item->method('getQtyOrdered')->willReturn('0.5');
+        $order = $this->getMockBuilder(\Magento\Sales\Model\Order::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getId', 'getIncrementId', 'getGrandTotal', 'getAllVisibleItems', 'getOrderCurrencyCode'])
+            ->getMock();
+        $order->method('getId')->willReturn(10);
+        $order->method('getIncrementId')->willReturn('000000010');
+        $order->method('getGrandTotal')->willReturn(2.0);
+        $order->method('getOrderCurrencyCode')->willReturn('AUD');
+        $order->method('getAllVisibleItems')->willReturn([$item]);
+        $this->checkout->method('getLastRealOrder')->willReturn($order);
+        $this->request->method('getFullActionName')->willReturn('checkout_onepage_success');
+
+        $data = $this->payload();
+
+        $this->assertSame(0.5, $data['page']['order']['items'][0]['quantity']);
+    }
+
     public function testPurchasePageWithoutOrderIsOther(): void
     {
         $this->checkout->method('getLastRealOrder')->willReturn(null);

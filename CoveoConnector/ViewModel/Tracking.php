@@ -181,7 +181,8 @@ class Tracking implements ArgumentInterface
                 'productId' => (string)$item->getSku(),
                 'name' => (string)$item->getName(),
                 'price' => (float)$item->getPrice(),
-                'quantity' => (int)$item->getQtyOrdered(),
+                // Magento allows decimal quantities (1.5 m of cable): keep them.
+                'quantity' => (float)$item->getQtyOrdered(),
             ];
         }
         return [
