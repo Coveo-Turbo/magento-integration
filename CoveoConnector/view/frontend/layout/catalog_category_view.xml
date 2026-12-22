@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Coveo product listing on category pages. The block renders nothing unless
+ * "Use Coveo on Category Pages" is on. The observer then removes Magento's own list and filters.
+ *
+ * @package: Coveo/CoveoConnector
+ * @author: Perficient and Coveo
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="content">
+            <block class="Magento\Framework\View\Element\Template" name="coveoui.listing"
+                   template="Coveo_CoveoConnector::ui/listing.phtml" after="-">
+                <arguments>
+                    <argument name="ui" xsi:type="object">Coveo\CoveoConnector\ViewModel\Ui</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

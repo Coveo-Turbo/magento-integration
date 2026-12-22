@@ -22,6 +22,7 @@
         </coveo>
         <coveoconnector>
             <general>
+                <field_prefix>ec_</field_prefix>
                 <use_product_variants>0</use_product_variants>
                 <sync_enabled_only>1</sync_enabled_only>
             </general>
@@ -32,6 +33,20 @@
                 <primary_store_view></primary_store_view>
                 <dictionary_stores></dictionary_stores>
             </store_sync_tab>
+            <ui_tab>
+                <enable_ui>0</enable_ui>
+                <sample_mode>0</sample_mode>
+                <enable_listing>0</enable_listing>
+                <search_hub>magento-search</search_hub>
+                <atomic_version>v3</atomic_version>
+                <token_lifetime>86400</token_lifetime>
+            </ui_tab>
+            <listing_sync_tab>
+                <enable_listing_sync>0</enable_listing_sync>
+                <category_field>ec_category</category_field>
+                <name_prefix>Magento</name_prefix>
+                <delete_orphans>0</delete_orphans>
+            </listing_sync_tab>
             <category_filter_tab>
                 <category_filter_enabled>0</category_filter_enabled>
                 <category_filter_action>exclude</category_filter_action>

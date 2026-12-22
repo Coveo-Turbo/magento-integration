@@ -1,0 +1,44 @@
+<?php
+/**
+ * Search results page: search box, facets, sort, product list and pager.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$ui = $block->getUi();
+if (!$ui->isEnabled()) {
+    return;
+}
+?>
+<atomic-commerce-interface type="search"
+                           data-coveo-config="<?= $escaper->escapeHtmlAttr($ui->getConfigJson(true)) ?>">
+    <atomic-commerce-layout>
+        <atomic-layout-section section="search">
+            <atomic-commerce-search-box>
+                <atomic-commerce-search-box-recent-queries></atomic-commerce-search-box-recent-queries>
+                <atomic-commerce-search-box-query-suggestions></atomic-commerce-search-box-query-suggestions>
+                <atomic-commerce-search-box-instant-products
+                    image-size="small"></atomic-commerce-search-box-instant-products>
+            </atomic-commerce-search-box>
+        </atomic-layout-section>
+        <atomic-layout-section section="facets">
+            <atomic-commerce-facets></atomic-commerce-facets>
+        </atomic-layout-section>
+        <atomic-layout-section section="main">
+            <atomic-layout-section section="status">
+                <atomic-commerce-breadbox></atomic-commerce-breadbox>
+                <atomic-commerce-query-summary></atomic-commerce-query-summary>
+                <atomic-commerce-sort-dropdown></atomic-commerce-sort-dropdown>
+            </atomic-layout-section>
+            <atomic-layout-section section="products">
+                <atomic-commerce-product-list display="grid" density="comfortable"
+                                              image-size="small"></atomic-commerce-product-list>
+                <atomic-commerce-query-error></atomic-commerce-query-error>
+                <atomic-commerce-no-products></atomic-commerce-no-products>
+            </atomic-layout-section>
+            <atomic-layout-section section="pagination">
+                <atomic-commerce-pager></atomic-commerce-pager>
+            </atomic-layout-section>
+        </atomic-layout-section>
+    </atomic-commerce-layout>
+</atomic-commerce-interface>

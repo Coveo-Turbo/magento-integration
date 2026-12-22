@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Storefront events for the Coveo UI integration.
+ *
+ * @package: Coveo/CoveoConnector
+ * @author: Perficient and Coveo
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="layout_generate_blocks_after">
+        <observer name="coveo_replace_search_box"
+                  instance="Coveo\CoveoConnector\Observer\Frontend\ReplaceSearchBox"/>
+    </event>
+</config>

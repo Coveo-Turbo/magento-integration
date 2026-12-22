@@ -324,8 +324,8 @@ class SyncTableHelper
             $tableRecord = $this->checkDataExist($tableName, $sku, $parentId);
             if (!empty($tableRecord)) {
                 $productData = (array)json_decode($tableRecord[Constants::JSON_STRING]);
-                if (array_key_exists(Constants::CAT . Constants::STATUS, $productData)) {
-                    $productData[Constants::CAT . Constants::STATUS] = 0;
+                if (array_key_exists($this->configHelper->getFieldPrefix() . Constants::STATUS, $productData)) {
+                    $productData[$this->configHelper->getFieldPrefix() . Constants::STATUS] = 0;
                     $connection = $this->resourceConnection->getConnection();
                     $connection->update(
                         $connection->getTableName($tableName),
@@ -343,8 +343,8 @@ class SyncTableHelper
                         if (!empty($tableChildRecordArray)) {
                             foreach ($tableChildRecordArray as $tableChildRecord) {
                                 $productChildData = (array)json_decode($tableChildRecord[Constants::JSON_STRING]);
-                                if (array_key_exists(Constants::CAT . Constants::STATUS, $productChildData)) {
-                                    $productChildData[Constants::CAT . Constants::STATUS] = 0;
+                                if (array_key_exists($this->configHelper->getFieldPrefix() . Constants::STATUS, $productChildData)) {
+                                    $productChildData[$this->configHelper->getFieldPrefix() . Constants::STATUS] = 0;
                                     $connection->update(
                                         $connection->getTableName($tableName),
                                         [

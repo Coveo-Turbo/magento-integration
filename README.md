@@ -1,4 +1,6 @@
-# Coveo Connector for Magento 2
+# Coveo Connector for Magento 3.0.0-beta
+
+> **Beta:** version 3.0.0-beta adds the Atomic for Commerce storefront UI. See the [3.0.0-beta release notes](#version-300-beta).
 
 ## Overview
 
@@ -17,6 +19,8 @@ The Coveo Connector is a Magento 2 extension that integrates your e-commerce sto
 - **Product Variants**: Handle configurable, bundle, and grouped product relationships
 - **Email Notifications**: Optional email alerts for synchronization status and errors
 - **Comprehensive Logging**: Detailed logging for troubleshooting and monitoring
+- **Storefront UI (beta)**: Coveo Atomic for Commerce search box, search results page, category listing pages and event tracking
+- **Listing Page Sync (beta)**: Create Merchandising Hub listing pages from Magento categories
 
 ## Requirements
 
@@ -396,6 +400,26 @@ For technical support:
 
 ### Version 2.0.1
 - Fixed a delta sync edge case that could trigger an undefined array key in parent/child variant processing
+
+### Version 3.0.0-beta
+**Beta release.** The storefront UI is new and Atomic for Commerce is itself in open beta. Test on a staging site before production. Run `bin/magento setup:upgrade` after updating.
+
+#### Breaking change
+
+**Breaking change: field prefix `cat_` is now `ec_`.** Fields built from Magento attributes were named `cat_<attribute>` (for example `cat_brand`). They are now named `ec_<attribute>` (for example `ec_brand`). This also applies to the category level fields (`cat_category_level_1_name` becomes `ec_category_level_1_name`) and to the shared catalog price field. A new setting, **Custom Field Prefix** in General Configuration, controls the prefix. Nothing is migrated for you. Before you upgrade an existing install, do one of these:
+  - **Keep the old names:** set **Custom Field Prefix** to `cat_` right after the upgrade, before any sync runs (or set `coveoconnector/general/field_prefix` to `cat_` with `bin/magento config:set`). Nothing else changes.
+  - **Move to the new names:** create the `ec_` fields in your Coveo organization (Content > Fields), update facets, listing rules, ranking rules and query pipelines that use `cat_` fields, re-select your **Dictionary Fields** in the admin, then run a full sync. Fields with the old prefix stay in the index until the full sync replaces the documents.
+  - If you do neither, the next sync sends `ec_` fields. Coveo drops values for fields that do not exist in your organization, so those values vanish from the index.
+
+- New storefront UI built with Coveo Atomic for Commerce (off by default, per store view): search box with query suggestions, instant products and recent queries, search results page at `/coveoui/search` with facets, sort and pagination, and optional Coveo product listing on category pages
+- Magento's default search box (and, if enabled, category product list and layered navigation) is replaced when the UI is on
+- New admin group **Storefront UI (Atomic for Commerce)**: enable, search token API key, search hub, tracking ID, Atomic version, token lifetime, category pages, sample mode
+- Search tokens are created on the server at `/coveoui/token`, so no API key reaches the browser
+- Sample mode for testing with Coveo's public sample organization (not for production)
+- Event tracking with Headless for Commerce: product view, add to cart, quantity change, remove from cart and purchase. Search and click events come from Atomic. Tracking is off in sample mode
+- New command `bin/magento coveo:listing:sync [--store=<code>] [--apply]` creates and updates Merchandising Hub listing pages from Magento categories. Dry run by default. New admin group **Listing Page Sync (Merchandising Hub)**
+- New setting **Custom Field Prefix** (default `ec_`) sets the prefix of the Coveo fields built from Magento attributes. See the breaking change above
+- Known limits: Luma theme only (Hyva not tested), no server-side rendering, the old `/catalogsearch/result` page is not redirected, event product ID is the SKU
 
 ---
 

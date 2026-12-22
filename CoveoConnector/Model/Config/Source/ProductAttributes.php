@@ -13,6 +13,7 @@
 
 namespace Coveo\CoveoConnector\Model\Config\Source;
 
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Data\OptionSourceInterface;
 use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory;
 
@@ -26,6 +27,11 @@ class ProductAttributes implements OptionSourceInterface
      * @var CollectionFactory
      */
     protected $_attributeFactory;
+
+    /**
+     * @var ScopeConfigInterface
+     */
+    protected $scopeConfig;
 
     /**
      * Commonly used attributes for Coveo sync - shown first for convenience
@@ -59,10 +65,12 @@ class ProductAttributes implements OptionSourceInterface
      * @param CollectionFactory $attributeFactory
      */
     public function __construct(
-        CollectionFactory $attributeFactory
+        CollectionFactory $attributeFactory,
+        ScopeConfigInterface $scopeConfig
     )
     {
         $this->_attributeFactory = $attributeFactory;
+        $this->scopeConfig = $scopeConfig;
     }
 
     /**
@@ -172,7 +180,14 @@ class ProductAttributes implements OptionSourceInterface
             return $standardFieldMap[$attributeCode];
         }
         
-        // All other attributes get the cat_ prefix
-        return 'cat_' . $attributeCode;
+        // All other attributes get the field prefix from the General settings (ec_ by default)
+        $prefix = strtolower(trim((string)$this->scopeConfig->getValue(
+            'coveoconnector/general/field_prefix',
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        )));
+        if (!preg_match('/^[a-z][a-z0-9_]*_$/', $prefix)) {
+            $prefix = 'ec_';
+        }
+        return $prefix . $attributeCode;
     }
 }

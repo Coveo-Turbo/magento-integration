@@ -70,6 +70,11 @@
                     <label>Source ID</label>
                     <comment>Coveo Source ID for the catalog</comment>
                 </field>
+                <field id="field_prefix" translate="label" type="text" sortOrder="9" showInDefault="1" showInWebsite="0"
+                       showInStore="0">
+                    <label>Custom Field Prefix</label>
+                    <comment><![CDATA[Prefix of the Coveo fields built from Magento attributes, for example <code>ec_</code> gives <code>ec_brand</code>. Lower case letters, digits and underscores, ending with an underscore. Default <code>ec_</code>. <strong>Upgrading from 2.x? Set <code>cat_</code> to keep your current field names.</strong><br/><strong>Changing it:</strong> the new fields must exist in your Coveo organization, then run a full sync. Fields with the old prefix stay in the index until the next full sync replaces the documents.]]></comment>
+                </field>
                 <field id="use_product_variants" translate="label" type="select" sortOrder="10" showInDefault="1" showInWebsite="0"
                        showInStore="0">
                     <label>Use Product Variants</label>
@@ -100,6 +105,7 @@
                        showInWebsite="0" showInStore="0">
                     <label>Dictionary Fields (Multi-Store)</label>
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\DictionaryAttributes</source_model>
+                    <backend_model>Coveo\CoveoConnector\Model\Config\Backend\DictionaryFields</backend_model>
                     <comment><![CDATA[Select attributes that should include values from ALL store views as a dictionary.<br/>
                     Example output: <code>{"default": "value1", "store_au": "value2"}</code><br/>
                     Works with any store-scoped attribute. Requires dictionary-enabled fields in Coveo.<br/>
@@ -239,6 +245,152 @@
                     <label>Start Time</label>
                 </field>
             </group>-->
+            <group id="ui_tab" translate="label" type="text" sortOrder="30" showInDefault="1" showInWebsite="1"
+                   showInStore="1">
+                <label>Storefront UI (Atomic for Commerce)</label>
+                <field id="enable_ui" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="1"
+                       showInStore="1">
+                    <label>Enable Storefront UI</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Serve search tokens to the Coveo Atomic for Commerce components on this store view.</comment>
+                </field>
+                <field id="sample_mode" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Sample Mode (testing only)</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment><![CDATA[Uses Coveo's public sample organization (<code>searchuisamples</code>) and its public sample token. The storefront shows sample sports products, not your catalog. Do not use in production.]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="search_api_key" translate="label" type="obscure" sortOrder="2" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Search Token API Key</label>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <comment><![CDATA[Server-side key with the privilege to create search tokens (impersonate). Kept on the server, never sent to the browser. Do not reuse the catalog source key.]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="search_hub" translate="label" type="text" sortOrder="3" showInDefault="1" showInWebsite="1"
+                       showInStore="1">
+                    <label>Search Hub</label>
+                    <comment>Search hub name used by the search interface and for analytics.</comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="tracking_id" translate="label" type="text" sortOrder="4" showInDefault="1" showInWebsite="1"
+                       showInStore="1">
+                    <label>Tracking ID</label>
+                    <comment>Commerce tracking ID (property) for this store view.</comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="atomic_version" translate="label" type="text" sortOrder="5" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Atomic Version</label>
+                    <comment>Atomic version to load (for example v3). Pin an exact version for production.</comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="context_language" translate="label" type="text" sortOrder="4" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Language</label>
+                    <comment><![CDATA[2 letters, for example <code>en</code>. Leave empty to use the store locale. Must match a catalog in Coveo (language + country + currency).]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="context_country" translate="label" type="text" sortOrder="4" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Country</label>
+                    <comment><![CDATA[2 letters, for example <code>US</code>. Leave empty to use the store country.]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="context_currency" translate="label" type="text" sortOrder="4" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Currency</label>
+                    <comment><![CDATA[3 letters, for example <code>USD</code>. Leave empty to use the store currency.]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="enable_listing" translate="label" type="select" sortOrder="5" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Use Coveo on Category Pages</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment><![CDATA[Replaces the product list and layered navigation on category pages with a Coveo product listing. Each category URL must exist as a listing page in your Coveo organization (Merchandising Hub).]]></comment>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+                <field id="token_lifetime" translate="label" type="text" sortOrder="6" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Token Lifetime (seconds)</label>
+                    <comment>Between 900 (15 minutes) and 86400 (24 hours). Default 86400.</comment>
+                    <validate>validate-digits</validate>
+                    <depends>
+                        <field id="enable_ui">1</field>
+                    </depends>
+                </field>
+            </group>
+            <group id="listing_sync_tab" translate="label" type="text" sortOrder="35" showInDefault="1"
+                   showInWebsite="1" showInStore="1">
+                <label>Listing Page Sync (Merchandising Hub)</label>
+                <comment><![CDATA[Creates one Coveo listing page per Magento category, so category pages using the Coveo listing work. Run <code>bin/magento coveo:listing:sync</code> (dry run by default, add <code>--apply</code> to write). Uses the Organization ID and Platform URL above and the Tracking ID from Storefront UI.]]></comment>
+                <field id="enable_listing_sync" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Enable Listing Page Sync</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="merch_api_key" translate="label" type="obscure" sortOrder="2" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Merchandising Hub API Key</label>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <comment>Key with the privilege Merchandising Hub - Edit. Server-side only.</comment>
+                    <depends>
+                        <field id="enable_listing_sync">1</field>
+                    </depends>
+                </field>
+                <field id="category_field" translate="label" type="text" sortOrder="3" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Category Field</label>
+                    <comment><![CDATA[Coveo field the listing rule filters on. The value is the category path, for example <code>Power Tools|Drills</code>. Default <code>ec_category</code>.]]></comment>
+                    <depends>
+                        <field id="enable_listing_sync">1</field>
+                    </depends>
+                </field>
+                <field id="name_prefix" translate="label" type="text" sortOrder="4" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Listing Name Prefix</label>
+                    <comment>Listing pages whose name starts with this prefix are managed by Magento. Default "Magento".</comment>
+                    <depends>
+                        <field id="enable_listing_sync">1</field>
+                    </depends>
+                </field>
+                <field id="sync_actions" translate="label" type="button" sortOrder="6" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Sync</label>
+                    <frontend_model>Coveo\CoveoConnector\Block\Adminhtml\System\Config\ListingSyncButtons</frontend_model>
+                    <depends>
+                        <field id="enable_listing_sync">1</field>
+                    </depends>
+                </field>
+                <field id="delete_orphans" translate="label" type="select" sortOrder="5" showInDefault="1"
+                       showInWebsite="1" showInStore="1">
+                    <label>Delete Listing Pages of Removed Categories</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Only deletes pages with the prefix above. Pages created in the Merchandising Hub by hand are never touched.</comment>
+                    <depends>
+                        <field id="enable_listing_sync">1</field>
+                    </depends>
+                </field>
+            </group>
             <group id="debug_tab" translate="label" type="text" sortOrder="10" showInDefault="1" showInWebsite="1"
                    showInStore="1">
                 <label>Debug</label>

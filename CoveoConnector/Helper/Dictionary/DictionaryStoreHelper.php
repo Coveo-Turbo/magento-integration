@@ -59,13 +59,17 @@ class DictionaryStoreHelper
     }
 
     /**
-     * Get the CAT prefix constant value
+     * Get the field prefix (for example ec_), as configured in General settings.
      *
      * @return string
      */
     public function getCatPrefix()
     {
-        return self::CAT;
+        $value = strtolower(trim((string)$this->scopeConfig->getValue(
+            'coveoconnector/general/field_prefix',
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        )));
+        return preg_match('/^[a-z][a-z0-9_]*_$/', $value) ? $value : 'ec_';
     }
 
     /**
@@ -128,8 +132,28 @@ class DictionaryStoreHelper
      */
     public function isDictionaryField($attributeCode)
     {
-        // Dictionary fields are stored with cat_ prefix, so we need to check for cat_attributecode
-        return in_array(self::CAT . $attributeCode, $this->getDictionaryFields());
+        // Saved values are attribute codes. Values saved by earlier versions carry a prefix
+        // (cat_price, ec_price), so every saved value is reduced to its attribute code first.
+        return in_array($attributeCode, array_map([$this, 'normalizeFieldCode'], $this->getDictionaryFields()), true);
+    }
+
+    /**
+     * Reduce a saved dictionary value to the Magento attribute code.
+     * Earlier versions saved "cat_price" or "ec_price"; the current version saves "price".
+     * Strips the configured prefix, then ec_, then cat_ (one of them, if the rest is not empty).
+     *
+     * @param string $value
+     * @return string
+     */
+    public function normalizeFieldCode($value)
+    {
+        $value = trim((string)$value);
+        foreach (array_unique([$this->getCatPrefix(), 'ec_', self::CAT]) as $prefix) {
+            if (strpos($value, $prefix) === 0 && strlen($value) > strlen($prefix)) {
+                return substr($value, strlen($prefix));
+            }
+        }
+        return $value;
     }
 
     /**

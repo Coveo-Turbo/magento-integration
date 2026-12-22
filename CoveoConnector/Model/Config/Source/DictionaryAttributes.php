@@ -12,6 +12,7 @@
 
 namespace Coveo\CoveoConnector\Model\Config\Source;
 
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Data\OptionSourceInterface;
 use Magento\Catalog\Model\ResourceModel\Product\Attribute\CollectionFactory;
 use Magento\Eav\Model\Entity\Attribute\AbstractAttribute;
@@ -28,6 +29,11 @@ class DictionaryAttributes implements OptionSourceInterface
      * @var CollectionFactory
      */
     protected $attributeFactory;
+
+    /**
+     * @var ScopeConfigInterface
+     */
+    protected $scopeConfig;
 
     /**
      * Attributes commonly used as dictionary fields (store-scoped values)
@@ -49,9 +55,25 @@ class DictionaryAttributes implements OptionSourceInterface
      * @param CollectionFactory $attributeFactory
      */
     public function __construct(
-        CollectionFactory $attributeFactory
+        CollectionFactory $attributeFactory,
+        ScopeConfigInterface $scopeConfig
     ) {
         $this->attributeFactory = $attributeFactory;
+        $this->scopeConfig = $scopeConfig;
+    }
+
+    /**
+     * Field prefix from the General settings (for example ec_).
+     *
+     * @return string
+     */
+    protected function getFieldPrefix()
+    {
+        $value = strtolower(trim((string)$this->scopeConfig->getValue(
+            'coveoconnector/general/field_prefix',
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        )));
+        return preg_match('/^[a-z][a-z0-9_]*_$/', $value) ? $value : 'ec_';
     }
 
     /**
@@ -82,8 +104,8 @@ class DictionaryAttributes implements OptionSourceInterface
                 $attribute = $existingAttributes[$attrCode];
                 $label = $attribute->getFrontendLabel() ?: ucwords(str_replace('_', ' ', $attrCode));
                 $attributeOptions[] = [
-                    'label' => $label . ' (cat_' . $attrCode . ')',
-                    'value' => 'cat_' . $attrCode
+                    'label' => $label . ' (' . $this->getFieldPrefix() . $attrCode . ')',
+                    'value' => $attrCode
                 ];
             }
         }
@@ -114,8 +136,8 @@ class DictionaryAttributes implements OptionSourceInterface
             $label = $attribute->getFrontendLabel() ?: ucwords(str_replace('_', ' ', $attributeCode));
             
             $option = [
-                'label' => $label . ' (cat_' . $attributeCode . ')',
-                'value' => 'cat_' . $attributeCode
+                'label' => $label . ' (' . $this->getFieldPrefix() . $attributeCode . ')',
+                'value' => $attributeCode
             ];
             
             if ($isGlobal == 0) {

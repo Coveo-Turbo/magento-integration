@@ -470,7 +470,7 @@ class ParentChildProcessor
                             $productDataDecodeArray[Constants::EC_PARENT_ID] = $keyArray[1];
                             $productDataDecodeArray[Constants::EC_VARIANT_ID] = $variantId;
                             if ($sharedCatalogPrice) {
-                                $productDataDecodeArray[Constants::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
+                                $productDataDecodeArray[$this->configHelper->getFieldPrefix() . 'sc_custom_price'] = $sharedCatalogPrice;
                             }
                             // Remove cat_ container before saving to sync table
                             unset($productDataDecodeArray[Constants::CAT]);
@@ -509,7 +509,7 @@ class ParentChildProcessor
                             $childProductData[Constants::EC_PARENT_ID] = $keyArray[1];
                             $childProductData[Constants::EC_VARIANT_ID] = $variantId;
                             if ($sharedCatalogPrice) {
-                                $childProductData[Constants::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
+                                $childProductData[$this->configHelper->getFieldPrefix() . 'sc_custom_price'] = $sharedCatalogPrice;
                             }
                             // Remove cat_ container before saving to sync table
                             unset($childProductData[Constants::CAT]);
@@ -539,7 +539,7 @@ class ParentChildProcessor
                     $productData[Constants::EC_VARIANT_ID] = $variantId;
                 }
                 if ($sharedCatalogPrice) {
-                    $productData[Constants::CAT_SC_CUSTOM_PRICE] = $sharedCatalogPrice;
+                    $productData[$this->configHelper->getFieldPrefix() . 'sc_custom_price'] = $sharedCatalogPrice;
                 }
                 $productDataArray[] = $productData;
                 
@@ -711,9 +711,9 @@ class ParentChildProcessor
                     $productCollection = $this->productCollectionHelper->getProductsBySku($tableRecord[Constants::PRODUCT_SKU]);
                     foreach ($productCollection as $product) {
                         $productDataDecodeArray = (array)json_decode($tableRecord[Constants::JSON_STRING]);
-                        if (array_key_exists(Constants::CAT . Constants::STATUS, $productDataDecodeArray)) {
+                        if (array_key_exists($this->configHelper->getFieldPrefix() . Constants::STATUS, $productDataDecodeArray)) {
                             if ($product->getStatus() == 1) {
-                                $productDataDecodeArray[Constants::CAT . Constants::STATUS] = 1;
+                                $productDataDecodeArray[$this->configHelper->getFieldPrefix() . Constants::STATUS] = 1;
                                 $connection->update($connection->getTableName($tableName), [Constants::SYNC_STATUS => Constants::PENDING, Constants::ACTION => 'U', Constants::TIMESTAMP => $this->dateTime->gmtDate(), Constants::JSON_STRING => json_encode($productDataDecodeArray)], [Constants::RECORD_ID . ' = ?' => $tableRecord[Constants::RECORD_ID]]);
                             }
                             if ($product->getStatus() != 1 && $tableRecord[Constants::ACTION] == 'U') {

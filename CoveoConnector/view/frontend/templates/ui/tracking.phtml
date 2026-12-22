@@ -1,0 +1,16 @@
+<?php
+/**
+ * Event tracking data and script (product view, cart, purchase).
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$tracking = $block->getTracking();
+if (!$tracking->isEnabled()) {
+    return;
+}
+?>
+<script type="application/json" id="coveoui-tracking"
+        data-headless-url="<?= $escaper->escapeHtmlAttr($tracking->getHeadlessCommerceUrl()) ?>"><?= /* @noEscape */ $tracking->getPayloadJson() ?></script>
+<script type="module"
+        src="<?= $escaper->escapeUrl($block->getViewFileUrl('Coveo_CoveoConnector::js/coveo-tracking.js')) ?>"></script>

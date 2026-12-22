@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Content Security Policy allowlist for the Coveo storefront UI.
+ *
+ * Magento 2.4.7 enforces CSP on checkout and payment pages and lets merchants enforce it
+ * everywhere. Without these entries the Atomic and Headless scripts, their styles and the
+ * Coveo API and analytics requests are blocked.
+ *
+ * - script-src, style-src, font-src, img-src: Atomic, Headless and the Coveo theme come from
+ *   static.cloud.coveo.com (the Atomic version setting only changes the path).
+ * - connect-src: the Commerce API and analytics run on {organization}.org.coveo.com
+ *   (and its analytics subdomain); older endpoints run on *.cloud.coveo.com.
+ *
+ * @package: Coveo/CoveoConnector
+ * @author: Perficient and Coveo
+ */
+-->
+<csp_whitelist xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Csp:etc/csp_whitelist.xsd">
+    <policies>
+        <policy id="script-src">
+            <values>
+                <value id="coveo_static" type="host">static.cloud.coveo.com</value>
+            </values>
+        </policy>
+        <policy id="style-src">
+            <values>
+                <value id="coveo_static" type="host">static.cloud.coveo.com</value>
+            </values>
+        </policy>
+        <policy id="font-src">
+            <values>
+                <value id="coveo_static" type="host">static.cloud.coveo.com</value>
+            </values>
+        </policy>
+        <policy id="img-src">
+            <values>
+                <value id="coveo_static" type="host">static.cloud.coveo.com</value>
+            </values>
+        </policy>
+        <policy id="connect-src">
+            <values>
+                <value id="coveo_org" type="host">*.org.coveo.com</value>
+                <value id="coveo_cloud" type="host">*.cloud.coveo.com</value>
+            </values>
+        </policy>
+    </policies>
+</csp_whitelist>
