@@ -50,12 +50,18 @@ async function run() {
     const headless = await import(dataElement.dataset.headlessUrl);
     const accessToken = await fetchToken(data.tokenUrl);
 
+    // Order amounts are in the order currency, so a purchase event is labelled with it.
+    const context = {...data.context};
+    if (data.page.type === 'purchase' && data.page.order.currency) {
+        context.currency = data.page.order.currency;
+    }
+
     const engine = headless.buildCommerceEngine({
         configuration: {
             organizationId: data.organizationId,
             accessToken,
             analytics: {trackingId: data.trackingId},
-            context: data.context,
+            context,
             renewAccessToken: () => fetchToken(data.tokenUrl),
         },
     });

@@ -14,6 +14,8 @@ use Magento\Catalog\Helper\Data as CatalogHelper;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Serialize\Serializer\JsonHexTag;
+use Magento\Framework\Pricing\PriceCurrencyInterface;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 
 class Tracking implements ArgumentInterface
@@ -47,24 +49,32 @@ class Tracking implements ArgumentInterface
     private $json;
 
     /**
+     * @var PriceCurrencyInterface
+     */
+    private $priceCurrency;
+
+    /**
      * @param Ui $ui
      * @param HttpRequest $request
      * @param CatalogHelper $catalogHelper
      * @param CheckoutSession $checkoutSession
      * @param JsonHexTag $json
+     * @param PriceCurrencyInterface $priceCurrency
      */
     public function __construct(
         Ui $ui,
         HttpRequest $request,
         CatalogHelper $catalogHelper,
         CheckoutSession $checkoutSession,
-        JsonHexTag $json
+        JsonHexTag $json,
+        PriceCurrencyInterface $priceCurrency
     ) {
         $this->ui = $ui;
         $this->request = $request;
         $this->catalogHelper = $catalogHelper;
         $this->checkoutSession = $checkoutSession;
         $this->json = $json;
+        $this->priceCurrency = $priceCurrency;
     }
 
     /**
@@ -93,7 +103,7 @@ class Tracking implements ArgumentInterface
     public function getPayloadJson(): string
     {
         $payload = $this->ui->getConfig(false);
-        $payload['page'] = $this->getPage();
+        $payload['page'] = $this->getPage((string)($payload['context']['currency'] ?? ''));
         return $this->json->serialize($payload);
     }
 
@@ -102,11 +112,11 @@ class Tracking implements ArgumentInterface
      *
      * @return array
      */
-    private function getPage(): array
+    private function getPage(string $currency): array
     {
         switch ($this->request->getFullActionName()) {
             case self::ACTION_PRODUCT:
-                return $this->getProductPage();
+                return $this->getProductPage($currency);
             case self::ACTION_SUCCESS:
                 return $this->getPurchasePage();
             default:
@@ -117,20 +127,43 @@ class Tracking implements ArgumentInterface
     /**
      * @return array
      */
-    private function getProductPage(): array
+    private function getProductPage(string $currency): array
     {
         $product = $this->catalogHelper->getProduct();
         if (!$product || !$product->getId()) {
             return ['type' => 'other'];
         }
-        return [
-            'type' => 'product',
-            'product' => [
-                'productId' => (string)$product->getSku(),
-                'name' => (string)$product->getName(),
-                'price' => (float)$product->getFinalPrice(),
-            ],
+        $data = [
+            'productId' => (string)$product->getSku(),
+            'name' => (string)$product->getName(),
         ];
+        $price = $this->toEventCurrency((float)$product->getFinalPrice(), $currency);
+        if ($price !== null) {
+            $data['price'] = $price;
+        }
+        return ['type' => 'product', 'product' => $data];
+    }
+
+    /**
+     * The product price is in the store's base currency. The event is labelled with the
+     * currency in the Coveo context (the shopper's currency or the configured override),
+     * so the price is converted to it. Without an exchange rate the price is left out
+     * rather than sent with the wrong currency.
+     *
+     * @param float $amount Amount in the base currency
+     * @param string $currency ISO code of the event currency
+     * @return float|null
+     */
+    private function toEventCurrency(float $amount, string $currency): ?float
+    {
+        if ($currency === '') {
+            return $amount;
+        }
+        try {
+            return (float)$this->priceCurrency->convert($amount, null, $currency);
+        } catch (LocalizedException $e) {
+            return null;
+        }
     }
 
     /**
@@ -155,6 +188,8 @@ class Tracking implements ArgumentInterface
             'type' => 'purchase',
             'order' => [
                 'id' => (string)$order->getIncrementId(),
+                // Amounts below are in the order currency, so the event uses that currency.
+                'currency' => (string)$order->getOrderCurrencyCode(),
                 'revenue' => (float)$order->getGrandTotal(),
                 'items' => $items,
             ],

@@ -9,6 +9,7 @@ use Coveo\CoveoConnector\ViewModel\Tracking;
 use Coveo\CoveoConnector\ViewModel\Ui;
 use Magento\Catalog\Helper\Data as CatalogHelper;
 use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Serialize\Serializer\JsonHexTag;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -24,13 +25,23 @@ class TrackingTest extends TestCase
     private $catalog;
     /** @var CheckoutSession|MockObject */
     private $checkout;
+    /** @var PriceCurrencyInterface|MockObject */
+    private $priceCurrency;
     /** @var Tracking */
     private $tracking;
 
     protected function setUp(): void
     {
         $this->ui = $this->createMock(Ui::class);
-        $this->ui->method('getConfig')->willReturn(['organizationId' => 'myorg', 'tokenUrl' => 'https://s/t']);
+        $this->ui->method('getConfig')->willReturn([
+            'organizationId' => 'myorg',
+            'tokenUrl' => 'https://s/t',
+            'context' => ['currency' => 'USD'],
+        ]);
+        $this->priceCurrency = $this->createMock(PriceCurrencyInterface::class);
+        $this->priceCurrency->method('convert')->willReturnCallback(function ($amount, $scope, $currency) {
+            return $currency === 'USD' ? $amount * 2 : $amount;
+        });
         $this->request = $this->createMock(HttpRequest::class);
         $this->catalog = $this->createMock(CatalogHelper::class);
         $this->checkout = $this->getMockBuilder(CheckoutSession::class)
@@ -43,7 +54,8 @@ class TrackingTest extends TestCase
             $this->request,
             $this->catalog,
             $this->checkout,
-            new JsonHexTag(new \Magento\Framework\Serialize\Serializer\Json())
+            new JsonHexTag(new \Magento\Framework\Serialize\Serializer\Json()),
+            $this->priceCurrency
         );
     }
 
@@ -93,7 +105,36 @@ class TrackingTest extends TestCase
         $this->assertSame('product', $data['page']['type']);
         $this->assertSame('SKU-5', $data['page']['product']['productId']);
         $this->assertSame('Drill <b>', $data['page']['product']['name']);
-        $this->assertSame(19.5, $data['page']['product']['price']);
+        $this->assertEquals(39.0, $data['page']['product']['price'], 'Converted to the event currency');
+    }
+
+    public function testProductPriceIsLeftOutWithoutAnExchangeRate(): void
+    {
+        $priceCurrency = $this->createMock(PriceCurrencyInterface::class);
+        $priceCurrency->method('convert')->willThrowException(new \Magento\Framework\Exception\LocalizedException(__('No rate')));
+        $tracking = new Tracking(
+            $this->ui,
+            $this->request,
+            $this->catalog,
+            $this->checkout,
+            new JsonHexTag(new \Magento\Framework\Serialize\Serializer\Json()),
+            $priceCurrency
+        );
+        $product = $this->getMockBuilder(\Magento\Catalog\Model\Product::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getId', 'getSku', 'getName', 'getFinalPrice'])
+            ->getMock();
+        $product->method('getId')->willReturn(5);
+        $product->method('getSku')->willReturn('SKU-5');
+        $product->method('getName')->willReturn('Drill');
+        $product->method('getFinalPrice')->willReturn(10.0);
+        $this->catalog->method('getProduct')->willReturn($product);
+        $this->request->method('getFullActionName')->willReturn('catalog_product_view');
+
+        $data = json_decode($tracking->getPayloadJson(), true);
+
+        $this->assertSame('product', $data['page']['type']);
+        $this->assertArrayNotHasKey('price', $data['page']['product']);
     }
 
     public function testPurchasePage(): void
@@ -108,11 +149,12 @@ class TrackingTest extends TestCase
         $item->method('getQtyOrdered')->willReturn(2.0);
         $order = $this->getMockBuilder(\Magento\Sales\Model\Order::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['getId', 'getIncrementId', 'getGrandTotal', 'getAllVisibleItems'])
+            ->onlyMethods(['getId', 'getIncrementId', 'getGrandTotal', 'getAllVisibleItems', 'getOrderCurrencyCode'])
             ->getMock();
         $order->method('getId')->willReturn(9);
         $order->method('getIncrementId')->willReturn('000000009');
         $order->method('getGrandTotal')->willReturn(23.0);
+        $order->method('getOrderCurrencyCode')->willReturn('AUD');
         $order->method('getAllVisibleItems')->willReturn([$item]);
         $this->checkout->method('getLastRealOrder')->willReturn($order);
         $this->request->method('getFullActionName')->willReturn('checkout_onepage_success');
@@ -121,6 +163,7 @@ class TrackingTest extends TestCase
 
         $this->assertSame('purchase', $data['page']['type']);
         $this->assertSame('000000009', $data['page']['order']['id']);
+        $this->assertSame('AUD', $data['page']['order']['currency'], 'Purchase uses the order currency');
         $this->assertEquals(23.0, $data['page']['order']['revenue']);
         $this->assertEquals(
             [['productId' => 'SKU-1', 'name' => 'Hammer', 'price' => 10.0, 'quantity' => 2]],
