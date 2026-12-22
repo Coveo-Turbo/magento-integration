@@ -6,7 +6,7 @@
  * Search and click events come from the Atomic components.
  * Settings come from #coveoui-tracking. The token comes from the Magento endpoint.
  */
-import {toCartItems} from './coveo-cart.js';
+import {createCartSync, toCartItems} from './coveo-cart.js';
 
 const dataElement = document.getElementById('coveoui-tracking');
 
@@ -27,8 +27,26 @@ function whenCartReady(callback) {
     });
 }
 
+function getStorage() {
+    try {
+        return window.localStorage;
+    } catch (error) {
+        return null;
+    }
+}
+
 async function run() {
     const data = JSON.parse(dataElement.textContent);
+    const storage = getStorage();
+
+    // Follow the Magento cart from the start, before the slow parts (library import and token).
+    // Changes made meanwhile are not lost: they are sent when Coveo is ready.
+    const cartSync = createCartSync(storage, data.organizationId);
+    whenCartReady((cartSection) => {
+        cartSync.setCart(toCartItems(cartSection()));
+        cartSection.subscribe((value) => cartSync.setCart(toCartItems(value)));
+    });
+
     const headless = await import(dataElement.dataset.headlessUrl);
     const accessToken = await fetchToken(data.tokenUrl);
 
@@ -55,29 +73,14 @@ async function run() {
     if (data.page.type === 'purchase') {
         const cart = headless.buildCart(engine, {initialState: {items: data.page.order.items}});
         cart.purchase({id: data.page.order.id, revenue: data.page.order.revenue});
+        // The order emptied the cart.
+        cartSync.reset();
         return;
     }
 
-    whenCartReady((cartSection) => {
-        // Start from the current cart without sending events, then send the changes.
-        let known = toCartItems(cartSection());
-        const cart = headless.buildCart(engine, {initialState: {items: Object.values(known)}});
-
-        cartSection.subscribe((value) => {
-            const current = toCartItems(value);
-            Object.keys(current).forEach((id) => {
-                if (!known[id] || known[id].quantity !== current[id].quantity) {
-                    cart.updateItemQuantity(current[id]);
-                }
-            });
-            Object.keys(known).forEach((id) => {
-                if (!current[id]) {
-                    cart.updateItemQuantity({...known[id], quantity: 0});
-                }
-            });
-            known = current;
-        });
-    });
+    // Cart changes are compared with the cart Coveo last heard about, which is kept across
+    // page loads, so changes made on a page that reloads are found on the next page.
+    cartSync.start((items) => headless.buildCart(engine, {initialState: {items}}));
 }
 
 if (dataElement) {
