@@ -6,6 +6,8 @@
  * Search and click events come from the Atomic components.
  * Settings come from #coveoui-tracking. The token comes from the Magento endpoint.
  */
+import {toCartItems} from './coveo-cart.js';
+
 const dataElement = document.getElementById('coveoui-tracking');
 
 async function fetchToken(url) {
@@ -14,26 +16,6 @@ async function fetchToken(url) {
         throw new Error('Search token request failed (HTTP ' + response.status + ')');
     }
     return (await response.json()).token;
-}
-
-/** Magento cart section line items as Coveo cart items, keyed by SKU. */
-function toCartItems(cart) {
-    const items = {};
-    ((cart && cart.items) || []).forEach((line) => {
-        const productId = String(line.product_sku || '');
-        if (!productId) {
-            return;
-        }
-        const quantity = Number(line.qty) || 0;
-        const previous = items[productId];
-        items[productId] = {
-            productId,
-            name: String(line.product_name || ''),
-            price: Number(line.product_price_value) || 0,
-            quantity: (previous ? previous.quantity : 0) + quantity,
-        };
-    });
-    return items;
 }
 
 function whenCartReady(callback) {
