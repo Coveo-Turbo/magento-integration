@@ -73,7 +73,7 @@
                 <field id="field_prefix" translate="label" type="text" sortOrder="9" showInDefault="1" showInWebsite="0"
                        showInStore="0">
                     <label>Custom Field Prefix</label>
-                    <comment><![CDATA[Prefix of the Coveo fields built from Magento attributes, for example <code>ec_</code> gives <code>ec_brand</code>. Lower case letters, digits and underscores, ending with an underscore. Default <code>ec_</code>.<br/><strong>Changing it:</strong> the new fields must exist in your Coveo organization, then run a full sync. Fields with the old prefix stay in the index until the next full sync replaces the documents.]]></comment>
+                    <comment><![CDATA[Prefix of the Coveo fields built from Magento attributes, for example <code>ec_</code> gives <code>ec_brand</code>. Lower case letters, digits and underscores, ending with an underscore. Default <code>ec_</code>. <strong>Upgrading from 2.x? Set <code>cat_</code> to keep your current field names.</strong><br/><strong>Changing it:</strong> the new fields must exist in your Coveo organization, then run a full sync. Fields with the old prefix stay in the index until the next full sync replaces the documents.]]></comment>
                 </field>
                 <field id="use_product_variants" translate="label" type="select" sortOrder="10" showInDefault="1" showInWebsite="0"
                        showInStore="0">
