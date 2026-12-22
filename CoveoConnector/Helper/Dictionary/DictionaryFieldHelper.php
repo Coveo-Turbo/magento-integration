@@ -686,8 +686,10 @@ class DictionaryFieldHelper
         foreach ($dictionaryFieldsWithPrefix as $field) {
             if (strpos($field, $catPrefix) === 0) {
                 $dictionaryFields[] = substr($field, strlen($catPrefix));
+            } elseif (strpos($field, 'ec_') === 0) {
+                $dictionaryFields[] = substr($field, 3);
             } elseif (strpos($field, 'cat_') === 0) {
-                // Saved before the field prefix became a setting.
+                // Saved by an earlier version.
                 $dictionaryFields[] = substr($field, 4);
             } else {
                 $dictionaryFields[] = $field;

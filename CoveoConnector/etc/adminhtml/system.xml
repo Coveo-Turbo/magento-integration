@@ -105,6 +105,7 @@
                        showInWebsite="0" showInStore="0">
                     <label>Dictionary Fields (Multi-Store)</label>
                     <source_model>Coveo\CoveoConnector\Model\Config\Source\DictionaryAttributes</source_model>
+                    <backend_model>Coveo\CoveoConnector\Model\Config\Backend\DictionaryFields</backend_model>
                     <comment><![CDATA[Select attributes that should include values from ALL store views as a dictionary.<br/>
                     Example output: <code>{"default": "value1", "store_au": "value2"}</code><br/>
                     Works with any store-scoped attribute. Requires dictionary-enabled fields in Coveo.<br/>

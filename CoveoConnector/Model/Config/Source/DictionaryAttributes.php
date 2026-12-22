@@ -105,7 +105,7 @@ class DictionaryAttributes implements OptionSourceInterface
                 $label = $attribute->getFrontendLabel() ?: ucwords(str_replace('_', ' ', $attrCode));
                 $attributeOptions[] = [
                     'label' => $label . ' (' . $this->getFieldPrefix() . $attrCode . ')',
-                    'value' => $this->getFieldPrefix() . $attrCode
+                    'value' => $attrCode
                 ];
             }
         }
@@ -137,7 +137,7 @@ class DictionaryAttributes implements OptionSourceInterface
             
             $option = [
                 'label' => $label . ' (' . $this->getFieldPrefix() . $attributeCode . ')',
-                'value' => $this->getFieldPrefix() . $attributeCode
+                'value' => $attributeCode
             ];
             
             if ($isGlobal == 0) {

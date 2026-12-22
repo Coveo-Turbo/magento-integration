@@ -179,6 +179,30 @@ class DictionaryStoreHelperTest extends TestCase
     }
 
     /**
+     * Test normalizeFieldCode reduces saved values to attribute codes
+     */
+    public function testNormalizeFieldCode(): void
+    {
+        $this->assertSame('price', $this->helper->normalizeFieldCode('price'));
+        $this->assertSame('price', $this->helper->normalizeFieldCode('ec_price'));
+        $this->assertSame('price', $this->helper->normalizeFieldCode(' cat_price '));
+        $this->assertSame('ec_', $this->helper->normalizeFieldCode('ec_'), 'A bare prefix is left alone');
+    }
+
+    /**
+     * Test isDictionaryField with plain attribute codes, as the setting saves them now
+     */
+    public function testIsDictionaryFieldWithPlainCodes(): void
+    {
+        $this->scopeConfigMock->method('getValue')->willReturnCallback(function ($path) {
+            return $path === DictionaryStoreHelper::XML_PATH_DICTIONARY_FIELDS ? 'price,special_price' : null;
+        });
+        $this->assertTrue($this->helper->isDictionaryField('price'));
+        $this->assertTrue($this->helper->isDictionaryField('special_price'));
+        $this->assertFalse($this->helper->isDictionaryField('cost'));
+    }
+
+    /**
      * Test isDictionaryField accepts the configured prefix and the old cat_ prefix
      */
     public function testIsDictionaryFieldAcceptsCurrentAndLegacyPrefix(): void

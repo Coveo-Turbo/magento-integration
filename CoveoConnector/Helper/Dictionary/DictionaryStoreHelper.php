@@ -132,11 +132,28 @@ class DictionaryStoreHelper
      */
     public function isDictionaryField($attributeCode)
     {
-        // Dictionary fields are stored with the field prefix. Values saved before the prefix
-        // became a setting still carry the old cat_ prefix, so both are accepted.
-        $fields = $this->getDictionaryFields();
-        return in_array($this->getCatPrefix() . $attributeCode, $fields)
-            || in_array(self::CAT . $attributeCode, $fields);
+        // Saved values are attribute codes. Values saved by earlier versions carry a prefix
+        // (cat_price, ec_price), so every saved value is reduced to its attribute code first.
+        return in_array($attributeCode, array_map([$this, 'normalizeFieldCode'], $this->getDictionaryFields()), true);
+    }
+
+    /**
+     * Reduce a saved dictionary value to the Magento attribute code.
+     * Earlier versions saved "cat_price" or "ec_price"; the current version saves "price".
+     * Strips the configured prefix, then ec_, then cat_ (one of them, if the rest is not empty).
+     *
+     * @param string $value
+     * @return string
+     */
+    public function normalizeFieldCode($value)
+    {
+        $value = trim((string)$value);
+        foreach (array_unique([$this->getCatPrefix(), 'ec_', self::CAT]) as $prefix) {
+            if (strpos($value, $prefix) === 0 && strlen($value) > strlen($prefix)) {
+                return substr($value, strlen($prefix));
+            }
+        }
+        return $value;
     }
 
     /**
