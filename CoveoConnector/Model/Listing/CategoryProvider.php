@@ -57,7 +57,9 @@ class CategoryProvider
 
     /**
      * Categories under the store's root, as the product sync sees them.
-     * The path uses names joined with "|" like ec_category (root excluded).
+     * The path uses names joined with "|" like ec_category. Like the product sync
+     * (CategoryCacheHelper), it skips the IDs 0, 1 and 2 only. A store root with another
+     * ID keeps its name as the first part of the path.
      * A category is skipped when it or a parent is inactive or excluded by the category filter.
      *
      * @param int $storeId
@@ -72,7 +74,12 @@ class CategoryProvider
             $collection = $this->collectionFactory->create();
             $collection->setStoreId($storeId);
             $collection->addAttributeToSelect('*');
-            $collection->addFieldToFilter('path', ['like' => '1/' . $rootId . '/%']);
+            // The store root is loaded too: the product sync puts its name in the path
+            // when the root ID is not 2, and the listing rules must use the same path.
+            $collection->addFieldToFilter('path', [
+                ['like' => '1/' . $rootId],
+                ['like' => '1/' . $rootId . '/%'],
+            ]);
             $collection->addIsActiveFilter();
             $collection->addUrlRewriteToResult();
             $collection->setOrder('level', 'ASC');
@@ -102,11 +109,16 @@ class CategoryProvider
     {
         $result = [];
         foreach ($byId as $id => $category) {
+            // The store root itself is not a page.
+            if ($id === $rootId) {
+                continue;
+            }
             $names = [];
             $ok = true;
             foreach (explode('/', $category['path']) as $pathId) {
                 $pathId = (int)$pathId;
-                if ($pathId <= 1 || $pathId === $rootId) {
+                // Same IDs the product sync skips (CategoryCacheHelper)
+                if ($pathId <= 2) {
                     continue;
                 }
                 // A missing parent is inactive or outside the store: skip the child too.

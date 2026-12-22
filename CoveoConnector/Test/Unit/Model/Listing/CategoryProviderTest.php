@@ -42,6 +42,28 @@ class CategoryProviderTest extends TestCase
         ], $result);
     }
 
+    public function testStoreRootWithAnotherIdKeepsItsNameInThePath(): void
+    {
+        // Root 30 is named "Store Root". The product sync indexes "Store Root|Drills".
+        $result = $this->provider()->buildPaths([
+            30 => $this->cat('Store Root', '1/30', true, 'store-root'),
+            31 => $this->cat('Drills', '1/30/31', true, 'drills'),
+        ], 30);
+
+        $this->assertSame([31], array_column($result, 'id'));
+        $this->assertSame('Store Root|Drills', $result[0]['path']);
+    }
+
+    public function testExcludedStoreRootSkipsEverythingBelowIt(): void
+    {
+        $result = $this->provider()->buildPaths([
+            30 => $this->cat('Store Root', '1/30', false),
+            31 => $this->cat('Drills', '1/30/31'),
+        ], 30);
+
+        $this->assertSame([], $result);
+    }
+
     public function testSkipsExcludedCategoryAndItsChildren(): void
     {
         $result = $this->provider()->buildPaths([
